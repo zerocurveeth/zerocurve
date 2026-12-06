@@ -1,0 +1,27 @@
+# Rust & WASM build outputs
+target/
+**/target/
+prover-wasm/pkg/
+
+# Foundry build, cache & broadcast outputs
+contracts/out/
+contracts/cache/
+contracts/broadcast/
+
+# Web / Node dependencies & build artifacts
+web/node_modules/
+web/dist/
+web/.vite/
+*.local
+
+# Secrets, keys & environment files
+.env
+.env.*
+*.key
+*.pem
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
