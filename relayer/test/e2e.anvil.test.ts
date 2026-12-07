@@ -294,6 +294,7 @@ describe('Live Anvil End-to-End Relayer Test (Real 5/7/34/20 STARK Proof)', { ti
       port: 0,
       relayerFeeBps: 50, // 0.50%
       minFeeWei: parseEther('0.005'),
+      minPriorityFeeWei: 100_000_000n,
       gasPriceMultiplierBps: 11_000,
       estimatedWithdrawGasOverride: null,
       maxWithdrawGas: 10_500_000n,

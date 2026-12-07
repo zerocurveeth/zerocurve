@@ -47,7 +47,7 @@ export interface EncryptedNoteBackup {
   ciphertextB64: string;
 }
 
-const NOTE_REGEX = /^zerocurve-eth-(0\.01|0\.1|1|10)-0x([0-9a-fA-F]{64})-0x([0-9a-fA-F]{64})$/;
+const NOTE_REGEX = /^zerocurve-eth-(0\.01|0\.1|1|10|100)-0x([0-9a-fA-F]{64})-0x([0-9a-fA-F]{64})$/;
 const ZERO_BYTES32 =
   '0x0000000000000000000000000000000000000000000000000000000000000000' as Hex;
 const PBKDF2_ITERATIONS = 600_000;
@@ -67,7 +67,7 @@ export function parseZeroCurveNote(input: string): ParsedZeroCurveNote {
   const match = NOTE_REGEX.exec(trimmed);
   if (!match) {
     throw new Error(
-      'Invalid note format. Expected: zerocurve-eth-<0.01|0.1|1|10>-0x<64 hex>-0x<64 hex>',
+      'Invalid note format. Expected: zerocurve-eth-<0.01|0.1|1|10|100>-0x<64 hex>-0x<64 hex>',
     );
   }
 

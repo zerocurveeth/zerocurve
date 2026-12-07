@@ -204,6 +204,7 @@ relayer.example.org {
 | `PORT` | No | `8787` | Listen port |
 | `RELAYER_FEE_BPS` | No | `50` | Service fee in basis points of pool denomination (`50` = 0.50%) |
 | `MIN_FEE_WEI` | No | `0` | Hard minimum fee floor in wei |
+| `MIN_PRIORITY_FEE_WEI` | No | `100000000` | Minimum EIP-1559 `maxPriorityFeePerGas` floor in wei (`0.1 gwei`; ensures `maxFeePerGas >= 2 * maxPriorityFeePerGas` so large withdrawals do not stall in low-tip mempools) |
 | `GAS_PRICE_MULTIPLIER_BPS` | No | `11000` | Gas price buffer in bps (`11000` = 1.10×) |
 | `ESTIMATED_WITHDRAW_GAS` | No | auto | Optional gas baseline override (defaults to `8.2M` for `5/7/34/20`) |
 | `MAX_WITHDRAW_GAS` | No | `10500000` | Gas ceiling blocking gas-griefing withdrawals (tightened for `5/7/34/20`) |

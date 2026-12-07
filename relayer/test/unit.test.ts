@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import { after, before, describe, it } from 'node:test';
 import { encodeFunctionData, parseEther, type Address, type Hex } from 'viem';
 import {
@@ -10,8 +11,12 @@ import {
   ZERO_ADDRESS,
   ZERO_BYTES32,
 } from '../src/abi.js';
-import type { RelayerChainClient } from '../src/chain.js';
-import type { RelayerConfig } from '../src/config.js';
+import {
+  applyPriorityFeeFloor,
+  createViemChainClient,
+  type RelayerChainClient,
+} from '../src/chain.js';
+import { parseConfigFromEnv, type RelayerConfig } from '../src/config.js';
 import { createPrivacyLogger, redactSensitiveMessage } from '../src/logger.js';
 import { EphemeralNullifierGuard, NonceQueue } from '../src/queue.js';
 import { PrivacyRateLimiter } from '../src/rateLimit.js';
@@ -105,6 +110,7 @@ function makeMockConfig(overrides?: Partial<RelayerConfig>): RelayerConfig {
     port: 0,
     relayerFeeBps: 50,
     minFeeWei: parseEther('0.002'),
+    minPriorityFeeWei: 100_000_000n,
     gasPriceMultiplierBps: 11_000,
     estimatedWithdrawGasOverride: null,
     maxWithdrawGas: 10_500_000n,
@@ -987,6 +993,275 @@ describe('Hardening Regression Suite (R2-01, R2-05, R2-06, R2-08, B-01, B-02, B-
       assert.equal(joinedProxyLogs.includes('203.0.113.20'), false);
     } finally {
       await proxySrv.close();
+    }
+  });
+});
+
+describe('Round 3 Adversarial Relayer Hardening (100 ETH Pool, Concurrency & Ambiguous Broadcast)', () => {
+  const POOL_100_ETH: Address = '0x5F8bD49CD9F0cB2bD5Bb9D4320DFe9B61023249D';
+  const POOL_100_META: PoolMetadata = {
+    address: POOL_100_ETH,
+    denominationWei: parseEther('100'),
+    verifierAddress: TEST_VERIFIER,
+    expectedProofBytes: DEFAULT_PROOF_BYTES,
+    rootHistorySize: 30,
+  };
+
+  it('R3: handles 100 ETH pool economics cleanly across 10..1000 gwei and 99.99 / 100 ETH fee boundaries', async () => {
+    const chain = makeMockChain({
+      allowedPools: new Map([[POOL_100_ETH.toLowerCase(), POOL_100_META]]),
+      async getGasPrices() {
+        // 1000 gwei extreme spike: gasLimit (~9.43M) * 1100 gwei = ~10.373 ETH + 0.5 ETH = ~10.873 ETH <= 100 ETH
+        return { maxFeePerGas: 1_000_000_000_000n, maxPriorityFeePerGas: 50_000_000_000n };
+      },
+      async getRelayerBalance() {
+        return parseEther('50');
+      },
+    });
+
+    const srv = createRelayerServer({
+      config: makeMockConfig({
+        allowedPools: [POOL_100_ETH],
+        relayerFeeBps: 50,
+        gasPriceMultiplierBps: 11_000,
+        minFeeWei: 0n,
+      }),
+      chain,
+      logger: createPrivacyLogger(() => {}),
+    });
+    const { url } = await srv.start();
+    try {
+      const statusRes = await fetch(`${url}/status`);
+      assert.equal(statusRes.status, 200);
+      const statusBody = (await statusRes.json()) as {
+        healthy: boolean;
+        pools: Array<{
+          denominationWei: string;
+          serviceFeeWei: string;
+          minFeeWei: string;
+          relayable: boolean;
+        }>;
+      };
+      assert.equal(statusBody.healthy, true);
+      assert.equal(statusBody.pools[0]?.denominationWei, parseEther('100').toString());
+      assert.equal(statusBody.pools[0]?.serviceFeeWei, parseEther('0.5').toString());
+      assert.equal(statusBody.pools[0]?.relayable, true);
+
+      // fee > 100 ETH MUST reject with HTTP 400
+      const rOver = await fetch(`${url}/relay`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(
+          makePayload({
+            poolAddress: POOL_100_ETH,
+            to: POOL_100_ETH,
+            fee: (parseEther('100') + 1n).toString(),
+            nullifierHash: `0x${'f1'.repeat(32)}`,
+          }),
+        ),
+      });
+      assert.equal(rOver.status, 400);
+
+      // fee == 99.99 ETH MUST succeed on 100 ETH pool
+      const r9999 = await fetch(`${url}/relay`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(
+          makePayload({
+            poolAddress: POOL_100_ETH,
+            to: POOL_100_ETH,
+            fee: parseEther('99.99').toString(),
+            nullifierHash: `0x${'f2'.repeat(32)}`,
+          }),
+        ),
+      });
+      assert.equal(r9999.status, 200);
+    } finally {
+      await srv.close();
+    }
+  });
+
+  it('R3: blocks concurrent same-nullifier flood (strictly 1 broadcast out of 8 parallel requests)', async () => {
+    let txCalls = 0;
+    const chain = makeMockChain({
+      async simulateWithdraw() {
+        await new Promise((r) => setTimeout(r, 20));
+        return { ok: true };
+      },
+      async broadcastWithdraw() {
+        txCalls += 1;
+        await new Promise((r) => setTimeout(r, 20));
+        return SAMPLE_TX_HASH;
+      },
+    });
+
+    const srv = createRelayerServer({
+      config: makeMockConfig({ rateLimitGlobalMax: 100, rateLimitPerClientMax: 100 }),
+      chain,
+      logger: createPrivacyLogger(() => {}),
+    });
+    const { url } = await srv.start();
+    try {
+      const sharedNf: Hex = `0x${'e9'.repeat(32)}`;
+      const body = JSON.stringify(
+        makePayload({ fee: parseEther('0.05').toString(), nullifierHash: sharedNf }),
+      );
+      const responses = await Promise.all(
+        Array.from({ length: 8 }, () =>
+          fetch(`${url}/relay`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body,
+          }),
+        ),
+      );
+      const okCount = responses.filter((r) => r.status === 200).length;
+      const errCount = responses.filter((r) => r.status === 400).length;
+      assert.equal(okCount, 1, 'Exactly one concurrent request may broadcast');
+      assert.equal(errCount, 7, 'All 7 duplicate concurrent requests must be rejected with 400');
+      assert.equal(txCalls, 1);
+    } finally {
+      await srv.close();
+    }
+  });
+
+  it('R3-01: holds nullifier lock when broadcastWithdraw throws after upstream mempool accepted nonce', async () => {
+    let pendingNonce = 20;
+    let txCalls = 0;
+    const chain = makeMockChain({
+      async getPendingNonce() {
+        return pendingNonce;
+      },
+      async getLatestNonce() {
+        return 20;
+      },
+      async broadcastWithdraw() {
+        txCalls += 1;
+        // Upstream node accepts tx at nonce 20 (bumping pendingNonce -> 21) but times out before HTTP response
+        pendingNonce = 21;
+        throw new Error('Upstream RPC response timeout after submission');
+      },
+    });
+
+    const srv = createRelayerServer({
+      config: makeMockConfig(),
+      chain,
+      logger: createPrivacyLogger(() => {}),
+    });
+    const { url } = await srv.start();
+    try {
+      const nf: Hex = `0x${'d9'.repeat(32)}`;
+      const payload = JSON.stringify(
+        makePayload({ fee: parseEther('0.05').toString(), nullifierHash: nf }),
+      );
+
+      const r1 = await fetch(`${url}/relay`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: payload,
+      });
+      assert.equal(r1.status, 502);
+      assert.equal(txCalls, 1);
+
+      // Immediate retry MUST be blocked by nullifierGuard (in_flight), NOT broadcast a duplicate tx at nonce 21!
+      const r2 = await fetch(`${url}/relay`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: payload,
+      });
+      assert.equal(r2.status, 400);
+      assert.equal(txCalls, 1, 'Must NOT rebroadcast duplicate withdrawal on ambiguous timeout');
+    } finally {
+      await srv.close();
+    }
+  });
+
+  it('enforces MIN_PRIORITY_FEE_WEI floor in config parsing and getGasPrices() (prevents Sepolia 2 wei stall)', async () => {
+    const baseEnv = {
+      RPC_URL: 'http://127.0.0.1:8545',
+      RELAYER_PRIVATE_KEY: `0x${'1'.repeat(64)}`,
+      ALLOWED_POOLS: TEST_POOL,
+    };
+
+    // Default MIN_PRIORITY_FEE_WEI = 100_000_000n (0.1 gwei)
+    const defaultCfg = parseConfigFromEnv(baseEnv);
+    assert.equal(defaultCfg.minPriorityFeeWei, 100_000_000n);
+
+    // Explicit 0n override allowed for tests
+    const zeroCfg = parseConfigFromEnv({ ...baseEnv, MIN_PRIORITY_FEE_WEI: '0' });
+    assert.equal(zeroCfg.minPriorityFeeWei, 0n);
+
+    // Custom positive value parsed cleanly
+    const customCfg = parseConfigFromEnv({ ...baseEnv, MIN_PRIORITY_FEE_WEI: '250000000' });
+    assert.equal(customCfg.minPriorityFeeWei, 250_000_000n);
+
+    // Negative value rejected
+    assert.throws(
+      () => parseConfigFromEnv({ ...baseEnv, MIN_PRIORITY_FEE_WEI: '-1' }),
+      /MIN_PRIORITY_FEE_WEI/,
+    );
+
+    // Pure floor logic: 2 wei Sepolia tip -> bumped to 0.1 gwei tip and 0.2 gwei maxFee
+    const floored = applyPriorityFeeFloor(50_000_000n, 2n, 100_000_000n);
+    assert.equal(floored.maxPriorityFeePerGas, 100_000_000n);
+    assert.equal(floored.maxFeePerGas, 200_000_000n);
+
+    // Higher RPC fee passes through untouched (and maxFee >= 2 * priorityFee)
+    const highRpc = applyPriorityFeeFloor(20_000_000_000n, 2_000_000_000n, 100_000_000n);
+    assert.equal(highRpc.maxPriorityFeePerGas, 2_000_000_000n);
+    assert.equal(highRpc.maxFeePerGas, 20_000_000_000n);
+
+    // Live viem getGasPrices() against mock JSON-RPC returning 2 wei priority fee & tiny baseFee
+    const mockRpc = http.createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on('data', (c: Buffer) => chunks.push(c));
+      req.on('end', () => {
+        const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as {
+          id: number;
+          method: string;
+        };
+        let result: unknown = null;
+        if (body.method === 'eth_getBlockByNumber') {
+          result = {
+            number: '0xbb8000',
+            baseFeePerGas: '0x10', // 16 wei
+            gasLimit: '0x1c9c380',
+            gasUsed: '0x5208',
+            timestamp: '0x69350000',
+            transactions: [],
+          };
+        } else if (body.method === 'eth_maxPriorityFeePerGas') {
+          result = '0x2'; // 2 wei (Sepolia mempool stall value)
+        } else if (body.method === 'eth_gasPrice') {
+          result = '0x12';
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ jsonrpc: '2.0', id: body.id, result }));
+      });
+    });
+
+    await new Promise<void>((resolve) => mockRpc.listen(0, '127.0.0.1', resolve));
+    const addr = mockRpc.address();
+    assert.ok(addr && typeof addr === 'object');
+    const mockRpcUrl = `http://127.0.0.1:${addr.port}`;
+    try {
+      const client = createViemChainClient(
+        makeMockConfig({ rpcUrl: mockRpcUrl, minPriorityFeeWei: 100_000_000n }),
+      );
+      const prices = await client.getGasPrices();
+      assert.equal(prices.maxPriorityFeePerGas, 100_000_000n);
+      assert.equal(prices.maxFeePerGas, 200_000_000n);
+      assert.ok(prices.maxFeePerGas >= prices.maxPriorityFeePerGas);
+
+      // With explicit 0n floor, low RPC tip is not bumped
+      const zeroFloorClient = createViemChainClient(
+        makeMockConfig({ rpcUrl: mockRpcUrl, minPriorityFeeWei: 0n }),
+      );
+      const unfloored = await zeroFloorClient.getGasPrices();
+      assert.equal(unfloored.maxPriorityFeePerGas, 2n);
+      assert.ok(unfloored.maxFeePerGas >= unfloored.maxPriorityFeePerGas * 2n);
+    } finally {
+      await new Promise<void>((resolve) => mockRpc.close(() => resolve()));
     }
   });
 });

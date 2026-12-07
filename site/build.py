@@ -37,6 +37,7 @@ SITE_DOC_MAP: Dict[str, str] = {
     "docs/ROADMAP.md": "roadmap.html",
     "docs/TESTNET_DEPLOY_PLAN.md": "roadmap.html#part-sepolia",
     "docs/audits/SEPOLIA_LIVE_VERIFICATION.md": "audits/sepolia-live.html",
+    "docs/audits/ROUND3_ADVERSARIAL_PRIVACY_AUDIT.md": "audits/round3-adversarial-privacy.html",
     "docs/audits/DEEP_FUZZ_REPORT.md": "audits/deep-fuzz.html",
     "docs/audits/FINAL_REAUDIT_SIGNOFF.md": "audits/final-reaudit-signoff.html",
     "docs/audits/REMEDIATION_SUMMARY.md": "audits/remediation-summary.html",
@@ -676,6 +677,13 @@ def render_markdown_doc(
     rendered = rendered.replace("<table>", '<div class="table-wrap"><table>')
     rendered = rendered.replace("</table>", "</table></div>")
 
+    # Replace markdown-it-py inline table alignment styles with CSP-safe classes (R3-05)
+    rendered = re.sub(
+        r'<(th|td)\s+style="text-align:(left|center|right)">',
+        r'<\1 class="align-\2">',
+        rendered,
+    )
+
     return rendered, toc
 
 
@@ -744,6 +752,7 @@ def render_shell(
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none';">
   <meta name="referrer" content="no-referrer">
   <meta name="description" content="{html.escape(description)}">
   <title>{html.escape(title)}</title>
@@ -885,7 +894,7 @@ def build_index_html() -> str:
         <span class="section-kicker">01 · Protocol</span>
         <h2>How it works</h2>
         <ol class="steps-list">
-          <li><span>Deposit a fixed amount of ETH (<code>0.01</code>, <code>0.1</code>, <code>1</code>, or <code>10 ETH</code>) and save your private note.</span></li>
+          <li><span>Deposit a fixed amount of ETH (<code>0.01</code>, <code>0.1</code>, <code>1</code>, <code>10</code>, or <code>100 ETH</code>) and save your private note.</span></li>
           <li><span>Wait for other deposits to enter the pool.</span></li>
           <li><span>Generate a proof locally in your browser or CLI and withdraw to a fresh address—directly or through a relayer.</span></li>
         </ol>
@@ -985,7 +994,7 @@ def build_index_html() -> str:
           </li>
           <li>
             <span class="read-more-title"><a href="audits.html">Security Audits</a> <span class="read-more-sep">&amp;</span> <a href="audits/sepolia-live.html">Live Sepolia Contracts</a></span>
-            All audit reports, fuzzing results, and verified Sepolia pool addresses.
+            All audit reports, fuzzing results, and verified 5-pool Sepolia addresses (<code>0.01</code>–<code>100 ETH</code>, incl. <code>100 ETH</code>: <code>0x83943C91feD7c404227A4Af17451F9Cb22d93041</code>).
           </li>
           <li>
             <span class="read-more-title"><a href="community.html">Community</a><span class="read-more-sep">,</span> <a href="{DOCS_URL}" target="_blank" rel="noopener noreferrer">Docs</a> <span class="read-more-sep">&amp;</span> <a href="{GITHUB_URL}" target="_blank" rel="noopener noreferrer">Source</a></span>
@@ -1034,7 +1043,7 @@ def build_audits_hub_html() -> str:
               </tr>
               <tr>
                 <td>Live Sepolia Verification</td>
-                <td>5 / 5 Sourcify <code>exact_match</code> · 7 / 7 deposits · 7 / 7 withdrawals (incl. WASM + relayed) · 6 / 6 attack classes (7 reverts)</td>
+                <td>6 / 6 Sourcify <code>exact_match</code> (shared verifier + <code>0.01 / 0.1 / 1 / 10 / 100 ETH</code> pools; <code>100 ETH</code>: <code>0x83943C91feD7c404227A4Af17451F9Cb22d93041</code>) · live zero-log relayer (<code>relay-sepolia.zerocurve.org</code>) · 39-leaf ring-buffer rollover · 6 / 6 attack classes (7 reverts)</td>
               </tr>
               <tr>
                 <td>Deep Fuzz &amp; Invariants</td>
@@ -1075,10 +1084,17 @@ def build_audits_hub_html() -> str:
             <tbody>
               <tr>
                 <td><strong>Live Ethereum Sepolia Verification (<code>5/7/34/20</code>)</strong><br><code>SEPOLIA_LIVE_VERIFICATION.md</code></td>
-                <td>128 KiB L1 DevP2P mempool discovery &amp; fix, 5/5 Sourcify <code>exact_match</code> contracts, 7/7 deposits, 7/7 withdrawals (Rust + WASM + relayed), 7/7 live attack reverts, anonymity parity.</td>
+                <td>128 KiB L1 DevP2P mempool discovery &amp; fix, 6/6 Sourcify <code>exact_match</code> contracts (incl. <code>100 ETH</code> pool <code>0x83943C91feD7c404227A4Af17451F9Cb22d93041</code>), live zero-log relayer (<code>relay-sepolia.zerocurve.org</code>), 39-leaf ring-buffer rollover, 7/7 live attack reverts.</td>
                 <td>L1 P2P cap fixed (<code>120,756 B</code>); 0 regressions</td>
                 <td><span class="tag tag-ok">Live Verified</span></td>
                 <td><a href="audits/sepolia-live.html">Read →</a></td>
+              </tr>
+              <tr>
+                <td><strong>Round 3 Deep Adversarial &amp; Privacy-Parity Audit</strong><br><code>ROUND3_ADVERSARIAL_PRIVACY_AUDIT.md</code></td>
+                <td>Full-stack adversarial review (165 tests passing across Rust, WASM, Solidity, Relayer &amp; Playwright), <code>100 ETH</code> pool &amp; 105-deposit ring-buffer boundary tests, constant-gas leaf-index check, Tornado Cash privacy parity (<code>R3-01..R3-07</code>).</td>
+                <td>0 Critical/High exploits on live <code>5/7/34/20</code>; <code>R3-01..03,05,07</code> closed</td>
+                <td><span class="tag tag-ok">PASS</span></td>
+                <td><a href="audits/round3-adversarial-privacy.html">Read →</a></td>
               </tr>
               <tr>
                 <td><strong>Deep Fuzz, Wire-Mutation &amp; Invariant Report</strong><br><code>DEEP_FUZZ_REPORT.md</code></td>
@@ -1400,7 +1416,11 @@ def build_community_html() -> str:
               </li>
               <li>
                 <a href="audits/sepolia-live.html">sepolia-live.html</a>
-                <span class="dir-meta">Live Sepolia 5/7/34/20 Verification</span>
+                <span class="dir-meta">Live Sepolia 5/7/34/20 Verification (5 Pools + Relayer)</span>
+              </li>
+              <li>
+                <a href="audits/round3-adversarial-privacy.html">round3-adversarial-privacy.html</a>
+                <span class="dir-meta">Round 3 Adversarial &amp; Privacy Audit</span>
               </li>
               <li>
                 <a href="audits/deep-fuzz.html">deep-fuzz.html</a>
@@ -1621,8 +1641,16 @@ def build_site() -> None:
             "out": DIST_DIR / "audits/sepolia-live.html",
             "page_title": "Live Sepolia Verification (5/7/34/20)",
             "heading": "Live Ethereum Sepolia Deployment, Red-Team & Anonymity Parity Verification",
-            "description": "Full on-chain ledger for ZeroCurve 5/7/34/20 on Ethereum Sepolia: 128 KiB L1 P2P discovery & fix, 5/5 Sourcify exact_match, 7/7 withdrawals (Rust + WASM + relayed), and 7/7 live attack reverts.",
+            "description": "Full on-chain ledger for ZeroCurve 5/7/34/20 on Ethereum Sepolia: 128 KiB L1 P2P discovery & fix, 6/6 Sourcify exact_match (incl. 100 ETH pool), live zero-log relayer, 39-leaf ring-buffer rollover, and 7/7 live attack reverts.",
             "meta": ["Source: docs/audits/SEPOLIA_LIVE_VERIFICATION.md", "Profile: 5/7/34/20 (120,756 B)", "Date: 2026-12-07"],
+        },
+        {
+            "src": REPO_ROOT / "docs/audits/ROUND3_ADVERSARIAL_PRIVACY_AUDIT.md",
+            "out": DIST_DIR / "audits/round3-adversarial-privacy.html",
+            "page_title": "Round 3 Adversarial & Privacy-Parity Audit",
+            "heading": "Round 3 Deep Adversarial Security Audit, Full Test Run & Tornado Cash Privacy-Parity Verification",
+            "description": "Round 3 adversarial security and Tornado Cash privacy-parity audit across Rust, WASM, Solidity, Relayer, and Browser UI (165 tests passing, 100 ETH pool, ring-buffer wraparound, R3-01..R3-07).",
+            "meta": ["Source: docs/audits/ROUND3_ADVERSARIAL_PRIVACY_AUDIT.md", "Verdict: PASS (0 Exploitable Crit/High)", "Date: 2026-12-07"],
         },
         {
             "src": REPO_ROOT / "docs/audits/DEEP_FUZZ_REPORT.md",

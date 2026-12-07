@@ -31,6 +31,11 @@ export interface VerifierOnChainInfo {
   johnsonQuerySecurityBits: number;
 }
 
+export interface WithdrawalLogEntry {
+  to: Address;
+  txHash: Hex;
+}
+
 export interface PoolOnChainState {
   status: 'unconfigured' | 'local-rpc-paused' | 'loading' | 'ready' | 'not-deployed' | 'error';
   poolAddress: Address | null;
@@ -45,6 +50,11 @@ export interface PoolOnChainState {
    * so spent status is checked 100% locally with ZERO per-note RPC queries (Audit PRIV-WEB-01).
    */
   spentNullifiers: ReadonlySet<string>;
+  /**
+   * On-chain verified `Withdrawal` event details keyed by lowercase `nullifierHash`
+   * (Audit R3-03: lets relayer mode verify recipient & canonical txHash with 0 direct receipt RPC calls).
+   */
+  withdrawalByNullifier: ReadonlyMap<string, WithdrawalLogEntry>;
   withdrawalCount: number;
   verifierInfo: VerifierOnChainInfo | null;
   error: string | null;
@@ -63,10 +73,12 @@ const FALLBACK_LOG_CHUNK_SIZE = 10_000n;
 const SAFE_TIP_LAG = 12n;
 const MAX_DEPOSIT_LOGS = 1_048_576; // 2^20 depth cap (Audit B-03)
 const EMPTY_SET: ReadonlySet<string> = new Set<string>();
+const EMPTY_WITHDRAWAL_MAP: ReadonlyMap<string, WithdrawalLogEntry> = new Map();
 
 interface BulkPoolLogs {
   deposits: DepositLogEntry[];
   spentNullifiers: Set<string>;
+  withdrawalByNullifier: Map<string, WithdrawalLogEntry>;
   withdrawalCount: number;
 }
 
@@ -123,6 +135,7 @@ export async function fetchPoolLogsChunked(
   const scanWithChunkSize = async (chunkSize: bigint): Promise<BulkPoolLogs> => {
     const deposits: DepositLogEntry[] = [];
     const spentNullifiers = new Set<string>();
+    const withdrawalByNullifier = new Map<string, WithdrawalLogEntry>();
     const seenLogs = new Set<string>();
     let withdrawalCount = 0;
 
@@ -170,9 +183,13 @@ export async function fetchPoolLogsChunked(
             txHash: log.transactionHash,
           });
         } else if (decoded.eventName === 'Withdrawal') {
-          const { nullifierHash } = decoded.args;
+          const { to, nullifierHash } = decoded.args;
           if (!nullifierHash) continue;
-          spentNullifiers.add(nullifierHash.toLowerCase());
+          const lowerNf = nullifierHash.toLowerCase();
+          spentNullifiers.add(lowerNf);
+          if (to) {
+            withdrawalByNullifier.set(lowerNf, { to, txHash: log.transactionHash });
+          }
           withdrawalCount += 1;
         }
       }
@@ -199,7 +216,7 @@ export async function fetchPoolLogsChunked(
     }
 
     deposits.sort((a, b) => a.leafIndex - b.leafIndex);
-    return { deposits, spentNullifiers, withdrawalCount };
+    return { deposits, spentNullifiers, withdrawalByNullifier, withdrawalCount };
   };
 
   try {
@@ -232,6 +249,7 @@ function makeEmptySnapshot(
     lastRoot: null,
     deposits: [],
     spentNullifiers: EMPTY_SET,
+    withdrawalByNullifier: EMPTY_WITHDRAWAL_MAP,
     withdrawalCount: 0,
     verifierInfo: null,
     error,
@@ -419,6 +437,7 @@ async function fetchSinglePoolSnapshot(
       lastRoot: root,
       deposits: logs.deposits,
       spentNullifiers: logs.spentNullifiers,
+      withdrawalByNullifier: logs.withdrawalByNullifier,
       withdrawalCount: logs.withdrawalCount,
       verifierInfo,
       error: null,
@@ -449,11 +468,12 @@ function buildIdleSnapshots(
     '0.1': make(pools['0.1']),
     '1': make(pools['1']),
     '10': make(pools['10']),
+    '100': make(pools['100']),
   };
 }
 
 /**
- * Uniformly sync ALL configured denomination pools (`0.01`, `0.1`, `1`, `10` ETH) in parallel
+ * Uniformly sync ALL configured denomination pools (`0.01`, `0.1`, `1`, `10`, `100` ETH) in parallel
  * on load and refresh so pasting a note or switching pools NEVER triggers a targeted
  * single-pool `eth_getLogs` request that reveals the user's denomination (Audit PRIV-WEB-04),
  * and so all nullifier spent checks happen 100% locally against synced `Withdrawal` logs
@@ -483,6 +503,7 @@ export function useAllPoolsState(
   const pool01 = deployment.pools['0.1'];
   const pool1 = deployment.pools['1'];
   const pool10 = deployment.pools['10'];
+  const pool100 = deployment.pools['100'];
   const fallbackVerifRaw = deployment.verifierAddress;
   const deployBlock = deployment.deployBlock;
 
@@ -493,6 +514,7 @@ export function useAllPoolsState(
       '0.1': pool01,
       '1': pool1,
       '10': pool10,
+      '100': pool100,
     };
 
     const hasAnyConfigured = DENOMINATIONS.some((d) => isConfiguredPoolAddress(poolMap[d.key]));
@@ -519,6 +541,9 @@ export function useAllPoolsState(
       '10': isConfiguredPoolAddress(pool10)
         ? { ...prev['10'], poolAddress: pool10, status: 'loading', error: null }
         : makeEmptySnapshot(null, fallbackVerif),
+      '100': isConfiguredPoolAddress(pool100)
+        ? { ...prev['100'], poolAddress: pool100, status: 'loading', error: null }
+        : makeEmptySnapshot(null, fallbackVerif),
     }));
 
     let latestBlock: bigint | null = null;
@@ -528,11 +553,12 @@ export function useAllPoolsState(
       latestBlock = null;
     }
 
-    const [s001, s01, s1, s10] = await Promise.all([
+    const [s001, s01, s1, s10, s100] = await Promise.all([
       fetchSinglePoolSnapshot(publicClient, '0.01', pool001, fallbackVerifRaw, deployBlock, latestBlock),
       fetchSinglePoolSnapshot(publicClient, '0.1', pool01, fallbackVerifRaw, deployBlock, latestBlock),
       fetchSinglePoolSnapshot(publicClient, '1', pool1, fallbackVerifRaw, deployBlock, latestBlock),
       fetchSinglePoolSnapshot(publicClient, '10', pool10, fallbackVerifRaw, deployBlock, latestBlock),
+      fetchSinglePoolSnapshot(publicClient, '100', pool100, fallbackVerifRaw, deployBlock, latestBlock),
     ]);
 
     const nextSnapshots: Record<DenominationKey, PoolSnapshot> = {
@@ -540,6 +566,7 @@ export function useAllPoolsState(
       '0.1': s01,
       '1': s1,
       '10': s10,
+      '100': s100,
     };
 
     // Audit B-12: Drop stale responses if user switched networks or triggered a newer sync
@@ -549,7 +576,7 @@ export function useAllPoolsState(
 
     setSnapshots(nextSnapshots);
     return nextSnapshots;
-  }, [publicClient, pool001, pool01, pool1, pool10, fallbackVerifRaw, deployBlock]);
+  }, [publicClient, pool001, pool01, pool1, pool10, pool100, fallbackVerifRaw, deployBlock]);
 
   useEffect(() => {
     const poolMap: Record<DenominationKey, Address | ''> = {
@@ -557,6 +584,7 @@ export function useAllPoolsState(
       '0.1': pool01,
       '1': pool1,
       '10': pool10,
+      '100': pool100,
     };
 
     if (requiresManualLocalSync) {
@@ -573,20 +601,22 @@ export function useAllPoolsState(
     }
 
     void refreshAll();
-  }, [requiresManualLocalSync, pool001, pool01, pool1, pool10, fallbackVerifRaw, refreshAll]);
+  }, [requiresManualLocalSync, pool001, pool01, pool1, pool10, pool100, fallbackVerifRaw, refreshAll]);
 
   const pools: Record<DenominationKey, PoolOnChainState> = {
     '0.01': { ...snapshots['0.01'], refresh: refreshAll },
     '0.1': { ...snapshots['0.1'], refresh: refreshAll },
     '1': { ...snapshots['1'], refresh: refreshAll },
     '10': { ...snapshots['10'], refresh: refreshAll },
+    '100': { ...snapshots['100'], refresh: refreshAll },
   };
 
   const isAnyLoading =
     snapshots['0.01'].status === 'loading' ||
     snapshots['0.1'].status === 'loading' ||
     snapshots['1'].status === 'loading' ||
-    snapshots['10'].status === 'loading';
+    snapshots['10'].status === 'loading' ||
+    snapshots['100'].status === 'loading';
 
   return {
     pools,

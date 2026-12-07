@@ -20,6 +20,25 @@ export interface GasPriceSnapshot {
   maxPriorityFeePerGas: bigint;
 }
 
+/**
+ * Enforce a minimum EIP-1559 priority-fee floor so large (~121 KiB / ~9.4M gas) withdrawal
+ * transactions do not stall in low-tip mempools (e.g. Sepolia returning `2 wei`).
+ */
+export function applyPriorityFeeFloor(
+  rpcMaxFee: bigint,
+  rpcPriorityFee: bigint,
+  minPriorityFeeWei: bigint,
+): GasPriceSnapshot {
+  const floor = minPriorityFeeWei > 0n ? minPriorityFeeWei : 0n;
+  const maxPriorityFeePerGas = rpcPriorityFee >= floor ? rpcPriorityFee : floor;
+  const minMaxFee = maxPriorityFeePerGas * 2n;
+  let maxFeePerGas = rpcMaxFee >= minMaxFee ? rpcMaxFee : minMaxFee;
+  if (maxFeePerGas < maxPriorityFeePerGas) {
+    maxFeePerGas = maxPriorityFeePerGas;
+  }
+  return { maxFeePerGas, maxPriorityFeePerGas };
+}
+
 export interface SimulationResult {
   ok: true;
 }
@@ -238,21 +257,18 @@ export function createViemChainClient(config: RelayerConfig): RelayerChainClient
       try {
         const fees = await basePublicClient.estimateFeesPerGas();
         if (fees.maxFeePerGas !== undefined) {
-          const maxPriorityFeePerGas = fees.maxPriorityFeePerGas ?? 1_000_000_000n;
-          const maxFeePerGas =
-            fees.maxFeePerGas >= maxPriorityFeePerGas
-              ? fees.maxFeePerGas
-              : maxPriorityFeePerGas;
-          return { maxFeePerGas, maxPriorityFeePerGas };
+          const rpcPriorityFee = fees.maxPriorityFeePerGas ?? 1_000_000_000n;
+          return applyPriorityFeeFloor(
+            fees.maxFeePerGas,
+            rpcPriorityFee,
+            config.minPriorityFeeWei,
+          );
         }
       } catch {
         // Fall back to legacy gasPrice when EIP-1559 fee history is unavailable
       }
       const gasPrice = await basePublicClient.getGasPrice();
-      return {
-        maxFeePerGas: gasPrice,
-        maxPriorityFeePerGas: gasPrice,
-      };
+      return applyPriorityFeeFloor(gasPrice, gasPrice, config.minPriorityFeeWei);
     },
 
     async getRelayerBalance(): Promise<bigint> {

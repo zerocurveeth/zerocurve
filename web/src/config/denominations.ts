@@ -1,6 +1,6 @@
 import { parseEther } from 'viem';
 
-export type DenominationKey = '0.01' | '0.1' | '1' | '10';
+export type DenominationKey = '0.01' | '0.1' | '1' | '10' | '100';
 
 export interface DenominationConfig {
   key: DenominationKey;
@@ -39,6 +39,13 @@ export const DENOMINATIONS: readonly DenominationConfig[] = [
     wei: parseEther('10'),
     ethString: '10',
   },
+  {
+    key: '100',
+    label: '100 ETH',
+    shortLabel: '100',
+    wei: parseEther('100'),
+    ethString: '100',
+  },
 ] as const;
 
 export const DENOMINATION_MAP: Record<DenominationKey, DenominationConfig> = {
@@ -46,6 +53,7 @@ export const DENOMINATION_MAP: Record<DenominationKey, DenominationConfig> = {
   '0.1': DENOMINATIONS[1],
   '1': DENOMINATIONS[2],
   '10': DENOMINATIONS[3],
+  '100': DENOMINATIONS[4],
 };
 
 export type SecurityProfileId = 'alpha_default' | 'alpha_rate8';

@@ -80,6 +80,14 @@ function progressPercentForStage(
   return 12;
 }
 
+const DEFAULT_SEPOLIA_RELAYER_URL = 'https://relay-sepolia.zerocurve.org';
+
+function resolveDefaultRelayerUrl(deployment: NetworkDeployment): string {
+  const configured = deployment.relayerUrl.trim();
+  if (configured) return configured;
+  return deployment.chainId === 11155111 ? DEFAULT_SEPOLIA_RELAYER_URL : '';
+}
+
 export function WithdrawTab({
   deployment,
   denomination,
@@ -100,7 +108,9 @@ export function WithdrawTab({
 
   const [recipientInput, setRecipientInput] = useState('');
   const [broadcastMode, setBroadcastMode] = useState<BroadcastMode>('relayer');
-  const [relayerUrlInput, setRelayerUrlInput] = useState(deployment.relayerUrl);
+  const [relayerUrlInput, setRelayerUrlInput] = useState(() =>
+    resolveDefaultRelayerUrl(deployment),
+  );
   const [relayerInput, setRelayerInput] = useState('');
   const [feeEthInput, setFeeEthInput] = useState('0');
   const [fetchingQuote, setFetchingQuote] = useState(false);
@@ -138,8 +148,8 @@ export function WithdrawTab({
   const [txHashCopied, setTxHashCopied] = useState(false);
 
   useEffect(() => {
-    setRelayerUrlInput(deployment.relayerUrl);
-  }, [deployment.relayerUrl]);
+    setRelayerUrlInput(resolveDefaultRelayerUrl(deployment));
+  }, [deployment.chainId, deployment.relayerUrl]);
 
   const parsedResult = useMemo<{
     note: ParsedZeroCurveNote | null;
@@ -448,12 +458,25 @@ export function WithdrawTab({
         return;
       }
 
-      // Add a small +5% safety buffer for gas movement between quote and inclusion (capped at denomWei)
+      // Audit R3-02: Add +5% gas-movement safety buffer and quantize UP to a coarse discrete ETH grid
+      // (0.0005 / 0.001 / 0.005 ETH) so exact sub-wei maxFeePerGas values never fingerprint quote block timing.
       const buffered = poolMatch.minFeeWei + poolMatch.minFeeWei / 20n;
-      const suggestedWei = buffered <= denomWei ? buffered : poolMatch.minFeeWei;
+      const quantStep =
+        denomWei <= 10_000_000_000_000_000n
+          ? 500_000_000_000_000n // 0.0005 ETH for 0.01 ETH pool
+          : denomWei <= 1_000_000_000_000_000_000n
+            ? 1_000_000_000_000_000n // 0.001 ETH for 0.1 / 1 ETH pools
+            : 5_000_000_000_000_000n; // 0.005 ETH for >= 10 ETH pools
+      const quantized = ((buffered + quantStep - 1n) / quantStep) * quantStep;
+      const suggestedWei =
+        quantized <= denomWei
+          ? quantized
+          : buffered <= denomWei
+            ? buffered
+            : poolMatch.minFeeWei;
       setFeeEthInput(formatEther(suggestedWei));
       setRelayerQuoteNote(
-        `Relayer ${status.healthy ? 'healthy' : 'low gas balance'} · min fee ${formatEther(poolMatch.minFeeWei)} ETH (+5% buffer applied).`,
+        `Relayer ${status.healthy ? 'healthy' : 'low gas balance'} · min fee ${formatEther(poolMatch.minFeeWei)} ETH (quantized to ${formatEther(suggestedWei)} ETH for privacy).`,
       );
     } catch (err) {
       setRelayerQuoteError(err instanceof Error ? err.message : String(err));
@@ -554,6 +577,8 @@ export function WithdrawTab({
       const maxAttempts = localRpc ? 16 : 20;
 
       let settledOnChain = false;
+      let verifiedTxHash: Hex | null = null;
+      let recipientMismatch = false;
       for (let attempt = 0; attempt < maxAttempts; attempt++) {
         if (pollCancelRef.current !== pollToken) return;
         const delayMs = localRpc
@@ -566,14 +591,26 @@ export function WithdrawTab({
 
         const freshPools = await allPoolsState.refreshAll();
         if (pollCancelRef.current !== pollToken) return;
-        if (freshPools?.[activeDenomination]?.spentNullifiers.has(targetNullifier)) {
+        const freshPool = freshPools?.[activeDenomination];
+        if (freshPool?.spentNullifiers.has(targetNullifier)) {
+          const logEntry = freshPool.withdrawalByNullifier.get(targetNullifier);
+          if (logEntry && logEntry.to.toLowerCase() !== validRecipient.toLowerCase()) {
+            recipientMismatch = true;
+            break;
+          }
+          verifiedTxHash = logEntry?.txHash ?? res.txHash ?? null;
           settledOnChain = true;
           break;
         }
       }
 
-      if (settledOnChain) {
-        if (res.txHash) setTxHash(res.txHash);
+      if (recipientMismatch) {
+        setTxStage('idle');
+        setTxError(
+          'Nullifier was spent on-chain to a different recipient address than expected. Verify pool logs before retrying.',
+        );
+      } else if (settledOnChain) {
+        if (verifiedTxHash) setTxHash(verifiedTxHash);
         setRelayerStatusNote(
           'Confirmed via uniform bulk Withdrawal logs (0 direct receipt RPC calls).',
         );
@@ -1044,7 +1081,7 @@ export function WithdrawTab({
                       setRelayerQuoteError(null);
                       setRelayerQuoteNote(null);
                     }}
-                    placeholder="https://relayer.example.org/relay"
+                    placeholder="https://relay-sepolia.zerocurve.org"
                     autoComplete="off"
                     spellCheck={false}
                     autoCorrect="off"
@@ -1186,6 +1223,8 @@ export function WithdrawTab({
                     value={feeEthInput}
                     onChange={(e) => setFeeEthInput(e.target.value)}
                     placeholder="0"
+                    autoComplete="off"
+                    spellCheck={false}
                     className="zc-input h-8 w-full rounded-[4px] px-2.5 font-mono text-xs tabular-nums"
                   />
                 </div>
@@ -1232,6 +1271,12 @@ export function WithdrawTab({
               <span>Net recipient payout</span>
               <span className="font-medium text-[var(--zc-text)]">{netPayoutEth} ETH</span>
             </div>
+          )}
+
+          {parsedFeeWei !== null && relayerFeeValid && parsedFeeWei > denomWei / 10n && (
+            <p className="font-mono text-[11px] text-[var(--zc-warn-text)]">
+              High fee warning: relayer fee exceeds 10% of the pool denomination.
+            </p>
           )}
 
           {/* STARK Security Profile */}

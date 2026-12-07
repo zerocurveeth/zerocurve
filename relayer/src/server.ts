@@ -872,15 +872,40 @@ export function createRelayerServer(deps: RelayerServerDeps): RelayerServerHandl
           );
           return { ok: true as const, txHash, nonce };
         } catch {
-          // R2-05: Safely reconcile against RPC pending/latest rather than blind resetNonce()
+          // R2-05 / R3-01: Safely reconcile against RPC pending/latest rather than blind resetNonce(),
+          // and hold the nullifier lock if the upstream node already accepted our nonce or its state is ambiguous
+          // (prevents duplicate on-chain broadcasts after an RPC timeout on eth_sendRawTransaction).
+          let ambiguousOrAccepted = true;
           try {
             const [postPending, postLatest] = await Promise.all([
               chain.getPendingNonce(),
               chain.getLatestNonce(),
             ]);
-            nonceQueue.reconcileAfterBroadcastError(postPending, postLatest);
+            if (postPending > nonce) {
+              nonceQueue.commitNonce(nonce, {
+                maxFeePerGas: freshGasPrices.maxFeePerGas,
+              });
+              keepNullifierGuard = true;
+              nullifierGuard.markInFlight(
+                relayReq.poolAddress,
+                relayReq.nullifierHash,
+                config.inFlightNullifierTtlMs,
+              );
+            } else {
+              ambiguousOrAccepted = false;
+              nonceQueue.reconcileAfterBroadcastError(postPending, postLatest);
+            }
           } catch {
-            // Preserve existing committed nonce tracking; nonceStaleMs handles stale recovery
+            // Upstream nonce check failed too -> treat broadcast outcome as ambiguous and hold brief cooldown
+            ambiguousOrAccepted = true;
+          }
+          if (ambiguousOrAccepted && !keepNullifierGuard) {
+            keepNullifierGuard = true;
+            nullifierGuard.quarantine(
+              relayReq.poolAddress,
+              relayReq.nullifierHash,
+              Math.min(config.nonceStaleMs, config.failedNullifierTtlMs),
+            );
           }
           return {
             ok: false as const,

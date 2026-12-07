@@ -12,6 +12,7 @@ export interface RelayerConfig {
   port: number;
   relayerFeeBps: number;
   minFeeWei: bigint;
+  minPriorityFeeWei: bigint;
   gasPriceMultiplierBps: number;
   estimatedWithdrawGasOverride: bigint | null;
   maxWithdrawGas: bigint;
@@ -177,6 +178,11 @@ export function parseConfigFromEnv(
   const port = parseIntInRange(env.PORT, 'PORT', 8787, 0, 65535);
   const relayerFeeBps = parseIntInRange(env.RELAYER_FEE_BPS, 'RELAYER_FEE_BPS', 50, 0, 10_000);
   const minFeeWei = parseBigIntNonNegative(env.MIN_FEE_WEI, 'MIN_FEE_WEI', 0n);
+  const minPriorityFeeWei = parseBigIntNonNegative(
+    env.MIN_PRIORITY_FEE_WEI,
+    'MIN_PRIORITY_FEE_WEI',
+    100_000_000n,
+  );
   const gasPriceMultiplierBps = parseIntInRange(
     env.GAS_PRICE_MULTIPLIER_BPS,
     'GAS_PRICE_MULTIPLIER_BPS',
@@ -337,6 +343,7 @@ export function parseConfigFromEnv(
     port,
     relayerFeeBps,
     minFeeWei,
+    minPriorityFeeWei,
     gasPriceMultiplierBps,
     estimatedWithdrawGasOverride,
     maxWithdrawGas,

@@ -15,9 +15,9 @@
 
 ---
 
-## Live Verified Ethereum Sepolia Deployment (`v0.1.1-alpha`, `5/7/34/20`)
+## Live Verified Ethereum Sepolia Deployment (`v0.1.2-alpha`, `5/7/34/20`)
 
-Deployed on **Ethereum Sepolia (`chainId = 11155111`)** at blocks `12285790`–`12285794` (`fromBlock = 12285790`). All **5 / 5** contracts are verified **`exact_match`** (`creationMatch` + `runtimeMatch`) on Sourcify, immutable from genesis (zero admin/owner/pause/upgrade keys), and live-verified across 7 deposits, 7 settled withdrawals (including browser WASM + relayed payouts to brand-new zero-ETH recipients), and 6/6 live on-chain red-team attack classes (7 reverted transactions).
+Deployed on **Ethereum Sepolia (`chainId = 11155111`)** at blocks `12285790`–`12285794` and `12288954` (`fromBlock = 12285790`). All **6 / 6** contracts (1 shared verifier + 5 classic Tornado Cash denominations: `0.01`, `0.1`, `1`, `10`, `100 ETH`) are verified **`exact_match`** (`creationMatch` + `runtimeMatch`) on Sourcify, immutable from genesis (zero admin/owner/pause/upgrade keys), and live-verified across multi-leaf deposits (including 39 live deposits verifying the exact `ROOT_HISTORY_SIZE = 30` ring-buffer eviction boundary on-chain), settled withdrawals (including browser WASM + live zero-log relayer payouts to brand-new zero-ETH recipients), and 6/6 live on-chain red-team attack classes (7 reverted transactions).
 
 | Contract | Denomination | Sepolia Address | Block | Verification |
 | --- | --- | --- | --- | --- |
@@ -26,8 +26,11 @@ Deployed on **Ethereum Sepolia (`chainId = 11155111`)** at blocks `12285790`–`
 | **`StarkPool` `0.1 ETH`** | `100000000000000000` wei | `0xB9390846713517c6AEc49F22F744470E02178412` | `12285792` | [Etherscan](https://sepolia.etherscan.io/address/0xB9390846713517c6AEc49F22F744470E02178412) · [Sourcify (`exact_match`)](https://repo.sourcify.dev/11155111/0xB9390846713517c6AEc49F22F744470E02178412) |
 | **`StarkPool` `1 ETH`** | `1000000000000000000` wei | `0x8275c14D54eaEa0Dd584e42E4f94c5D2De72b14E` | `12285793` | [Etherscan](https://sepolia.etherscan.io/address/0x8275c14D54eaEa0Dd584e42E4f94c5D2De72b14E) · [Sourcify (`exact_match`)](https://repo.sourcify.dev/11155111/0x8275c14D54eaEa0Dd584e42E4f94c5D2De72b14E) |
 | **`StarkPool` `10 ETH`** | `10000000000000000000` wei | `0xE25B21BA34BeFEd23Df965C80D291a861F9d3577` | `12285794` | [Etherscan](https://sepolia.etherscan.io/address/0xE25B21BA34BeFEd23Df965C80D291a861F9d3577) · [Sourcify (`exact_match`)](https://repo.sourcify.dev/11155111/0xE25B21BA34BeFEd23Df965C80D291a861F9d3577) |
+| **`StarkPool` `100 ETH`** | `100000000000000000000` wei | `0x83943C91feD7c404227A4Af17451F9Cb22d93041` | `12288954` | [Etherscan](https://sepolia.etherscan.io/address/0x83943C91feD7c404227A4Af17451F9Cb22d93041) · [Sourcify (`exact_match`)](https://repo.sourcify.dev/11155111/0x83943C91feD7c404227A4Af17451F9Cb22d93041) |
 
-- **Initial Depth-20 Poseidon2 Merkle Root (all 4 pools):** `0x2612446c621ea39f594b1db8096010342e5949594f7cfc1978fc5f8f1a1dacf0`
+- **Initial Depth-20 Poseidon2 Merkle Root (all 5 pools):** `0x2612446c621ea39f594b1db8096010342e5949594f7cfc1978fc5f8f1a1dacf0`
+- **Live Zero-Log Sepolia Relayer:** [`https://relay-sepolia.zerocurve.org`](https://relay-sepolia.zerocurve.org/status) (`GET /status`, `POST /relay`, dedicated burner EOA `0xC92dCFE401CCD2888EEA5a8aC643B334524fbc14`) — live relayed withdrawal confirmed on `0.01 ETH` pool (`leaf 9` -> fresh `0 ETH` recipient `0x05b844e29574BbC58b0eFB869dA47E5FdCFF938b`): tx [`0xd0d4acc1...ad52bdd`](https://sepolia.etherscan.io/tx/0xd0d4acc17aaa9d4bcecc618149849b4f416d4a4a115bd07b3c0613081ad52bdd) (`gasUsed = 8,082,540`, `status = 0x1`, `isSpent = true`).
+- **Live 39-Leaf Ring-Buffer Rollover Verification (`0.01 ETH` pool):** Verified exact `ROOT_HISTORY_SIZE = 30` on-chain eviction boundary after 39 live deposits (`prefix=9` root `0x0d77a4e5...08b3311` -> `isKnownRoot = false`; `prefix=10` root `0x04f6a6bc...42733b0` -> `isKnownRoot = true`).
 - **Full On-Chain Transaction Ledger & Red-Team Evidence:** [docs/audits/SEPOLIA_LIVE_VERIFICATION.md](./docs/audits/SEPOLIA_LIVE_VERIFICATION.md)
 
 ---
@@ -54,6 +57,8 @@ Deployed on **Ethereum Sepolia (`chainId = 11155111`)** at blocks `12285790`–`
 - **Whitepaper (Math, Proofs & Benchmarks):** [docs/paper/ZEROCURVE_PAPER.md](./docs/paper/ZEROCURVE_PAPER.md)
 - **Cryptographic Specification:** [SPEC-ZK.md](./SPEC-ZK.md)
 - **Live Ethereum Sepolia Verification (`5/7/34/20`):** [docs/audits/SEPOLIA_LIVE_VERIFICATION.md](./docs/audits/SEPOLIA_LIVE_VERIFICATION.md)
+- **Round 3 Deep Adversarial Security & Privacy-Parity Audit (`100 ETH` pool, ring buffer, `R3-01..R3-07`):** [docs/audits/ROUND3_ADVERSARIAL_PRIVACY_AUDIT.md](./docs/audits/ROUND3_ADVERSARIAL_PRIVACY_AUDIT.md)
+- **Round 2 Red-Team, Blue-Team & UI/UX Audits:** [REDTEAM_ROUND2.md](./docs/audits/REDTEAM_ROUND2.md) · [BLUETEAM_AUDIT.md](./docs/audits/BLUETEAM_AUDIT.md) · [UI_UX_AUDIT.md](./docs/audits/UI_UX_AUDIT.md)
 - **Deep Cryptographic Fuzzing & Invariant Report (42,500+ runs, 0 bugs):** [docs/audits/DEEP_FUZZ_REPORT.md](./docs/audits/DEEP_FUZZ_REPORT.md)
 - **Red-Team Re-Audit & Sepolia Alpha Sign-Off (28/28 closed):** [docs/audits/FINAL_REAUDIT_SIGNOFF.md](./docs/audits/FINAL_REAUDIT_SIGNOFF.md)
 - **Audit Remediation Matrix:** [docs/audits/REMEDIATION_SUMMARY.md](./docs/audits/REMEDIATION_SUMMARY.md)
@@ -112,7 +117,7 @@ Canonical L1-P2P Alpha default profile (`Deploy.s.sol` & live Sepolia): `logTrac
 | Live Sepolia `StarkPool.deposit()` gas (Depth 20) | **2.45M – 2.56M gas** (Foundry: **2.17M gas**) |
 | Live Sepolia `StarkPool.withdraw()` gas (all 7 txs) | **7.89M – 8.08M gas** (`7.89M` warm recipient / `8.07M–8.08M` brand-new EOA; Foundry: **7.87M**, Verifier: **5.77M**) |
 | Deep Fuzz & Stateful Invariants (`DEEP_FUZZ_REPORT.md`) | **42,500+ runs** (30,000 Foundry fuzz + 12,500 stateful invariant calls + 2,317 Rust wire mutations) — **0 bugs** |
-| Live Ethereum Sepolia Verification (`SEPOLIA_LIVE_VERIFICATION.md`) | **5/5** Sourcify `exact_match`, **7/7** deposit roots bit-exact, **7/7** withdrawals settled, **6/6** attack classes blocked (**7** reverts) |
+| Live Ethereum Sepolia Verification (`SEPOLIA_LIVE_VERIFICATION.md`) | **6/6** Sourcify `exact_match` (incl. `100 ETH` pool), live zero-log relayer (`relay-sepolia.zerocurve.org`), 39-leaf ring-buffer rollover verified, **6/6** attack classes blocked (**7** reverts) |
 
 ---
 

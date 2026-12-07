@@ -37,6 +37,7 @@ export function SettingsDrawer({
     '0.1': deployment.pools['0.1'],
     '1': deployment.pools['1'],
     '10': deployment.pools['10'],
+    '100': deployment.pools['100'],
   });
   const [deployBlock, setDeployBlock] = useState(deployment.deployBlock.toString());
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -51,6 +52,7 @@ export function SettingsDrawer({
       '0.1': deployment.pools['0.1'],
       '1': deployment.pools['1'],
       '10': deployment.pools['10'],
+      '100': deployment.pools['100'],
     });
     setDeployBlock(deployment.deployBlock.toString());
     setValidationError(null);
@@ -92,6 +94,7 @@ export function SettingsDrawer({
         '0.1': validateOptionalAddress(pools['0.1'], '0.1 ETH Pool'),
         '1': validateOptionalAddress(pools['1'], '1 ETH Pool'),
         '10': validateOptionalAddress(pools['10'], '10 ETH Pool'),
+        '100': validateOptionalAddress(pools['100'], '100 ETH Pool'),
       };
       const cleanBlock = deployBlock.trim() || '0';
       if (!/^\d+$/.test(cleanBlock)) {
@@ -128,7 +131,7 @@ export function SettingsDrawer({
         className="flex h-full w-full max-w-md flex-col border-l border-[var(--zc-border)] bg-[var(--zc-card)] shadow-[var(--zc-popover-shadow)]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-[var(--zc-border)] px-4 py-3.5">
+        <div className="flex items-center justify-between border-b border-[var(--zc-border)] px-4 py-2.5">
           <div className="font-mono">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--zc-text)]">
               Config · {deployment.shortName}
@@ -147,8 +150,8 @@ export function SettingsDrawer({
           </button>
         </div>
 
-        <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4 text-xs">
-          <p className="rounded-[4px] border border-[var(--zc-border)] bg-[var(--zc-subtle)] p-2.5 text-[11px] leading-relaxed text-[var(--zc-muted)]">
+        <div className="flex-1 space-y-2.5 overflow-y-auto px-4 py-3 text-xs">
+          <p className="rounded-[4px] border border-[var(--zc-border)] bg-[var(--zc-subtle)] p-2 text-[11px] leading-snug text-[var(--zc-muted)]">
             Pools sync Deposit and Withdrawal logs in bulk so spent checks stay local (0 per-note
             RPC calls). Use your own node or a Tor{' '}
             <code className="text-[var(--zc-text)]">.onion</code> RPC for network privacy.
@@ -167,7 +170,7 @@ export function SettingsDrawer({
               value={rpcUrl}
               onChange={(e) => setRpcUrl(e.target.value)}
               placeholder={defaults.defaultRpcUrl}
-              className="zc-input h-9 w-full rounded-[4px] px-2.5 font-mono text-xs"
+              className="zc-input h-8 w-full rounded-[4px] px-2.5 font-mono text-xs"
             />
             {rpcPrivacy === 'public-third-party' && (
               <p className="font-mono text-[10px] text-[var(--zc-warn-text)]">
@@ -188,17 +191,17 @@ export function SettingsDrawer({
               type="text"
               value={relayerUrl}
               onChange={(e) => setRelayerUrl(e.target.value)}
-              placeholder="https://relayer.example.org/relay"
+              placeholder="https://relay-sepolia.zerocurve.org"
               autoComplete="off"
               spellCheck={false}
               autoCorrect="off"
               autoCapitalize="off"
-              className="zc-input h-9 w-full rounded-[4px] px-2.5 font-mono text-xs"
+              className="zc-input h-8 w-full rounded-[4px] px-2.5 font-mono text-xs"
             />
           </div>
 
           {deployment.explorerUrl && (
-            <label className="flex cursor-pointer items-start gap-2 rounded-[4px] border border-[var(--zc-border)] bg-[var(--zc-subtle)] p-2.5 text-[var(--zc-text-secondary)] select-none">
+            <label className="flex cursor-pointer items-start gap-2 rounded-[4px] border border-[var(--zc-border)] bg-[var(--zc-subtle)] p-2 text-[var(--zc-text-secondary)] select-none">
               <input
                 type="checkbox"
                 checked={enableExplorerLinks}
@@ -227,16 +230,16 @@ export function SettingsDrawer({
               value={verifierAddress}
               onChange={(e) => setVerifierAddress(e.target.value)}
               placeholder="0x…"
-              className="zc-input h-9 w-full rounded-[4px] px-2.5 font-mono text-xs"
+              className="zc-input h-8 w-full rounded-[4px] px-2.5 font-mono text-xs"
             />
           </div>
 
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             <div className="font-mono text-[10px] uppercase tracking-wider text-[var(--zc-muted)]">
               StarkPool Addresses
             </div>
             {DENOMINATIONS.map((denom) => (
-              <div key={denom.key} className="space-y-1">
+              <div key={denom.key} className="space-y-0.5">
                 <label
                   className="block font-mono text-[10px] text-[var(--zc-faint)] tabular-nums"
                   htmlFor={`zc-pool-${denom.key}`}
@@ -251,7 +254,7 @@ export function SettingsDrawer({
                     setPools((prev) => ({ ...prev, [denom.key]: e.target.value }))
                   }
                   placeholder="0x…"
-                  className="zc-input h-8 w-full rounded-[4px] px-2.5 font-mono text-xs"
+                  className="zc-input h-7 w-full rounded-[4px] px-2.5 font-mono text-xs"
                 />
               </div>
             ))}
@@ -270,7 +273,7 @@ export function SettingsDrawer({
               value={deployBlock}
               onChange={(e) => setDeployBlock(e.target.value)}
               placeholder="0"
-              className="zc-input h-9 w-full rounded-[4px] px-2.5 font-mono text-xs tabular-nums"
+              className="zc-input h-8 w-full rounded-[4px] px-2.5 font-mono text-xs tabular-nums"
             />
           </div>
 

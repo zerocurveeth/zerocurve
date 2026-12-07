@@ -616,6 +616,9 @@ td {
 tbody tr:last-child td { border-bottom: none; }
 tbody tr { transition: background-color 0.12s ease; }
 tbody tr:hover { background: var(--bg-subtle); }
+th.align-left, td.align-left { text-align: left; }
+th.align-center, td.align-center { text-align: center; }
+th.align-right, td.align-right { text-align: right; }
 
 .spec-table td {
   font: 0.84rem/1.55 var(--font-mono);

@@ -771,8 +771,8 @@ async function main() {
     const mockWallet = await installMockWallet(page, anvilRpcUrl, DEPOSITOR_ADDR);
 
     await page.addInitScript((ovJson) => {
-      if (!window.localStorage.getItem('zerocurve.deployments.v2')) {
-        window.localStorage.setItem('zerocurve.deployments.v2', ovJson);
+      if (!window.localStorage.getItem('zerocurve.deployments.v3')) {
+        window.localStorage.setItem('zerocurve.deployments.v3', ovJson);
       }
     }, JSON.stringify(anvilOverrides));
 
@@ -813,7 +813,7 @@ async function main() {
         mPage.on('pageerror', (e) => mPageErrs.push(e.message));
         const mWallet = await installMockWallet(mPage, anvilRpcUrl, DEPOSITOR_ADDR);
         await mPage.addInitScript((ovJson) => {
-          window.localStorage.setItem('zerocurve.deployments.v2', ovJson);
+          window.localStorage.setItem('zerocurve.deployments.v3', ovJson);
         }, JSON.stringify(anvilOverrides));
 
         await mPage.goto(webServer.url, { waitUntil: 'networkidle' });
@@ -1405,7 +1405,7 @@ async function main() {
       const ePage = await eipCtx.newPage();
 
       await ePage.addInitScript((ovJson) => {
-        window.localStorage.setItem('zerocurve.deployments.v2', ovJson);
+        window.localStorage.setItem('zerocurve.deployments.v3', ovJson);
         window.__passiveEthAccountsCalls = 0;
 
         const makeProvider = (addr) => ({
@@ -1454,7 +1454,7 @@ async function main() {
       const bPage = await bCtx.newPage();
 
       await bPage.addInitScript((ovJson) => {
-        window.localStorage.setItem('zerocurve.deployments.v2', ovJson);
+        window.localStorage.setItem('zerocurve.deployments.v3', ovJson);
       }, JSON.stringify(anvilOverrides));
 
       // Intercept eth_getLogs for the 1 ETH pool (which has 2 deposits on-chain) and return [] (truncated RPC attack!)

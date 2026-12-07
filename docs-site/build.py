@@ -96,10 +96,11 @@ Cryptographers, FRI/STARK researchers, and EVM/Yul auditors are invited to attem
 | **Privacy Research Dossier** | Tornado Cash, post-quantum ZK, deanonymization & late-2026 `ethresear.ch` frontier | [PRIVACY_RESEARCH_DOSSIER.md](docs/research/PRIVACY_RESEARCH_DOSSIER.md) |
 | **Threat Model** | Adversary model, assumptions & mandatory pre-mainnet security gates | [THREAT_MODEL.md](docs/THREAT_MODEL.md) |
 | **Audit Hub (zerocurve.org)** | Complete audit overview & verification matrix | [zerocurve.org/audits.html](https://zerocurve.org/audits.html) |
+| **Round 3 Adversarial & Privacy Audit** | Full-stack adversarial & Tornado Cash privacy-parity review (`100 ETH` pool, ring buffer, `R3-01..R3-07`) | [ROUND3_ADVERSARIAL_PRIVACY_AUDIT.md](docs/audits/ROUND3_ADVERSARIAL_PRIVACY_AUDIT.md) |
 | **Round 2 Red-Team Audit** | Adversarial review of `5/7/34/20` contracts, prover, relayer & browser privacy (`R2-01..R2-10`) | [REDTEAM_ROUND2.md](docs/audits/REDTEAM_ROUND2.md) |
 | **Blue-Team Defense Audit** | Defense-in-depth review across L1 gas resilience, relayer liveness, browser & OpSec (`B-01..B-17`) | [BLUETEAM_AUDIT.md](docs/audits/BLUETEAM_AUDIT.md) |
 | **Browser UI/UX QA Audit** | Playwright E2E browser audit against Anvil, live relayer & WASM Web Worker (`UI-01..UI-14`) | [UI_UX_AUDIT.md](docs/audits/UI_UX_AUDIT.md) |
-| **Live Sepolia Verification** | `5/7/34/20` deployment ledger, 5/5 Sourcify `exact_match`, 7/7 withdrawals & reverts | [SEPOLIA_LIVE_VERIFICATION.md](docs/audits/SEPOLIA_LIVE_VERIFICATION.md) |
+| **Live Sepolia Verification** | `5/7/34/20` deployment ledger, 6/6 Sourcify `exact_match` (5 pools incl. `100 ETH`), live relayer & 39-leaf rollover | [SEPOLIA_LIVE_VERIFICATION.md](docs/audits/SEPOLIA_LIVE_VERIFICATION.md) |
 | **Deep Fuzz & Invariants** | `42,500+` automated fuzz, wire-mutation & stateful invariant runs (`0` bugs) | [DEEP_FUZZ_REPORT.md](docs/audits/DEEP_FUZZ_REPORT.md) |
 | **Final Re-Audit Sign-Off** | Wave 2B independent re-audit confirming all findings closed | [FINAL_REAUDIT_SIGNOFF.md](docs/audits/FINAL_REAUDIT_SIGNOFF.md) |
 | **Remediation Summary** | Finding-to-fix verification matrix across contracts, Rust & CLI | [REMEDIATION_SUMMARY.md](docs/audits/REMEDIATION_SUMMARY.md) |
@@ -213,6 +214,13 @@ PAGES: List[PageSpec] = [
     # Security Audits
     PageSpec(
         section="Security Audits",
+        nav_title="Round 3 Adversarial & Privacy Audit",
+        out_path="audits/round3-adversarial-privacy.html",
+        src_path="docs/audits/ROUND3_ADVERSARIAL_PRIVACY_AUDIT.md",
+        description="Round 3 deep adversarial security audit, 165-test full-stack verification, 100 ETH pool & ring-buffer tests, and Tornado Cash privacy-parity review (R3-01..R3-07).",
+    ),
+    PageSpec(
+        section="Security Audits",
         nav_title="Round 2 Red-Team Audit",
         out_path="audits/redteam-round2.html",
         src_path="docs/audits/REDTEAM_ROUND2.md",
@@ -237,7 +245,7 @@ PAGES: List[PageSpec] = [
         nav_title="Live Sepolia Verification",
         out_path="audits/sepolia-live.html",
         src_path="docs/audits/SEPOLIA_LIVE_VERIFICATION.md",
-        description="Live Ethereum Sepolia 5/7/34/20 deployment ledger, 128 KiB P2P mempool discovery and fix, 5/5 Sourcify exact_match, 7/7 withdrawals, and 7/7 red-team attack reverts.",
+        description="Live Ethereum Sepolia 5/7/34/20 deployment ledger, 128 KiB P2P mempool fix, 6/6 Sourcify exact_match (incl. 100 ETH pool), live zero-log relayer, 39-leaf ring-buffer rollover, and 7/7 red-team reverts.",
     ),
     PageSpec(
         section="Security Audits",

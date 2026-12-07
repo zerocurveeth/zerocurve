@@ -361,7 +361,7 @@ export function DepositTab({
           </span>
         </div>
 
-        <div className="grid grid-cols-4 gap-1.5" role="radiogroup" aria-label="ETH denomination">
+        <div className="grid grid-cols-5 gap-1.5" role="radiogroup" aria-label="ETH denomination">
           {DENOMINATIONS.map((item) => {
             const active = item.key === denomination;
             return (
@@ -371,7 +371,7 @@ export function DepositTab({
                 role="radio"
                 aria-checked={active}
                 onClick={() => onSelectDenomination(item.key)}
-                className={`h-10 rounded-[4px] border font-mono text-sm font-medium tabular-nums transition ${
+                className={`h-10 rounded-[4px] border px-1 font-mono text-xs sm:text-sm font-medium tabular-nums transition ${
                   active
                     ? 'border-[var(--zc-accent)] bg-[var(--zc-accent-soft)] text-[var(--zc-text)] shadow-[inset_0_0_0_1px_var(--zc-accent-border)]'
                     : 'border-[var(--zc-border)] bg-[var(--zc-inset)] text-[var(--zc-muted)] hover:border-[var(--zc-border-hover)] hover:text-[var(--zc-text)]'

@@ -51,6 +51,7 @@ export const DEFAULT_DEPLOYMENTS: Record<NetworkKey, NetworkDeployment> = {
       '0.1': '0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0',
       '1': '0xCf7Ed3AccA5a467e9e704C703E8D87F634fB0Fc9',
       '10': '0xDc64a140Aa3E981100a9becA4E685f962f0cF6C9',
+      '100': '',
     },
     deployBlock: 0n,
     relayerUrl: '',
@@ -72,6 +73,8 @@ export const DEFAULT_DEPLOYMENTS: Record<NetworkKey, NetworkDeployment> = {
       '0.1': '0xB9390846713517c6AEc49F22F744470E02178412',
       '1': '0x8275c14D54eaEa0Dd584e42E4f94c5D2De72b14E',
       '10': '0xE25B21BA34BeFEd23Df965C80D291a861F9d3577',
+      // Sourcify exact_match (matchId 61093942), deployed at Sepolia block 12288954
+      '100': '0x83943C91feD7c404227A4Af17451F9Cb22d93041',
     },
     deployBlock: 12285790n,
     relayerUrl: '',
@@ -93,6 +96,7 @@ export const DEFAULT_DEPLOYMENTS: Record<NetworkKey, NetworkDeployment> = {
       '0.1': '',
       '1': '',
       '10': '',
+      '100': '',
     },
     deployBlock: 0n,
     relayerUrl: '',
@@ -214,7 +218,7 @@ export interface UserNetworkOverride {
 
 export type DeploymentOverrides = Partial<Record<NetworkKey, UserNetworkOverride>>;
 
-const STORAGE_KEY = 'zerocurve.deployments.v2';
+const STORAGE_KEY = 'zerocurve.deployments.v3';
 
 export function loadDeploymentOverrides(): DeploymentOverrides {
   try {
@@ -258,6 +262,7 @@ export function resolveDeployment(
       '0.1': ov.pools?.['0.1'] !== undefined ? ov.pools['0.1'] : base.pools['0.1'],
       '1': ov.pools?.['1'] !== undefined ? ov.pools['1'] : base.pools['1'],
       '10': ov.pools?.['10'] !== undefined ? ov.pools['10'] : base.pools['10'],
+      '100': ov.pools?.['100'] !== undefined ? ov.pools['100'] : base.pools['100'],
     },
     deployBlock,
     relayerUrl: ov.relayerUrl?.trim() ?? base.relayerUrl,
