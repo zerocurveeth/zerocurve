@@ -177,7 +177,7 @@ export interface UserNetworkOverride {
 
 export type DeploymentOverrides = Partial<Record<NetworkKey, UserNetworkOverride>>;
 
-const STORAGE_KEY = 'zerocurve.deployments.v1';
+const STORAGE_KEY = 'zerocurve.deployments.v2';
 
 export function loadDeploymentOverrides(): DeploymentOverrides {
   try {

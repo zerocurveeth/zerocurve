@@ -112,7 +112,7 @@ export function useWallet(
     () =>
       createPublicClient({
         chain,
-        transport: http(deployment.defaultRpcUrl, { timeout: 15_000, retryCount: 1 }),
+        transport: http(deployment.defaultRpcUrl, { timeout: 15_000, retryCount: 2 }),
       }),
     [chain, deployment.defaultRpcUrl],
   );

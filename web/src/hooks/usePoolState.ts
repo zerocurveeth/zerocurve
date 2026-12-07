@@ -1,11 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { Address, Hex, PublicClient } from 'viem';
-import {
-  DEPOSIT_EVENT_ABI,
-  STARK_POOL_ABI,
-  STARK_VERIFIER_ABI,
-  WITHDRAWAL_EVENT_ABI,
-} from '../abi/starkPool';
+import { decodeEventLog, type Address, type Hex, type PublicClient } from 'viem';
+import { STARK_POOL_ABI, STARK_VERIFIER_ABI } from '../abi/starkPool';
 import { DENOMINATIONS, type DenominationKey } from '../config/denominations';
 import {
   isConfiguredPoolAddress,
@@ -63,7 +58,9 @@ export interface AllPoolsState {
   isAnyLoading: boolean;
 }
 
-const LOG_CHUNK_SIZE = 45_000n;
+const LOG_CHUNK_SIZE = 40_000n;
+const FALLBACK_LOG_CHUNK_SIZE = 10_000n;
+const SAFE_TIP_LAG = 12n;
 const EMPTY_SET: ReadonlySet<string> = new Set<string>();
 
 interface BulkPoolLogs {
@@ -72,11 +69,49 @@ interface BulkPoolLogs {
   withdrawalCount: number;
 }
 
+function getErrorText(err: unknown): string {
+  if (!err || typeof err !== 'object') return String(err ?? '');
+  const parts: string[] = [];
+  const e = err as {
+    message?: unknown;
+    shortMessage?: unknown;
+    details?: unknown;
+    code?: unknown;
+    cause?: unknown;
+  };
+  if (e.code !== undefined) parts.push(String(e.code));
+  if (typeof e.shortMessage === 'string') parts.push(e.shortMessage);
+  if (typeof e.message === 'string') parts.push(e.message);
+  if (typeof e.details === 'string') parts.push(e.details);
+  if (e.cause && e.cause !== err) parts.push(getErrorText(e.cause));
+  return parts.join(' ').toLowerCase();
+}
+
+function isBlockRangeLimitError(err: unknown): boolean {
+  const msg = getErrorText(err);
+  return (
+    msg.includes('-32602') ||
+    msg.includes('-32005') ||
+    msg.includes('block range') ||
+    msg.includes('invalid parameters') ||
+    msg.includes('too many blocks') ||
+    msg.includes('query returned more than') ||
+    msg.includes('exceeds max') ||
+    msg.includes('range is too large') ||
+    msg.includes('max block')
+  );
+}
+
 /**
- * Bulk-fetch all `Deposit` and `Withdrawal` logs for `poolAddress` without any
- * commitment or nullifier topic filters (Audit PRIV-WEB-01).
+ * Bulk-fetch all `Deposit` and `Withdrawal` logs for `poolAddress` in a single
+ * unfiltered `eth_getLogs` call per chunk without any commitment or nullifier topic
+ * filters (Audit PRIV-WEB-01 / PRIV-WEB-04), decoding events locally via `decodeEventLog`.
+ *
+ * Uses `toBlock: 'latest'` on the single/final chunk and chunks historical ranges only up
+ * to `safeTip = latestBlock - 12n` so load-balanced RPC backends never reject with
+ * `-32602: block range extends beyond current head block`.
  */
-async function fetchPoolLogsChunked(
+export async function fetchPoolLogsChunked(
   client: PublicClient,
   poolAddress: Address,
   fromBlock: bigint,
@@ -84,61 +119,95 @@ async function fetchPoolLogsChunked(
 ): Promise<BulkPoolLogs> {
   const start = fromBlock > latestBlock ? 0n : fromBlock;
 
-  const deposits: DepositLogEntry[] = [];
-  const spentNullifiers = new Set<string>();
-  let withdrawalCount = 0;
+  const scanWithChunkSize = async (chunkSize: bigint): Promise<BulkPoolLogs> => {
+    const deposits: DepositLogEntry[] = [];
+    const spentNullifiers = new Set<string>();
+    const seenLogs = new Set<string>();
+    let withdrawalCount = 0;
 
-  const processChunk = async (chunkStart: bigint, chunkEnd: bigint) => {
-    const [depLogs, wdLogs] = await Promise.all([
-      client.getLogs({
+    const processChunk = async (chunkStart: bigint, chunkEnd: bigint | 'latest') => {
+      const rawLogs = await client.getLogs({
         address: poolAddress,
-        event: DEPOSIT_EVENT_ABI,
         fromBlock: chunkStart,
         toBlock: chunkEnd,
-      }),
-      client.getLogs({
-        address: poolAddress,
-        event: WITHDRAWAL_EVENT_ABI,
-        fromBlock: chunkStart,
-        toBlock: chunkEnd,
-      }),
-    ]);
-
-    for (const log of depLogs) {
-      if (
-        !log.args.commitment ||
-        log.args.leafIndex === undefined ||
-        log.args.timestamp === undefined
-      ) {
-        continue;
-      }
-      deposits.push({
-        commitment: log.args.commitment,
-        leafIndex: Number(log.args.leafIndex),
-        timestamp: log.args.timestamp,
-        blockNumber: log.blockNumber,
-        txHash: log.transactionHash,
       });
+
+      for (const log of rawLogs) {
+        if (log.removed || !log.topics || log.topics.length === 0) continue;
+        if (log.blockNumber === null || !log.transactionHash) continue;
+
+        const [topic0, ...restTopics] = log.topics;
+        if (!topic0) continue;
+
+        const logKey = `${log.transactionHash}:${log.logIndex ?? ''}`;
+        if (seenLogs.has(logKey)) continue;
+        seenLogs.add(logKey);
+
+        let decoded;
+        try {
+          decoded = decodeEventLog({
+            abi: STARK_POOL_ABI,
+            data: log.data,
+            topics: [topic0, ...restTopics],
+          });
+        } catch {
+          // Ignore unknown events cleanly
+          continue;
+        }
+
+        if (decoded.eventName === 'Deposit') {
+          const { commitment, leafIndex, timestamp } = decoded.args;
+          if (!commitment || leafIndex === undefined || timestamp === undefined) continue;
+          deposits.push({
+            commitment,
+            leafIndex: Number(leafIndex),
+            timestamp,
+            blockNumber: log.blockNumber,
+            txHash: log.transactionHash,
+          });
+        } else if (decoded.eventName === 'Withdrawal') {
+          const { nullifierHash } = decoded.args;
+          if (!nullifierHash) continue;
+          spentNullifiers.add(nullifierHash.toLowerCase());
+          withdrawalCount += 1;
+        }
+      }
+    };
+
+    const singleChunkLimit = chunkSize === LOG_CHUNK_SIZE ? chunkSize : chunkSize - 32n;
+
+    if (latestBlock - start <= singleChunkLimit) {
+      await processChunk(start, 'latest');
+    } else {
+      const safeTip = latestBlock > SAFE_TIP_LAG ? latestBlock - SAFE_TIP_LAG : latestBlock;
+      let cursor = start;
+      while (cursor <= safeTip) {
+        const remainingToLatest = latestBlock - cursor;
+        if (remainingToLatest + 32n <= chunkSize) {
+          break;
+        }
+        const candidateEnd = cursor + chunkSize - 1n;
+        const end = candidateEnd > safeTip ? safeTip : candidateEnd;
+        await processChunk(cursor, end);
+        cursor = end + 1n;
+      }
+      await processChunk(cursor, 'latest');
     }
 
-    for (const log of wdLogs) {
-      if (!log.args.nullifierHash) continue;
-      spentNullifiers.add(log.args.nullifierHash.toLowerCase());
-      withdrawalCount += 1;
-    }
+    deposits.sort((a, b) => a.leafIndex - b.leafIndex);
+    return { deposits, spentNullifiers, withdrawalCount };
   };
 
-  if (latestBlock - start <= LOG_CHUNK_SIZE) {
-    await processChunk(start, latestBlock);
-  } else {
-    for (let cursor = start; cursor <= latestBlock; cursor += LOG_CHUNK_SIZE + 1n) {
-      const end = cursor + LOG_CHUNK_SIZE > latestBlock ? latestBlock : cursor + LOG_CHUNK_SIZE;
-      await processChunk(cursor, end);
+  try {
+    return await scanWithChunkSize(LOG_CHUNK_SIZE);
+  } catch (err) {
+    if (isBlockRangeLimitError(err)) {
+      return await scanWithChunkSize(FALLBACK_LOG_CHUNK_SIZE);
     }
+    // Single transient RPC retry
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    return await scanWithChunkSize(LOG_CHUNK_SIZE);
   }
-
-  deposits.sort((a, b) => a.leafIndex - b.leafIndex);
-  return { deposits, spentNullifiers, withdrawalCount };
 }
 
 type PoolSnapshot = Omit<PoolOnChainState, 'refresh'>;
