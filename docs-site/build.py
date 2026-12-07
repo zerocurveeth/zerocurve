@@ -92,7 +92,7 @@ Cryptographers, FRI/STARK researchers, and EVM/Yul auditors are invited to attem
 | Resource | Description | Link |
 | --- | --- | --- |
 | **ZK-STARK Specification** | Exact wire format, KoalaBear constants, Poseidon2 AIR & soundness bounds | [SPEC-ZK.md](SPEC-ZK.md) |
-| **Technical Whitepaper** | Full math, 3-layer ZK proof sketch, BCIKS20 bounds & Sepolia benchmarks | [ZEROCURVE_PAPER.md](docs/paper/ZEROCURVE_PAPER.md) |
+| **Whitepaper** | Full math, 3-layer ZK proof sketch, BCIKS20 bounds & Sepolia benchmarks | [ZEROCURVE_PAPER.md](docs/paper/ZEROCURVE_PAPER.md) |
 | **Privacy Research Dossier** | Tornado Cash, post-quantum ZK, deanonymization & late-2026 `ethresear.ch` frontier | [PRIVACY_RESEARCH_DOSSIER.md](docs/research/PRIVACY_RESEARCH_DOSSIER.md) |
 | **Threat Model** | Adversary model, assumptions & mandatory pre-mainnet security gates | [THREAT_MODEL.md](docs/THREAT_MODEL.md) |
 | **Audit Hub (zerocurve.org)** | Complete audit overview & verification matrix | [zerocurve.org/audits.html](https://zerocurve.org/audits.html) |
@@ -147,7 +147,7 @@ PAGES: List[PageSpec] = [
     ),
     PageSpec(
         section="Getting Started",
-        nav_title="One-Page Litepaper",
+        nav_title="Litepaper",
         out_path="litepaper.html",
         src_path="docs/paper/ZEROCURVE_LITEPAPER.md",
         description="Plain-English 2-minute overview of ZeroCurve: a minimal, immutable Tornado Cash Classic fork built without elliptic curves in response to the Dec 6, 2026 BN254 advisory.",
@@ -184,7 +184,7 @@ PAGES: List[PageSpec] = [
     # Cryptography & Protocol
     PageSpec(
         section="Cryptography & Protocol",
-        nav_title="Technical Whitepaper",
+        nav_title="Whitepaper",
         out_path="whitepaper.html",
         src_path="docs/paper/ZEROCURVE_PAPER.md",
         description="Technical whitepaper for ZeroCurve: a curve-free, post-quantum Ethereum L1 privacy pool with Tornado Cash privacy parity.",

@@ -241,7 +241,7 @@ export function App() {
             rel="noreferrer noopener"
             className="transition hover:text-[var(--zc-accent-text)]"
           >
-            Paper
+            Whitepaper
           </a>
           <span className="text-[var(--zc-border-hover)]">·</span>
           <a

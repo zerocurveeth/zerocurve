@@ -3,7 +3,7 @@
 **A Minimal, Immutable Tornado Cash Fork Built Without Elliptic Curves**  
 **Version:** `v0.1.1-alpha` (Live on Ethereum Sepolia — Pre-Audit Testnet Only)  
 **Date:** December 7, 2026  
-**Full Technical Whitepaper:** [ZEROCURVE_PAPER.md](./ZEROCURVE_PAPER.md) · **Source:** [github.com/zerocurve-eth/zerocurve-eth](https://github.com/zerocurve-eth/zerocurve-eth)
+**Whitepaper:** [ZEROCURVE_PAPER.md](./ZEROCURVE_PAPER.md) · **Source:** [github.com/zerocurve-eth/zerocurve-eth](https://github.com/zerocurve-eth/zerocurve-eth)
 
 ---
 
@@ -70,6 +70,6 @@ Everything is MIT-licensed, reproducible, and open for adversarial review. Try t
 - **Project Website (Zero JS, Tor Safest):** [https://zerocurve.org](https://zerocurve.org)
 - **Documentation Portal (Zero JS, Tor Safest):** [https://docs.zerocurve.org](https://docs.zerocurve.org)
 - **Community, Matrix Chat & Governance:** [https://zerocurve.org/community.html](https://zerocurve.org/community.html) · Matrix [`#zerocurve:matrix.org`](https://matrix.to/#/#zerocurve:matrix.org) · [GitHub Discussions](https://github.com/zerocurve-eth/zerocurve-eth/discussions)
-- **Full Technical Whitepaper (Math, Proofs & Benchmarks):** [ZEROCURVE_PAPER.md](./ZEROCURVE_PAPER.md)
+- **Whitepaper (Math, Proofs & Benchmarks):** [ZEROCURVE_PAPER.md](./ZEROCURVE_PAPER.md)
 - **PGP-Signed Warrant Canary:** [https://zerocurve.org/canary.txt](https://zerocurve.org/canary.txt) (`66485DA3363CD04CD8EC4AB9D44C1E248EDC5BCE`)
 - **Source Code & Audit Reports:** [https://github.com/zerocurve-eth/zerocurve-eth](https://github.com/zerocurve-eth/zerocurve-eth)

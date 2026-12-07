@@ -758,7 +758,7 @@ def render_shell(
         <a class="brand" href="{prefix}index.html">{BRAND_MARK_SVG}<span>ZeroCurve</span></a>
         <nav class="nav-links" aria-label="Primary">
           <a href="{prefix}litepaper.html"{nav_cls("litepaper")}>Litepaper</a>
-          <a href="{prefix}paper.html"{nav_cls("paper")}>Paper</a>
+          <a href="{prefix}paper.html"{nav_cls("paper")}>Whitepaper</a>
           <a href="{DOCS_URL}" target="_blank" rel="noopener noreferrer">Docs</a>
           <a href="{prefix}community.html"{nav_cls("community")}>Community</a>
           <a href="{GITHUB_URL}" target="_blank" rel="noopener noreferrer">GitHub</a>
@@ -868,15 +868,14 @@ def render_doc_page(
 def build_index_html() -> str:
     body = f"""    <section class="home-hero">
       <div class="container">
-        <p class="eyebrow">Curve-Free Ethereum Privacy</p>
         <h1>ZeroCurve</h1>
         <p class="home-lead">
           A fork of Tornado Cash with no elliptic curves. Built as an emergency response to the December 2026 BN254 security warning and accelerating AI-assisted attacks on elliptic-curve cryptography. Same immutable ETH pools and deposit-note privacy, verified on Ethereum L1 with hash-based zero-knowledge proofs.
         </p>
         <div class="action-row">
           <a class="btn btn-primary" href="{APP_URL}" target="_blank" rel="noopener noreferrer">Open Alpha App →</a>
-          <a class="btn" href="litepaper.html">Read Litepaper</a>
-          <a class="action-link" href="paper.html">Full technical paper</a>
+          <a class="btn" href="litepaper.html">Litepaper</a>
+          <a class="action-link" href="paper.html">Whitepaper</a>
         </div>
       </div>
     </section>
@@ -981,7 +980,7 @@ def build_index_html() -> str:
             3-minute plain-English overview.
           </li>
           <li>
-            <span class="read-more-title"><a href="paper.html">Technical Whitepaper</a> <span class="read-more-sep">&amp;</span> <a href="spec.html">Spec</a></span>
+            <span class="read-more-title"><a href="paper.html">Whitepaper</a> <span class="read-more-sep">&amp;</span> <a href="spec.html">Spec</a></span>
             Full cryptography and L1 verifier details.
           </li>
           <li>
@@ -1000,7 +999,7 @@ def build_index_html() -> str:
     </section>"""
 
     return render_shell(
-        title="ZeroCurve — Curve-Free Ethereum Privacy Pools",
+        title="ZeroCurve",
         description="A fork of Tornado Cash with no elliptic curves. Immutable ETH pools verified on Ethereum L1 with hash-based zero-knowledge proofs.",
         active_nav="overview",
         body_html=body,
@@ -1371,7 +1370,7 @@ def build_community_html() -> str:
               </li>
               <li>
                 <a href="paper.html">paper.html</a>
-                <span class="dir-meta">Full Technical Whitepaper</span>
+                <span class="dir-meta">Whitepaper</span>
               </li>
               <li>
                 <a href="threat-model.html">threat-model.html</a>
@@ -1497,7 +1496,7 @@ def build_site() -> None:
         {
             "src": REPO_ROOT / "docs/paper/ZEROCURVE_LITEPAPER.md",
             "out": DIST_DIR / "litepaper.html",
-            "page_title": "One-Page Litepaper",
+            "page_title": "Litepaper",
             "heading": "ZeroCurve Litepaper: Emergency Curve-Free Privacy for Ethereum",
             "description": "Plain-English 2-minute overview of ZeroCurve: a minimal, immutable Tornado Cash Classic fork built without elliptic curves in response to the December 6, 2026 BN254 advisory.",
             "active_nav": "litepaper",
@@ -1507,7 +1506,7 @@ def build_site() -> None:
         {
             "src": REPO_ROOT / "docs/paper/ZEROCURVE_PAPER.md",
             "out": DIST_DIR / "paper.html",
-            "page_title": "Technical Whitepaper",
+            "page_title": "Whitepaper",
             "heading": "ZeroCurve: A Curve-Free, Post-Quantum Fork of Tornado Cash Verified Directly on Ethereum L1",
             "description": "ZeroCurve v0.1.1-alpha technical whitepaper covering the Dec 2026 AI/BN254 threat, Tornado Cash fork architecture, Poseidon2 Davies-Meyer commitments, 3-layer ZK STARKs, BCIKS20 soundness bounds, and live Sepolia verification.",
             "active_nav": "paper",

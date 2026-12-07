@@ -17,7 +17,7 @@ We present **ZeroCurve** (`zerocurve-eth` `v0.1.1-alpha`), an **urgent, open-sou
 
 ### Executive Reading Guide & Threat Summary
 
-> **Looking for a 2–3 minute non-technical overview?** Read the companion **[One-Page Litepaper (`ZEROCURVE_LITEPAPER.md`)](./ZEROCURVE_LITEPAPER.md)** for a plain-English summary of the December 6, 2026 BN254 advisory, how ZeroCurve forks Tornado Cash without elliptic curves, and how to test on Sepolia.
+> **Looking for a 2–3 minute non-technical overview?** See the companion **[Litepaper (`ZEROCURVE_LITEPAPER.md`)](./ZEROCURVE_LITEPAPER.md)** for a plain-English summary of the December 6, 2026 BN254 advisory, how ZeroCurve forks Tornado Cash without elliptic curves, and how to test on Sepolia.
 
 | Dimension | Live Verified Alpha Status (`v0.1.1-alpha`, Ethereum Sepolia `5/7/34/20`) |
 |---|---|

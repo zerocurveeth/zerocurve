@@ -2,9 +2,9 @@
 
 **An immutable fork of Tornado Cash Classic built as an emergency response to the December 6, 2026 AI-assisted classical elliptic-curve / BN254 threat — verified directly on Ethereum L1 by a pure Solidity ZK-STARK verifier (zero BN254, zero elliptic curves, zero pairings, zero trusted setup).**
 
-- **Repository:** `https://github.com/zerocurve-eth/zerocurve-eth`
+- **Repository:** [github.com/zerocurve-eth/zerocurve-eth](https://github.com/zerocurve-eth/zerocurve-eth)
 - **Release:** `v0.1.1-alpha` (Live Ethereum Sepolia `5/7/34/20` `< 128 KiB` L1-P2P deployment, 42,500+ deep fuzz/invariant runs, zero-log reference relayer, OG static UI, and PGP warrant canary)
-- **Start Reading:** [One-Page Litepaper (2–3 min plain English)](./docs/paper/ZEROCURVE_LITEPAPER.md) · [Full Technical Whitepaper](./docs/paper/ZEROCURVE_PAPER.md)
+- **Start Reading:** [Litepaper (2–3 min plain English)](./docs/paper/ZEROCURVE_LITEPAPER.md) · [Whitepaper](./docs/paper/ZEROCURVE_PAPER.md)
 - **Live Sites:** [zerocurve.org](https://zerocurve.org) · [app.zerocurve.org](https://app.zerocurve.org) · [docs.zerocurve.org](https://docs.zerocurve.org)
 - **Community:** [zerocurve.org/community.html](https://zerocurve.org/community.html) · Matrix: [`#zerocurve:matrix.org`](https://matrix.to/#/#zerocurve:matrix.org) · [GitHub Discussions](https://github.com/zerocurve-eth/zerocurve-eth/discussions)
 - **PGP Warrant Canary:** [zerocurve.org/canary.txt](https://zerocurve.org/canary.txt) · Key: [zerocurve.org/pgp.txt](https://zerocurve.org/pgp.txt) · Fingerprint: `66485DA3363CD04CD8EC4AB9D44C1E248EDC5BCE`
@@ -50,8 +50,8 @@ Deployed on **Ethereum Sepolia (`chainId = 11155111`)** at blocks `12285790`–`
 
 ## Documentation, Audits & Launch Materials
 
-- **One-Page Litepaper (Plain English, 2–3 min read):** [docs/paper/ZEROCURVE_LITEPAPER.md](./docs/paper/ZEROCURVE_LITEPAPER.md)
-- **Full Technical Whitepaper (Math, Proofs & Benchmarks):** [docs/paper/ZEROCURVE_PAPER.md](./docs/paper/ZEROCURVE_PAPER.md)
+- **Litepaper (Plain English, 2–3 min read):** [docs/paper/ZEROCURVE_LITEPAPER.md](./docs/paper/ZEROCURVE_LITEPAPER.md)
+- **Whitepaper (Math, Proofs & Benchmarks):** [docs/paper/ZEROCURVE_PAPER.md](./docs/paper/ZEROCURVE_PAPER.md)
 - **Cryptographic Specification:** [SPEC-ZK.md](./SPEC-ZK.md)
 - **Live Ethereum Sepolia Verification (`5/7/34/20`):** [docs/audits/SEPOLIA_LIVE_VERIFICATION.md](./docs/audits/SEPOLIA_LIVE_VERIFICATION.md)
 - **Deep Cryptographic Fuzzing & Invariant Report (42,500+ runs, 0 bugs):** [docs/audits/DEEP_FUZZ_REPORT.md](./docs/audits/DEEP_FUZZ_REPORT.md)

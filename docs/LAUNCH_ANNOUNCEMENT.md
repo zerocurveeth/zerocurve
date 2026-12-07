@@ -19,8 +19,8 @@ Nor is proof forgery the only elliptic-curve failure mode. As shown in [`ethrese
 **ZeroCurve (`zerocurve-eth` `v0.1.1-alpha`)** is an **urgent open-source fork of Tornado Cash Classic** built as an emergency response to this threat. It preserves Tornado Cash's minimal, immutable fixed-denomination ETH pools, 30-root ring buffer, nullifier double-spend guard, relayer fee design, and `deposit -> .txt note -> withdraw` UX (zero admin keys, zero token, zero VC), while ripping out 100% of its vulnerable BN254 Groth16 / Pedersen curve stack and verifying a **curve-free, hash-only 3-layer ZK-STARK natively on Ethereum L1 in pure Solidity + Yul (`StarkVerifier.sol`)** with **zero elliptic curves, zero pairings, zero `0x06`/`0x07`/`0x08` precompiles, and zero trusted setup**.
 
 - **Repository:** `https://github.com/zerocurve-eth/zerocurve-eth` (MIT)
-- **One-Page Litepaper (2–3 min read):** `https://zerocurve.org/litepaper.html` (`docs/paper/ZEROCURVE_LITEPAPER.md`)
-- **Full Technical Whitepaper:** `https://zerocurve.org/paper.html` (`docs/paper/ZEROCURVE_PAPER.md`)
+- **Litepaper (2–3 min read):** `https://zerocurve.org/litepaper.html` (`docs/paper/ZEROCURVE_LITEPAPER.md`)
+- **Whitepaper:** `https://zerocurve.org/paper.html` (`docs/paper/ZEROCURVE_PAPER.md`)
 - **Website & Docs (0 JS, Tor Safest Mode):** `https://zerocurve.org` · `https://docs.zerocurve.org`
 - **Community & Matrix Chat:** `https://zerocurve.org/community.html` · `#zerocurve:matrix.org` (`https://matrix.to/#/#zerocurve:matrix.org`) · `https://github.com/zerocurve-eth/zerocurve-eth/discussions`
 - **Static IPFS Alpha UI (Sepolia Only):** `https://app.zerocurve.org`
@@ -154,10 +154,10 @@ Transparency over hype:
 - Zero external human audits yet. Not mainnet ready.
 
 **6/6**
-Read the 2-minute Litepaper, try to break the verifier, inspect every contract & audit report, or verify the PGP warrant canary:
+Explore the 2-minute Litepaper, try to break the verifier, inspect every contract & audit report, or verify the PGP warrant canary:
 
-- One-Page Litepaper: https://zerocurve.org/litepaper.html
-- Technical Whitepaper: https://zerocurve.org/paper.html
+- Litepaper: https://zerocurve.org/litepaper.html
+- Whitepaper: https://zerocurve.org/paper.html
 - Code: https://github.com/zerocurve-eth/zerocurve-eth
 - Site & Docs (0 JS, Tor Safest): https://zerocurve.org · https://docs.zerocurve.org
 - Community & Matrix: https://zerocurve.org/community.html · #zerocurve:matrix.org
