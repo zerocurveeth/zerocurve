@@ -329,6 +329,15 @@ export function App() {
             GitHub
           </a>
           <span className="text-[var(--zc-border-hover)]">·</span>
+          <a
+            href="https://x.com/zer0curve"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="transition hover:text-[var(--zc-accent-text)]"
+          >
+            X (@zer0curve)
+          </a>
+          <span className="text-[var(--zc-border-hover)]">·</span>
           <span>Zero BN254 · Curve-Free STARK</span>
         </div>
       </footer>

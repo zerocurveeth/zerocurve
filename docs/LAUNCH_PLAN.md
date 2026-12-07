@@ -1,7 +1,7 @@
 # ZeroCurve Launch Plan (`docs/LAUNCH_PLAN.md`)
 
 **Release:** `v0.2` (`Ext6` `5/7/33/20`, Ethereum Sepolia Testnet Only — Pre-External-Audit Open Technical Review)  
-**Target Channels:** `ethresear.ch`, X / Twitter, Matrix (`#zerocurve:matrix.org`), GitHub Discussions, Ethereum Magicians / PQ working groups, Hacker News (`Show HN`), Lobste.rs, and privacy-engineering forums  
+**Target Channels:** `ethresear.ch`, X (`@zer0curve` / `https://x.com/zer0curve`), Matrix (`#zerocurve:matrix.org`), GitHub Discussions, Ethereum Magicians / PQ working groups, Hacker News (`Show HN`), Lobste.rs, and privacy-engineering forums  
 **License & Structure:** MIT open source. No token. No VC. No foundation treasury. No admin keys. No governance. No fee extraction.
 
 > **Core Framing:** This is **not** a product launch and **not** a marketing campaign. It is an **open technical review and break-it invitation** for cryptographers, Ethereum researchers, and privacy-pool engineers responding to the December 6, 2026 BN254 warning.
@@ -98,7 +98,7 @@ Do **not** publish on `ethresear.ch` or X until every gate below is verified gre
 | --- | --- | --- | --- |
 | **Day 0 (T+0h)** | **`ethresear.ch`** (Privacy / Security) | Establish primary peer-reviewed technical record *before* social media | GitHub repo, `SPEC-ZK.md`, Sepolia Sourcify links, audit reports |
 | **Day 0 (T+1h)** | **GitHub Discussions** + **Matrix (`#zerocurve:matrix.org`)** | Open canonical review & break-it intake channels | Pinned "Break the Sepolia Pools" thread + `ethresear.ch` URL |
-| **Day 0 (T+4–6h) or Day 1** | **X / Twitter** (7-post thread, all `<= 280` chars) | Concise technical pointer to the `ethresear.ch` write-up and code | `ethresear.ch` post + `zerocurve.org` + GitHub + `app.zerocurve.org` |
+| **Day 0 (T+4–6h) or Day 1** | **X (`@zer0curve`)** (7-post thread, all `<= 280` chars) | Concise technical pointer to the `ethresear.ch` write-up and code | `ethresear.ch` post + `zerocurve.org` + GitHub + `app.zerocurve.org` |
 | **Days 2–4** | **Respectful researcher engagement** on X & `ethresear.ch` | Reply substantively to active BN254 / PQ / `t/26329` / EIP-8288 discussions | Relevant technical benchmark or specific question |
 | **Days 4–7** | **Hacker News (`Show HN`)** & **Lobste.rs** | Attract systems, cryptography, and security-engineering reviewers | `zerocurve.org/litepaper.html` or GitHub repo + `ethresear.ch` |
 | **Week 2** | **Ethereum Magicians / PQ working groups** & **privacy forums** | Share measured L1 STARK P2P/EIP-7623 telemetry and invite `v0.2` input | Measured Sepolia data + `v0.2` (`F_{p^5}` / WHIR / `R2-03`/`R2-04`) notes |
@@ -171,6 +171,7 @@ Links:
 - Static Sepolia App (browser WASM): `https://app.zerocurve.org`
 - Zero-Log Sepolia Relayer (`v0.2`): `https://relay-sepolia.zerocurve.org/status` (`0xC92dCFE401CCD2888EEA5a8aC643B334524fbc14`, `< 2 ms` WASM pre-check)
 - Zero-JS Site & Docs (Tor Safest): `https://zerocurve.org` · `https://docs.zerocurve.org`
+- X: `https://x.com/zer0curve`
 - PGP Canary (`66485DA3363CD04CD8EC4AB9D44C1E248EDC5BCE`): `https://zerocurve.org/canary.txt`
 
 #### 5. Specific Open Questions for Reviewers
@@ -182,7 +183,7 @@ Links:
 
 ---
 
-### Phase 2 — X / Twitter Announcement (Day 0 +4–6h or Day 1, After `ethresear.ch` Is Live)
+### Phase 2 — X (`@zer0curve` / `https://x.com/zer0curve`) Announcement (Day 0 +4–6h or Day 1, After `ethresear.ch` Is Live)
 
 #### Thread Rules
 - Publish **only after** the `ethresear.ch` post is live so Post 1 links directly to it.

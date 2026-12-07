@@ -7,6 +7,7 @@
 - **Start Reading:** [Litepaper (2–3 min plain English)](./docs/paper/ZEROCURVE_LITEPAPER.md) · [Whitepaper](./docs/paper/ZEROCURVE_PAPER.md)
 - **Live Sites:** [zerocurve.org](https://zerocurve.org) · [app.zerocurve.org](https://app.zerocurve.org) · [docs.zerocurve.org](https://docs.zerocurve.org)
 - **Community:** [zerocurve.org/community.html](https://zerocurve.org/community.html) · Matrix: [`#zerocurve:matrix.org`](https://matrix.to/#/#zerocurve:matrix.org) · [GitHub Discussions](https://github.com/zerocurveeth/zerocurve/discussions)
+- **X:** [https://x.com/zer0curve](https://x.com/zer0curve) (`@zer0curve`)
 - **PGP Warrant Canary:** [zerocurve.org/canary.txt](https://zerocurve.org/canary.txt) · Key: [zerocurve.org/pgp.txt](https://zerocurve.org/pgp.txt) · Fingerprint: `66485DA3363CD04CD8EC4AB9D44C1E248EDC5BCE`
 
 > **WARNING — PRE-EXTERNAL-AUDIT RELEASE (`v0.2`, TESTNET ONLY)**
@@ -313,6 +314,7 @@ bash scripts/alpha-e2e-anvil.sh
 Full community directory: [zerocurve.org/community.html](https://zerocurve.org/community.html) · [docs.zerocurve.org/community.html](https://docs.zerocurve.org/community.html)
 
 - **Live Privacy Chat (Matrix):** [`#zerocurve:matrix.org`](https://matrix.to/#/#zerocurve:matrix.org) — open, federated room for Ethereum/ZK engineers and privacy researchers (no phone number required; works over Tor).
+- **Official X Account:** [X (@zer0curve)](https://x.com/zer0curve) (`https://x.com/zer0curve`) — official technical release notes and open review pointers.
 - **Research, Proposals & Technical Forum:** [GitHub Discussions](https://github.com/zerocurveeth/zerocurve/discussions) and [ethresear.ch](https://ethresear.ch) — permanent linkable threads for cryptography critique, protocol improvement proposals, and audit reviews.
 - **Governance & Immutability Principle:** **ZeroCurve's core ETH pools are immutable forever** (zero admin keys, zero upgradable governance over deposited ETH—structurally eliminating the May 2023 Tornado Cash governance-takeover attack vector). Any future community signaling or proposals (such as off-chain Snapshot signaling or separate new pool deployments) will never hold custody or upgrade power over existing pool funds.
 - **Security Research & "Break the Verifier":** Inspect [SPEC-ZK.md](./SPEC-ZK.md) and all published internal & dual-model audit reports ([Audit Hub](https://zerocurve.org/audits.html) · [Auditor Handoff Dossier](./docs/audits/AUDITOR_HANDOFF_REDTEAM_DOSSIER.md)), verify the PGP-signed Warrant Canary ([zerocurve.org/canary.html](https://zerocurve.org/canary.html), fingerprint `66485DA3363CD04CD8EC4AB9D44C1E248EDC5BCE`), and encrypt sensitive disclosures to `security@zerocurve.org` using [zerocurve.org/pgp.txt](https://zerocurve.org/pgp.txt).

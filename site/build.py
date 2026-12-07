@@ -24,6 +24,7 @@ DIST_DIR = SITE_DIR / "dist"
 APP_URL = "https://app.zerocurve.org"
 DOCS_URL = "https://docs.zerocurve.org"
 GITHUB_URL = "https://github.com/zerocurveeth/zerocurve"
+X_URL = "https://x.com/zer0curve"
 MATRIX_URL = "https://matrix.to/#/#zerocurve:matrix.org"
 DISCUSSIONS_URL = "https://github.com/zerocurveeth/zerocurve/discussions"
 ETHRESEARCH_URL = "https://ethresear.ch"
@@ -795,8 +796,14 @@ def render_shell(
     </main>
 
     <footer class="site-footer">
-      <div class="container{container_cls}">
+      <div class="container{container_cls} footer-inner">
         <p class="footer-line">MIT License · No JavaScript · No tracking · No server logs</p>
+        <p class="footer-links">
+          <a href="{GITHUB_URL}" target="_blank" rel="noopener noreferrer">GitHub</a> ·
+          <a href="{X_URL}" target="_blank" rel="noopener noreferrer">X (@zer0curve)</a> ·
+          <a href="{prefix}canary.html">Canary</a> ·
+          <a href="{prefix}pgp.txt">PGP</a>
+        </p>
       </div>
     </footer>
   </div>
@@ -1020,7 +1027,7 @@ def build_index_html() -> str:
           </li>
           <li>
             <span class="read-more-title"><a href="community.html">Community</a><span class="read-more-sep">,</span> <a href="{DOCS_URL}" target="_blank" rel="noopener noreferrer">Docs</a> <span class="read-more-sep">&amp;</span> <a href="{GITHUB_URL}" target="_blank" rel="noopener noreferrer">Source</a></span>
-            <code>#zerocurve:matrix.org</code>, GitHub Discussions, and source code.
+            <code>#zerocurve:matrix.org</code>, <a href="{X_URL}" target="_blank" rel="noopener noreferrer">X (@zer0curve)</a>, GitHub Discussions, and source code.
           </li>
         </ul>
         <p class="sepolia-note">
@@ -1398,12 +1405,14 @@ def build_community_html() -> str:
         <h1>Community, Research &amp; Security Disclosure</h1>
         <div class="doc-meta-row">
           <span>Matrix: #zerocurve:matrix.org</span>
+          <span>X: @zer0curve</span>
           <span>Governance: Immutable Core Pools (Zero Admin Keys)</span>
           <span>License: MIT</span>
           <span>Zero JS · Tor Safest Mode</span>
         </div>
         <div class="canary-actions">
           <a class="btn btn-primary" href="{MATRIX_URL}" target="_blank" rel="noopener noreferrer">Join #zerocurve:matrix.org ↗</a>
+          <a class="btn" href="{X_URL}" target="_blank" rel="noopener noreferrer">X (@zer0curve) ↗</a>
           <a class="btn" href="{DISCUSSIONS_URL}" target="_blank" rel="noopener noreferrer">GitHub Discussions ↗</a>
           <a class="btn" href="audits.html">All Audit Reports</a>
         </div>
@@ -1445,6 +1454,13 @@ def build_community_html() -> str:
                 <td>
                   <a href="{GITHUB_URL}" target="_blank" rel="noopener noreferrer"><code>github.com/zerocurveeth/zerocurve</code> ↗</a><br>
                   MIT-licensed contracts, Rust prover, browser WASM worker, zero-log relayer, and reproducible static sites.
+                </td>
+              </tr>
+              <tr>
+                <td>Official X Account</td>
+                <td>
+                  <a href="{X_URL}" target="_blank" rel="noopener noreferrer"><code>x.com/zer0curve</code> (@zer0curve) ↗</a><br>
+                  Official technical updates, release announcements, and open review pointers. No token, no VC, no admin keys.
                 </td>
               </tr>
             </tbody>
@@ -1603,7 +1619,7 @@ def build_community_html() -> str:
 
     return render_shell(
         title="Community, Research & Security Disclosure — ZeroCurve",
-        description="Join ZeroCurve on Matrix (#zerocurve:matrix.org), GitHub Discussions, and ethresear.ch. Immutable core ETH pools, Break-the-Verifier links, and PGP warrant canary. Zero JavaScript.",
+        description="Join ZeroCurve on Matrix (#zerocurve:matrix.org), X (@zer0curve), GitHub Discussions, and ethresear.ch. Immutable core ETH pools, Break-the-Verifier links, and PGP warrant canary. Zero JavaScript.",
         active_nav="community",
         body_html=body,
         prefix="",
@@ -1699,6 +1715,25 @@ INFOGRAPHIC_CSS = """/* ==================== SECURITY INFOGRAPHIC & DELTA CALLOU
   color: var(--fg);
   margin-bottom: 0.25rem;
 }
+.footer-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem 1.25rem;
+}
+.footer-links {
+  margin: 0;
+  font: 0.82rem/1.5 var(--font-mono);
+  color: var(--fg-faint);
+  letter-spacing: 0.01em;
+}
+.footer-links a {
+  color: var(--fg-muted);
+}
+.footer-links a:hover {
+  color: var(--accent);
+}
 """
 
 
@@ -1722,6 +1757,10 @@ def build_site() -> None:
         REPO_ROOT / "docs/assets/zerocurve-vs-tornado-security.png",
         DIST_DIR / "zerocurve-vs-tornado-security.png",
     )
+    for x_asset in ("zerocurve-x-avatar.png", "zerocurve-x-banner.png"):
+        x_asset_src = REPO_ROOT / "docs/assets" / x_asset
+        if x_asset_src.is_file():
+            shutil.copy2(x_asset_src, DIST_DIR / x_asset)
 
     # 1. Homepage, Audit Hub, Community & Warrant Canary
     write_text(DIST_DIR / "index.html", build_index_html())

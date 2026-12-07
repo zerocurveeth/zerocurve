@@ -27,6 +27,7 @@ Nor is proof forgery the only elliptic-curve failure mode. As shown in [`ethrese
 - **Static IPFS Alpha UI (Sepolia Only):** `https://app.zerocurve.org`
 - **Live Zero-Log Sepolia Reference Relayer (`v0.2`):** `https://relay-sepolia.zerocurve.org` (`GET /status`, local `< 2 ms` WASM pre-check enabled)
 - **Community & Matrix Chat:** `https://zerocurve.org/community.html` · `#zerocurve:matrix.org` (`https://matrix.to/#/#zerocurve:matrix.org`) · `https://github.com/zerocurveeth/zerocurve/discussions`
+- **X:** `https://x.com/zer0curve`
 - **PGP Warrant Canary:** `https://zerocurve.org/canary.txt` (`66485DA3363CD04CD8EC4AB9D44C1E248EDC5BCE`)
 
 > **Honest Scope Notice:** `v0.2` has **zero independent external human audits** and is **Ethereum Sepolia testnet only**. Do not deploy to Ethereum mainnet or deposit real ETH.
@@ -110,7 +111,7 @@ Open an issue or discussion at `https://github.com/zerocurveeth/zerocurve` (or e
 
 ---
 
-## 2. X / Farcaster Thread Draft (7 Posts, All <= 280 X-Chars, Zero Emojis, Zero Hype)
+## 2. X (`@zer0curve` / `https://x.com/zer0curve`) / Farcaster Thread Draft (7 Posts, All <= 280 X-Chars, Zero Emojis, Zero Hype)
 
 > *Pre-publish check: publish the `ethresear.ch` post first and replace `<INSERT_ETHRESEARCH_URL>` before posting this thread. Every post is sized `<= 280` X characters (`t.co` URL = 23 chars) so it posts cleanly from a free, non-KYC X account.*
 
