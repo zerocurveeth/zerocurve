@@ -37,6 +37,8 @@ SITE_DOC_MAP: Dict[str, str] = {
     "docs/THREAT_MODEL.md": "threat-model.html",
     "docs/ROADMAP.md": "roadmap.html",
     "docs/TESTNET_DEPLOY_PLAN.md": "roadmap.html#part-sepolia",
+    "docs/assets/zerocurve-vs-tornado-security.png": "zerocurve-vs-tornado-security.png",
+    "docs/audits/TORNADO_CASH_AUDIT_DELTA.md": "audits/tornado-cash-audit-delta.html",
     "docs/audits/GEMINI4_V02_AUDIT.md": "audits/gemini4-v02-audit.html",
     "docs/audits/OPUS_V02_AUDIT.md": "audits/opus-v02-audit.html",
     "docs/audits/GEMINI4_NEON_REAUDIT.md": "audits/gemini4-neon-reaudit.html",
@@ -984,6 +986,18 @@ def build_index_html() -> str:
             </tbody>
           </table>
         </div>
+        <div class="compare-infographic-bar">
+          <div class="compare-infographic-copy">
+            <p class="compare-infographic-title">Security Comparison Infographic &amp; External Auditor Delta Map</p>
+            <p>
+              Inspect the full-resolution architectural security comparison PNG (ZeroCurve <code>v0.2</code> vs. Classic Tornado Cash) and the GREEN/AMBER/RED audit-budget map separating inherited pool invariants from 100% novel STARK, 𝔽<sub>p⁶</sub>, Poseidon2, and Yul surfaces.
+            </p>
+          </div>
+          <div class="infographic-actions">
+            <a class="btn btn-primary" href="zerocurve-vs-tornado-security.png" target="_blank" rel="noopener noreferrer">Open Security Infographic (PNG) ↗</a>
+            <a class="btn" href="audits/tornado-cash-audit-delta.html">Audit Delta Map →</a>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -1077,6 +1091,29 @@ def build_audits_hub_html() -> str:
 
     <section class="section">
       <div class="container container-wide">
+        <h2 class="section-heading">Security Comparison Infographic (ZeroCurve v0.2 vs. Tornado Cash Classic)</h2>
+        <p class="section-note">
+          Visual overview of ZeroCurve <code>v0.2</code> vs. Classic Tornado Cash cryptographic, contract, and privacy surfaces, paired with the GREEN/AMBER/RED external-auditor scoping guide. Click the preview to open the full-resolution PNG.
+        </p>
+        <figure class="infographic-card">
+          <a class="infographic-link" href="zerocurve-vs-tornado-security.png" target="_blank" rel="noopener noreferrer">
+            <img class="infographic-img" src="zerocurve-vs-tornado-security.png" alt="ZeroCurve v0.2 vs. Classic Tornado Cash security architecture comparison and GREEN/AMBER/RED external audit delta map" width="3200" height="3916" loading="lazy">
+          </a>
+          <figcaption class="infographic-caption">
+            <p class="infographic-caption-text">
+              <strong>ZeroCurve v0.2 vs. Tornado Cash Classic — Security &amp; Audit-Delta Infographic.</strong> Full-resolution PNG (3200&times;3916) summarizing curve-free STARK replacements, eliminated attack surfaces, and where external human auditors should focus 70–80% of review hours.
+            </p>
+            <div class="infographic-actions">
+              <a class="btn btn-primary" href="zerocurve-vs-tornado-security.png" target="_blank" rel="noopener noreferrer">Open Full-Res PNG ↗</a>
+              <a class="btn" href="audits/tornado-cash-audit-delta.html">Read Delta Map →</a>
+            </div>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container container-wide">
         <h2 class="section-heading">Published Reports</h2>
         <p class="section-note">
           Every internal red-team report, deep fuzz &amp; invariant report, live Sepolia verification ledger, remediation matrix, and independent re-audit sign-off is published verbatim below.
@@ -1094,6 +1131,13 @@ def build_audits_hub_html() -> str:
               </tr>
             </thead>
             <tbody>
+              <tr>
+                <td><strong>Tornado Cash Audit Coverage &amp; Red-Team Delta Map (Auditor Cost-Saver)</strong><br><code>TORNADO_CASH_AUDIT_DELTA.md</code></td>
+                <td>Strict GREEN (5–10% inherited), AMBER (15–20% modified), and RED (70–80% novel 𝔽<sub>p⁶</sub>/Poseidon2/AIR/FRI/Yul) audit-budget map with exact <code>wc -l</code> LoC scope, historical Tornado Cash audit delta, and 10-day 2-auditor sprint guide.</td>
+                <td>3,119 live on-chain LoC (2,686 RED) · 3,614 Rust LoC · 37 Yul blocks</td>
+                <td><span class="tag tag-ok">Auditor Cost-Saver</span></td>
+                <td><a href="audits/tornado-cash-audit-delta.html">Read →</a></td>
+              </tr>
               <tr>
                 <td><strong>v0.2 Dual Independent Audit A (Gemini 4 High)</strong><br><code>GEMINI4_V02_AUDIT.md</code></td>
                 <td>Full-stack read-only <code>v0.2</code> (<code>Ext6</code> <code>5/7/33/20</code>, commit <code>7584862</code>) audit of Solidity/Yul, 𝔽<sub>p⁶</sub> math &amp; BCIKS20 bounds, Rust/WASM, relayer, web UI &amp; static sites (<code>G4V2-01..G4V2-04</code>; 0 Crit/High).</td>
@@ -1469,6 +1513,10 @@ def build_community_html() -> str:
                 <span class="dir-meta">Audit Hub &amp; Matrix</span>
               </li>
               <li>
+                <a href="audits/tornado-cash-audit-delta.html">tornado-cash-audit-delta.html</a>
+                <span class="dir-meta">Tornado Cash Audit Coverage &amp; Red-Team Delta Map (Auditor Cost-Saver)</span>
+              </li>
+              <li>
                 <a href="audits/gemini4-v02-audit.html">gemini4-v02-audit.html</a>
                 <span class="dir-meta">v0.2 Dual Independent Audit A (Gemini 4 High, G4V2-01..04)</span>
               </li>
@@ -1565,6 +1613,94 @@ def build_community_html() -> str:
 
 # ==================== BUILD PIPELINE ====================
 
+INFOGRAPHIC_CSS = """/* ==================== SECURITY INFOGRAPHIC & DELTA CALLOUT ==================== */
+
+.infographic-card {
+  margin: 1.2rem 0 1.6rem;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.infographic-link {
+  display: block;
+  padding: 0.85rem;
+  background: var(--bg-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: center;
+}
+.infographic-link:hover {
+  background: var(--bg-elev);
+  text-decoration: none;
+}
+.infographic-img {
+  display: block;
+  width: 100%;
+  max-width: 680px;
+  height: auto;
+  margin: 0 auto;
+  border-radius: 2px;
+  border: 1px solid var(--border);
+}
+.prose .infographic-img {
+  max-width: 100%;
+}
+.infographic-caption {
+  padding: 0.95rem 1.15rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.1rem;
+}
+.infographic-caption-text {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.58;
+  color: var(--fg-muted);
+  flex: 1 1 320px;
+  max-width: none;
+}
+.infographic-caption-text strong {
+  color: var(--fg);
+}
+.infographic-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+}
+.compare-infographic-bar {
+  margin-top: 1.25rem;
+  padding: 1.05rem 1.2rem;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-left: 2px solid var(--accent);
+  border-radius: var(--radius);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem 1.25rem;
+}
+.compare-infographic-copy {
+  flex: 1 1 340px;
+}
+.compare-infographic-copy p {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.62;
+  color: var(--fg-body);
+  max-width: none;
+}
+.compare-infographic-copy .compare-infographic-title {
+  font-weight: 600;
+  color: var(--fg);
+  margin-bottom: 0.25rem;
+}
+"""
+
 
 def write_text(path: Path, content: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -1577,10 +1713,15 @@ def build_site() -> None:
     DIST_DIR.mkdir(parents=True, exist_ok=True)
 
     # Static assets
-    shutil.copy2(SITE_DIR / "styles.css", DIST_DIR / "styles.css")
+    base_css = (SITE_DIR / "styles.css").read_text(encoding="utf-8")
+    write_text(DIST_DIR / "styles.css", base_css.rstrip() + "\n\n" + INFOGRAPHIC_CSS)
     shutil.copy2(SITE_DIR / "favicon.svg", DIST_DIR / "favicon.svg")
     shutil.copy2(SITE_DIR / "canary.txt", DIST_DIR / "canary.txt")
     shutil.copy2(SITE_DIR / "pgp.txt", DIST_DIR / "pgp.txt")
+    shutil.copy2(
+        REPO_ROOT / "docs/assets/zerocurve-vs-tornado-security.png",
+        DIST_DIR / "zerocurve-vs-tornado-security.png",
+    )
 
     # 1. Homepage, Audit Hub, Community & Warrant Canary
     write_text(DIST_DIR / "index.html", build_index_html())
@@ -1643,6 +1784,8 @@ def build_site() -> None:
             src_rel=src_rel,
             out_rel=out_rel,
         )
+        if doc.get("prepend_html"):
+            prose_html = doc["prepend_html"] + prose_html
         page_html = render_doc_page(
             page_title=doc["page_title"],
             heading=doc["heading"],
@@ -1713,7 +1856,39 @@ def build_site() -> None:
     write_text(DIST_DIR / "roadmap.html", roadmap_page)
 
     # 4. Individual Audit Reports under site/dist/audits/
+    delta_infographic_html = (
+        '<figure class="infographic-card">'
+        '<a class="infographic-link" href="../zerocurve-vs-tornado-security.png" target="_blank" rel="noopener noreferrer">'
+        '<img class="infographic-img" src="../zerocurve-vs-tornado-security.png" '
+        'alt="ZeroCurve v0.2 vs. Classic Tornado Cash security architecture comparison and GREEN/AMBER/RED external audit delta map" '
+        'width="3200" height="3916" loading="lazy">'
+        "</a>"
+        '<figcaption class="infographic-caption">'
+        '<p class="infographic-caption-text">'
+        "<strong>Security Comparison Infographic (ZeroCurve v0.2 vs. Tornado Cash Classic).</strong> "
+        "Click to open the full-resolution PNG (3200&times;3916)."
+        "</p>"
+        '<div class="infographic-actions">'
+        '<a class="btn btn-primary" href="../zerocurve-vs-tornado-security.png" target="_blank" rel="noopener noreferrer">Open Full-Res PNG ↗</a>'
+        "</div>"
+        "</figcaption>"
+        "</figure>\n"
+    )
+
     audit_docs = [
+        {
+            "src": REPO_ROOT / "docs/audits/TORNADO_CASH_AUDIT_DELTA.md",
+            "out": DIST_DIR / "audits/tornado-cash-audit-delta.html",
+            "page_title": "Tornado Cash Audit Coverage & Red-Team Delta Map (Auditor Cost-Saver)",
+            "heading": "Tornado Cash Audit Coverage & Red-Team Delta Map (Auditor Cost-Saver)",
+            "description": "External-auditor cost-saver mapping inherited Tornado Cash Classic invariants (GREEN 5-10%), modified surfaces (AMBER 15-20%), and 100% novel ZeroCurve v0.2 STARK/F_p6/Poseidon2/Yul code (RED 70-80%) with exact LoC counts and a 10-day 2-auditor sprint schedule.",
+            "meta": [
+                "Source: docs/audits/TORNADO_CASH_AUDIT_DELTA.md",
+                "Budget Focus: 70–80% on Novel RED Stack",
+                "Version: v0.2 (Ext6 5/7/33/20)",
+            ],
+            "prepend_html": delta_infographic_html,
+        },
         {
             "src": REPO_ROOT / "docs/audits/GEMINI4_V02_AUDIT.md",
             "out": DIST_DIR / "audits/gemini4-v02-audit.html",
@@ -1846,6 +2021,8 @@ def build_site() -> None:
             src_rel=src_rel,
             out_rel=out_rel,
         )
+        if doc.get("prepend_html"):
+            prose_html = doc["prepend_html"] + prose_html
         page_html = render_doc_page(
             page_title=doc["page_title"],
             heading=doc["heading"],

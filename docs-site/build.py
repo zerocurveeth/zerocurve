@@ -108,6 +108,7 @@ Cryptographers, FRI/STARK researchers, and EVM/Yul auditors are invited to attem
 | **Privacy Research Dossier** | Tornado Cash, post-quantum ZK, deanonymization & late-2026 `ethresear.ch` frontier | [PRIVACY_RESEARCH_DOSSIER.md](docs/research/PRIVACY_RESEARCH_DOSSIER.md) |
 | **Threat Model** | Adversary model, assumptions & mandatory pre-mainnet security gates | [THREAT_MODEL.md](docs/THREAT_MODEL.md) |
 | **Audit Hub (zerocurve.org)** | Complete audit overview & verification matrix | [zerocurve.org/audits.html](https://zerocurve.org/audits.html) |
+| **Tornado Cash Audit Delta Map (Auditor Cost-Saver)** | GREEN (5–10% inherited), AMBER (15–20% modified), RED (70–80% novel $\mathbb{F}_{p^6}$/Poseidon2/AIR/FRI/Yul) audit-hour map, exact LoC scope & 10-day sprint guide | [TORNADO_CASH_AUDIT_DELTA.md](docs/audits/TORNADO_CASH_AUDIT_DELTA.md) |
 | **v0.2 Independent Audit A (Gemini 4 High)** | Full-stack v0.2 (`Ext6` `5/7/33/20`) audit across contracts, Rust/WASM, relayer, web & static sites (`G4V2-01..G4V2-04`; 0 Crit/High, 1 Med patched) | [GEMINI4_V02_AUDIT.md](docs/audits/GEMINI4_V02_AUDIT.md) |
 | **v0.2 Independent Audit B (Opus 5.5 High)** | Full-stack v0.2 (`Ext6` `5/7/33/20`) audit with Python $\mathbb{F}_{p^6}$/soundness checks, 4 PoCs & live Sepolia checks (`OPUSV2-01..OPUSV2-08`; 0 Crit/High/Med) | [OPUS_V02_AUDIT.md](docs/audits/OPUS_V02_AUDIT.md) |
 | **Dual-Model Re-Audit A (Gemini 4 Neon)** | Independent post-Opus full-stack re-audit & Layer-3 joint ZK rank verification (`G4-01..G4-09`, 0 Crit/High) | [GEMINI4_NEON_REAUDIT.md](docs/audits/GEMINI4_NEON_REAUDIT.md) |
@@ -230,6 +231,13 @@ PAGES: List[PageSpec] = [
         description="Research dossier covering Tornado Cash, Ethereum privacy pools, post-quantum and AI-resistant ZK cryptography, deanonymization literature, and late-2026 ethresear.ch frontier.",
     ),
     # Security Audits
+    PageSpec(
+        section="Security Audits",
+        nav_title="Tornado Cash Audit Delta Map",
+        out_path="audits/tornado-cash-audit-delta.html",
+        src_path="docs/audits/TORNADO_CASH_AUDIT_DELTA.md",
+        description="Tornado Cash Audit Coverage & Red-Team Delta Map (Auditor Cost-Saver): GREEN/AMBER/RED audit-budget allocation, exact LoC counts, historical Tornado audit delta, and 10-day 2-auditor sprint schedule for ZeroCurve v0.2.",
+    ),
     PageSpec(
         section="Security Audits",
         nav_title="v0.2 Audit A (Gemini 4 High)",
@@ -995,6 +1003,11 @@ class MarkdownRenderer:
             target_out = SRC_TO_OUT[repo_rel]
             cur_dir = posixpath.dirname(self.page.out_path) or "."
             rel_href = posixpath.relpath(target_out, cur_dir)
+            return rel_href + frag_suffix, False
+
+        if repo_rel == "docs/assets/zerocurve-vs-tornado-security.png":
+            cur_dir = posixpath.dirname(self.page.out_path) or "."
+            rel_href = posixpath.relpath("zerocurve-vs-tornado-security.png", cur_dir)
             return rel_href + frag_suffix, False
 
         # Non-doc repository file (e.g. LICENSE, web/README.md, contracts/...) -> GitHub blob URL
@@ -2347,6 +2360,74 @@ a:hover {
   text-align: right !important;
 }
 
+/* ---------------- Security Infographic Card ---------------- */
+.infographic-card {
+  margin: 20px 0 26px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.infographic-link {
+  display: block;
+  padding: 12px;
+  background: var(--bg-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: center;
+}
+.infographic-link:hover {
+  background: var(--bg-elev);
+  text-decoration: none;
+}
+.infographic-img {
+  display: block;
+  width: 100%;
+  max-width: 720px;
+  height: auto;
+  margin: 0 auto;
+  border-radius: 2px;
+  border: 1px solid var(--border);
+}
+.infographic-caption {
+  padding: 12px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+.infographic-caption-text {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.55;
+  color: var(--fg-muted);
+  flex: 1 1 300px;
+}
+.infographic-caption-text strong {
+  color: var(--fg);
+}
+.infographic-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--accent-fg);
+  white-space: nowrap;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+.infographic-btn:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+  color: var(--accent-fg);
+  text-decoration: none;
+}
+
 /* ---------------- Pure-CSS Static Math Typography ---------------- */
 .math-inline {
   font-family: var(--font-math);
@@ -2988,9 +3069,13 @@ def build() -> None:
     (DIST_DIR / "assets").mkdir(parents=True, exist_ok=True)
     (DIST_DIR / "audits").mkdir(parents=True, exist_ok=True)
 
-    # Write static CSS and SVG favicon
+    # Write static CSS, SVG favicon, and security infographic PNG
     (DIST_DIR / "assets" / "style.css").write_text(STYLESHEET, encoding="utf-8")
     (DIST_DIR / "assets" / "favicon.svg").write_text(FAVICON_SVG, encoding="utf-8")
+    shutil.copy2(
+        REPO_ROOT / "docs/assets/zerocurve-vs-tornado-security.png",
+        DIST_DIR / "zerocurve-vs-tornado-security.png",
+    )
 
     for idx, page in enumerate(PAGES):
         if page.inline_md is not None:
@@ -3003,6 +3088,32 @@ def build() -> None:
 
         renderer = MarkdownRenderer(page)
         body_html = renderer.render(md_text)
+        if page.src_path == "docs/audits/TORNADO_CASH_AUDIT_DELTA.md":
+            img_href = rel_url(page.out_path, "zerocurve-vs-tornado-security.png")
+            infographic_html = (
+                '<figure class="infographic-card">'
+                f'<a class="infographic-link" href="{html.escape(img_href, quote=True)}" target="_blank" rel="noopener noreferrer">'
+                f'<img class="infographic-img" src="{html.escape(img_href, quote=True)}" '
+                'alt="ZeroCurve v0.2 vs. Classic Tornado Cash security architecture comparison and GREEN/AMBER/RED external audit delta map" '
+                'width="3200" height="3916" loading="lazy">'
+                "</a>"
+                '<figcaption class="infographic-caption">'
+                '<p class="infographic-caption-text">'
+                "<strong>ZeroCurve v0.2 vs. Tornado Cash Classic — Security &amp; Audit-Delta Infographic.</strong> "
+                "Click the preview to open the full-resolution PNG (3200&times;3916)."
+                "</p>"
+                f'<a class="infographic-btn" href="{html.escape(img_href, quote=True)}" target="_blank" rel="noopener noreferrer">Open Full-Res PNG &nearr;</a>'
+                "</figcaption>"
+                "</figure>"
+            )
+            body_html, replaced = re.subn(
+                r"(</h1>\s*)",
+                lambda m: m.group(1) + infographic_html + "\n",
+                body_html,
+                count=1,
+            )
+            if replaced == 0:
+                body_html = infographic_html + "\n" + body_html
         full_html = render_page_html(idx, body_html, renderer.toc)
 
         out_file = DIST_DIR / page.out_path
