@@ -5,6 +5,7 @@ import {
   createPublicClient,
   createWalletClient,
   defineChain,
+  encodeFunctionData,
   getAddress,
   http,
   type Address,
@@ -18,7 +19,7 @@ import {
   STARK_VERIFIER_ABI,
   VENDORED_WASM_VERIFIER_PROFILE,
 } from './abi.js';
-import type { RelayerConfig } from './config.js';
+import { assertMainnetRevertProtection, type RelayerConfig } from './config.js';
 import type { PoolMetadata, ValidatedRelayRequest } from './validation.js';
 
 export interface GasPriceSnapshot {
@@ -157,24 +158,31 @@ function classifySimulationError(err: unknown): SimulationFailure {
 
 export function createViemChainClient(config: RelayerConfig): RelayerChainClient {
   const account = privateKeyToAccount(config.privateKey);
-  const transport = http(config.rpcUrl, {
+  const publicTransport = http(config.rpcUrl, {
     timeout: config.rpcTimeoutMs,
     retryCount: 1,
   });
+  const broadcastRpcUrl = config.privateRpcUrl ?? config.rpcUrl;
+  const walletTransport = config.privateRpcUrl
+    ? http(config.privateRpcUrl, {
+        timeout: config.rpcTimeoutMs,
+        retryCount: 1,
+      })
+    : publicTransport;
 
-  const basePublicClient = createPublicClient({ transport });
+  const basePublicClient = createPublicClient({ transport: publicTransport });
 
   let resolvedChainId = config.expectedChainId ?? 0;
   let customChain: Chain = defineChain({
     id: resolvedChainId || 1,
     name: 'ZeroCurve EVM',
     nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-    rpcUrls: { default: { http: [config.rpcUrl] } },
+    rpcUrls: { default: { http: [broadcastRpcUrl] } },
   });
   let walletClient = createWalletClient({
     account,
     chain: customChain,
-    transport,
+    transport: walletTransport,
   });
   const allowedPools = new Map<string, PoolMetadata>();
 
@@ -196,17 +204,23 @@ export function createViemChainClient(config: RelayerConfig): RelayerChainClient
           `RPC chainId (${rpcChainId}) does not match configured CHAIN_ID (${config.expectedChainId})`,
         );
       }
+      // OPUS2-03: Double-enforce Mainnet revert-protected builder guard against actual on-chain chainId
+      assertMainnetRevertProtection(
+        rpcChainId,
+        config.privateRpcUrl,
+        config.allowPublicMempoolMainnet,
+      );
       resolvedChainId = rpcChainId;
       customChain = defineChain({
         id: resolvedChainId,
         name: `EVM-${resolvedChainId}`,
         nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-        rpcUrls: { default: { http: [config.rpcUrl] } },
+        rpcUrls: { default: { http: [broadcastRpcUrl] } },
       });
       walletClient = createWalletClient({
         account,
         chain: customChain,
-        transport,
+        transport: walletTransport,
       });
 
       allowedPools.clear();
@@ -553,8 +567,10 @@ export function createViemChainClient(config: RelayerConfig): RelayerChainClient
       req: ValidatedRelayRequest,
       params: BroadcastParams,
     ): Promise<Hex> {
-      return walletClient.writeContract({
-        address: req.poolAddress,
+      // Sign EIP-1559 locally and submit directly via eth_sendRawTransaction on `walletClient`
+      // (PRIVATE_RPC_URL when configured) so strict revert-protected builders never receive
+      // unsupported `eth_fillTransaction` probes.
+      const data = encodeFunctionData({
         abi: STARK_POOL_ABI,
         functionName: 'withdraw',
         args: [
@@ -565,13 +581,18 @@ export function createViemChainClient(config: RelayerConfig): RelayerChainClient
           req.relayer,
           req.feeWei,
         ],
-        account,
-        chain: customChain,
+      });
+      const serializedTransaction = await account.signTransaction({
+        type: 'eip1559',
+        chainId: customChain.id,
+        to: req.poolAddress,
+        data,
         nonce: params.nonce,
         gas: params.gas,
         maxFeePerGas: params.maxFeePerGas,
         maxPriorityFeePerGas: params.maxPriorityFeePerGas,
       });
+      return walletClient.sendRawTransaction({ serializedTransaction });
     },
 
     async waitForReceipt(txHash: Hex, timeoutMs: number): Promise<TxReceiptOutcome | null> {

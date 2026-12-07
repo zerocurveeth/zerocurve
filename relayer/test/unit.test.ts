@@ -126,6 +126,8 @@ function makePayload(overrides?: {
 function makeMockConfig(overrides?: Partial<RelayerConfig>): RelayerConfig {
   return {
     rpcUrl: 'http://127.0.0.1:8545',
+    privateRpcUrl: null,
+    allowPublicMempoolMainnet: false,
     // Standard dummy non-zero key for unit test config shape only (never used on-chain)
     privateKey: `0x${'1'.repeat(64)}` as Hex,
     allowedPools: [TEST_POOL],
@@ -2614,6 +2616,250 @@ describe('ZeroCurve v0.2 & R3-04 / G4-01: Local <2ms WASM STARK Proof Pre-Verifi
       await customClient.init();
     } finally {
       await new Promise<void>((resolve) => mockRpc.close(() => resolve()));
+    }
+  });
+});
+
+describe('OPUS2-03: Mainnet Revert-Protected Private Builder Enforcement', () => {
+  const baseEnv: Record<string, string> = {
+    RPC_URL: 'https://eth-mainnet.example.invalid',
+    RELAYER_PRIVATE_KEY: `0x${'1'.repeat(64)}`,
+    ALLOWED_POOLS: TEST_POOL,
+  };
+
+  it('throws fail-closed when CHAIN_ID=1 without PRIVATE_RPC_URL', () => {
+    assert.throws(
+      () => parseConfigFromEnv({ ...baseEnv, CHAIN_ID: '1' }),
+      /Mainnet \(chainId=1\) requires PRIVATE_RPC_URL.*OPUS2-03/,
+    );
+  });
+
+  it('succeeds on CHAIN_ID=1 when PRIVATE_RPC_URL is configured and rejects invalid private URLs without leaking secrets', () => {
+    const cfg = parseConfigFromEnv({
+      ...baseEnv,
+      CHAIN_ID: '1',
+      PRIVATE_RPC_URL: 'https://rpc.flashbots.net/fast',
+    });
+    assert.equal(cfg.expectedChainId, 1);
+    assert.equal(cfg.privateRpcUrl, 'https://rpc.flashbots.net/fast');
+    assert.equal(cfg.allowPublicMempoolMainnet, false);
+
+    // Invalid URL or non-HTTP(S) scheme must throw without echoing secret token in error message
+    const secretToken = 'super-secret-builder-key-999';
+    assert.throws(
+      () =>
+        parseConfigFromEnv({
+          ...baseEnv,
+          CHAIN_ID: '1',
+          PRIVATE_RPC_URL: `wss://builder.invalid/${secretToken}`,
+        }),
+      (err: unknown) => {
+        assert.ok(err instanceof Error);
+        assert.match(err.message, /PRIVATE_RPC_URL must start with http:\/\/ or https:\/\//);
+        assert.equal(err.message.includes(secretToken), false);
+        return true;
+      },
+    );
+  });
+
+  it('succeeds on CHAIN_ID=1 when ALLOW_PUBLIC_MEMPOOL_MAINNET=true is explicitly set', () => {
+    const cfg = parseConfigFromEnv({
+      ...baseEnv,
+      CHAIN_ID: '1',
+      ALLOW_PUBLIC_MEMPOOL_MAINNET: 'true',
+    });
+    assert.equal(cfg.expectedChainId, 1);
+    assert.equal(cfg.privateRpcUrl, null);
+    assert.equal(cfg.allowPublicMempoolMainnet, true);
+  });
+
+  it('allows Sepolia (CHAIN_ID=11155111) without PRIVATE_RPC_URL', () => {
+    const cfg = parseConfigFromEnv({
+      ...baseEnv,
+      CHAIN_ID: '11155111',
+    });
+    assert.equal(cfg.expectedChainId, 11155111);
+    assert.equal(cfg.privateRpcUrl, null);
+    assert.equal(cfg.allowPublicMempoolMainnet, false);
+  });
+
+  it('exposes revertProtectedBuilder boolean on GET /status without leaking PRIVATE_RPC_URL', async () => {
+    const secretPrivateRpc = 'https://rpc.flashbots.net/fast?token=topsecret-builder-api-key';
+    const capturedLogs: string[] = [];
+
+    const srvProtected = createRelayerServer({
+      config: makeMockConfig({ privateRpcUrl: secretPrivateRpc }),
+      chain: makeMockChain(),
+      logger: createPrivacyLogger((line) => capturedLogs.push(line)),
+      localProofVerifier: ALLOW_SYNTHETIC_PROOF,
+    });
+    const srvPublic = createRelayerServer({
+      config: makeMockConfig({ privateRpcUrl: null }),
+      chain: makeMockChain(),
+      logger: createPrivacyLogger(() => {}),
+      localProofVerifier: ALLOW_SYNTHETIC_PROOF,
+    });
+
+    const [{ url: protectedUrl }, { url: publicUrl }] = await Promise.all([
+      srvProtected.start(),
+      srvPublic.start(),
+    ]);
+    try {
+      const protectedRes = await fetch(`${protectedUrl}/status`);
+      assert.equal(protectedRes.status, 200);
+      const protectedText = await protectedRes.text();
+      const protectedBody = JSON.parse(protectedText) as { revertProtectedBuilder: boolean };
+      assert.equal(protectedBody.revertProtectedBuilder, true);
+      assert.equal(protectedText.includes('flashbots'), false);
+      assert.equal(protectedText.includes('topsecret-builder-api-key'), false);
+
+      const allLogs = capturedLogs.join('\n');
+      assert.equal(allLogs.includes('flashbots'), false);
+      assert.equal(allLogs.includes('topsecret-builder-api-key'), false);
+
+      const publicRes = await fetch(`${publicUrl}/status`);
+      assert.equal(publicRes.status, 200);
+      const publicBody = (await publicRes.json()) as { revertProtectedBuilder: boolean };
+      assert.equal(publicBody.revertProtectedBuilder, false);
+    } finally {
+      await Promise.all([srvProtected.close(), srvPublic.close()]);
+    }
+  });
+
+  it('double-enforces OPUS2-03 in chain.init() on actual chainId=1 and routes broadcastWithdraw strictly to PRIVATE_RPC_URL', async () => {
+    const encodeUint256 = (n: bigint): Hex => `0x${n.toString(16).padStart(64, '0')}`;
+    const encodeAddress = (addr: Address): Hex =>
+      `0x${addr.slice(2).toLowerCase().padStart(64, '0')}`;
+    const sel = {
+      DENOMINATION: toFunctionSelector('DENOMINATION()'),
+      VERIFIER: toFunctionSelector('VERIFIER()'),
+      ROOT_HISTORY_SIZE: toFunctionSelector('ROOT_HISTORY_SIZE()'),
+      EXPECTED_PROOF_LEN: toFunctionSelector('EXPECTED_PROOF_LEN()'),
+    };
+
+    const publicMethods: string[] = [];
+    const privateMethods: string[] = [];
+
+    const mockPublicRpc = http.createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on('data', (c: Buffer) => chunks.push(c));
+      req.on('end', () => {
+        const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as {
+          id: number;
+          method: string;
+          params?: Array<{ data?: string }>;
+        };
+        publicMethods.push(body.method);
+        let result: unknown = '0x';
+        if (body.method === 'eth_chainId') {
+          result = '0x1';
+        } else if (body.method === 'eth_getCode') {
+          result = '0x6000';
+        } else if (body.method === 'eth_call') {
+          const data = (body.params?.[0]?.data ?? '').slice(0, 10).toLowerCase();
+          if (data === sel.DENOMINATION) result = encodeUint256(parseEther('1'));
+          else if (data === sel.VERIFIER) result = encodeAddress(TEST_VERIFIER);
+          else if (data === sel.ROOT_HISTORY_SIZE) result = encodeUint256(100n);
+          else if (data === sel.EXPECTED_PROOF_LEN) result = encodeUint256(BigInt(DEFAULT_PROOF_BYTES));
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ jsonrpc: '2.0', id: body.id, result }));
+      });
+    });
+
+    const mockPrivateBuilderRpc = http.createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on('data', (c: Buffer) => chunks.push(c));
+      req.on('end', () => {
+        const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as {
+          id: number;
+          method: string;
+        };
+        privateMethods.push(body.method);
+        const result = body.method === 'eth_sendRawTransaction' ? SAMPLE_TX_HASH : '0x1';
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ jsonrpc: '2.0', id: body.id, result }));
+      });
+    });
+
+    await Promise.all([
+      new Promise<void>((resolve) => mockPublicRpc.listen(0, '127.0.0.1', resolve)),
+      new Promise<void>((resolve) => mockPrivateBuilderRpc.listen(0, '127.0.0.1', resolve)),
+    ]);
+    const pubAddr = mockPublicRpc.address();
+    const privAddr = mockPrivateBuilderRpc.address();
+    assert.ok(pubAddr && typeof pubAddr === 'object');
+    assert.ok(privAddr && typeof privAddr === 'object');
+    const rpcUrl = `http://127.0.0.1:${pubAddr.port}`;
+    const privateRpcUrl = `http://127.0.0.1:${privAddr.port}`;
+
+    try {
+      // 1. Even if expectedChainId was omitted (null), chain.init() refuses Mainnet without PRIVATE_RPC_URL
+      const unsafeMainnetClient = createViemChainClient(
+        makeMockConfig({
+          rpcUrl,
+          privateRpcUrl: null,
+          allowPublicMempoolMainnet: false,
+          expectedChainId: null,
+          localProofVerify: false,
+        }),
+      );
+      await assert.rejects(
+        () => unsafeMainnetClient.init(),
+        /Mainnet \(chainId=1\) requires PRIVATE_RPC_URL.*OPUS2-03/,
+      );
+
+      // 2. With PRIVATE_RPC_URL configured, init() reads from RPC_URL and broadcastWithdraw() sends ONLY to PRIVATE_RPC_URL
+      publicMethods.length = 0;
+      privateMethods.length = 0;
+      const safeMainnetClient = createViemChainClient(
+        makeMockConfig({
+          rpcUrl,
+          privateRpcUrl,
+          allowPublicMempoolMainnet: false,
+          expectedChainId: 1,
+          localProofVerify: false,
+        }),
+      );
+      await safeMainnetClient.init();
+      assert.equal(safeMainnetClient.chainId, 1);
+      assert.ok(publicMethods.includes('eth_chainId'));
+      assert.equal(privateMethods.length, 0, 'init() must keep all reads on RPC_URL');
+
+      const validated = validateRelayPayload(
+        makePayload({ chainId: 1, relayer: safeMainnetClient.relayerAddress }),
+        {
+          chainId: 1,
+          relayerAddress: safeMainnetClient.relayerAddress,
+          allowedPools: safeMainnetClient.allowedPools,
+        },
+      );
+      assert.equal(validated.ok, true);
+      if (validated.ok) {
+        const txHash = await safeMainnetClient.broadcastWithdraw(validated.data, {
+          nonce: 0,
+          gas: 12_000_000n,
+          maxFeePerGas: 2_000_000_000n,
+          maxPriorityFeePerGas: 100_000_000n,
+        });
+        assert.equal(txHash, SAMPLE_TX_HASH);
+      }
+
+      assert.equal(
+        publicMethods.includes('eth_sendRawTransaction'),
+        false,
+        'Signed withdrawal must NEVER be sent to public RPC_URL when PRIVATE_RPC_URL is configured',
+      );
+      assert.deepEqual(
+        privateMethods,
+        ['eth_sendRawTransaction'],
+        'Signed withdrawal must be routed strictly to PRIVATE_RPC_URL',
+      );
+    } finally {
+      await Promise.all([
+        new Promise<void>((resolve) => mockPublicRpc.close(() => resolve())),
+        new Promise<void>((resolve) => mockPrivateBuilderRpc.close(() => resolve())),
+      ]);
     }
   });
 });

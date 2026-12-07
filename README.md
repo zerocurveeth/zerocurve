@@ -1,12 +1,12 @@
-# ZeroCurve (`zerocurve-eth`)
+# ZeroCurve (`zerocurve`)
 
 **An immutable fork of Tornado Cash Classic built as an emergency response to the December 6, 2026 AI-assisted classical elliptic-curve / BN254 threat — verified directly on Ethereum L1 by a pure Solidity ZK-STARK verifier (zero BN254, zero elliptic curves, zero pairings, zero trusted setup).**
 
-- **Repository:** [github.com/zerocurve-eth/zerocurve-eth](https://github.com/zerocurve-eth/zerocurve-eth)
+- **Repository:** [github.com/zerocurveeth/zerocurve](https://github.com/zerocurveeth/zerocurve)
 - **Release:** **`v0.2`** (`Ext6` `5/7/33/20`, **`101.87-bit` complete proven BCIKS20 soundness**, `124,124 B` proof `< 128 KiB` L1 DevP2P cap, pull-payment `StarkPool`, 100-root history, local `< 2 ms` Node WASM relayer pre-check, automated Layer-3 joint ZK rank proof — **live on Ethereum Sepolia** at blocks `12289788`–`12289795`, 6/6 Sourcify `exact_match`)
 - **Start Reading:** [Litepaper (2–3 min plain English)](./docs/paper/ZEROCURVE_LITEPAPER.md) · [Whitepaper](./docs/paper/ZEROCURVE_PAPER.md)
 - **Live Sites:** [zerocurve.org](https://zerocurve.org) · [app.zerocurve.org](https://app.zerocurve.org) · [docs.zerocurve.org](https://docs.zerocurve.org)
-- **Community:** [zerocurve.org/community.html](https://zerocurve.org/community.html) · Matrix: [`#zerocurve:matrix.org`](https://matrix.to/#/#zerocurve:matrix.org) · [GitHub Discussions](https://github.com/zerocurve-eth/zerocurve-eth/discussions)
+- **Community:** [zerocurve.org/community.html](https://zerocurve.org/community.html) · Matrix: [`#zerocurve:matrix.org`](https://matrix.to/#/#zerocurve:matrix.org) · [GitHub Discussions](https://github.com/zerocurveeth/zerocurve/discussions)
 - **PGP Warrant Canary:** [zerocurve.org/canary.txt](https://zerocurve.org/canary.txt) · Key: [zerocurve.org/pgp.txt](https://zerocurve.org/pgp.txt) · Fingerprint: `66485DA3363CD04CD8EC4AB9D44C1E248EDC5BCE`
 
 > **WARNING — PRE-EXTERNAL-AUDIT RELEASE (`v0.2`, TESTNET ONLY)**
@@ -77,7 +77,7 @@ Live on **Ethereum Sepolia (`chainId = 11155111`)** at blocks `12289788`–`1228
 ## Repository Layout
 
 ```text
-zerocurve-eth/
+zerocurve/
 ├── contracts/                           # Foundry Solidity 0.8.28 (via_ir, Cancun) contracts & tests
 │   ├── foundry.toml
 │   ├── lib/forge-std/                   # Git submodule (foundry-rs/forge-std)
@@ -152,8 +152,8 @@ torsocks curl -s https://zerocurve.org/canary.txt | gpg --verify
 Clone with submodules (or initialize `contracts/lib/forge-std` after cloning):
 
 ```bash
-git clone --recursive https://github.com/zerocurve-eth/zerocurve-eth.git
-cd zerocurve-eth
+git clone --recursive https://github.com/zerocurveeth/zerocurve.git
+cd zerocurve
 # Or if cloned without --recursive:
 git submodule update --init --recursive
 ```
@@ -313,7 +313,7 @@ bash scripts/alpha-e2e-anvil.sh
 Full community directory: [zerocurve.org/community.html](https://zerocurve.org/community.html) · [docs.zerocurve.org/community.html](https://docs.zerocurve.org/community.html)
 
 - **Live Privacy Chat (Matrix):** [`#zerocurve:matrix.org`](https://matrix.to/#/#zerocurve:matrix.org) — open, federated room for Ethereum/ZK engineers and privacy researchers (no phone number required; works over Tor).
-- **Research, Proposals & Technical Forum:** [GitHub Discussions](https://github.com/zerocurve-eth/zerocurve-eth/discussions) and [ethresear.ch](https://ethresear.ch) — permanent linkable threads for cryptography critique, protocol improvement proposals, and audit reviews.
+- **Research, Proposals & Technical Forum:** [GitHub Discussions](https://github.com/zerocurveeth/zerocurve/discussions) and [ethresear.ch](https://ethresear.ch) — permanent linkable threads for cryptography critique, protocol improvement proposals, and audit reviews.
 - **Governance & Immutability Principle:** **ZeroCurve's core ETH pools are immutable forever** (zero admin keys, zero upgradable governance over deposited ETH—structurally eliminating the May 2023 Tornado Cash governance-takeover attack vector). Any future community signaling or proposals (such as off-chain Snapshot signaling or separate new pool deployments) will never hold custody or upgrade power over existing pool funds.
 - **Security Research & "Break the Verifier":** Inspect [SPEC-ZK.md](./SPEC-ZK.md) and all published internal & dual-model audit reports ([Audit Hub](https://zerocurve.org/audits.html) · [Auditor Handoff Dossier](./docs/audits/AUDITOR_HANDOFF_REDTEAM_DOSSIER.md)), verify the PGP-signed Warrant Canary ([zerocurve.org/canary.html](https://zerocurve.org/canary.html), fingerprint `66485DA3363CD04CD8EC4AB9D44C1E248EDC5BCE`), and encrypt sensitive disclosures to `security@zerocurve.org` using [zerocurve.org/pgp.txt](https://zerocurve.org/pgp.txt).
 

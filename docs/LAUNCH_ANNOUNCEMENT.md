@@ -18,15 +18,15 @@ Wrapping a hash-based STARK inside a BN254 Groth16/PLONK verifier does not remov
 
 Nor is proof forgery the only elliptic-curve failure mode. As shown in [`ethresear.ch/t/26329`](https://ethresear.ch/t/26329) (*"A quantum adversary shrinks Tornado Cash anonymity set by 7x"*), classic Tornado Cash's Baby Jubjub Pedersen commitments also suffer **~7x retroactive anonymity-set shrinkage** under discrete-log adversaries: because 248-bit `secret` and `nullifier` scalars fall ~2.6 bits short of Baby Jubjub's ~250.6-bit subgroup order, an attacker can compute linear group subtractions ($C - N$) and apply discrete-log lattice pruning to discard most decoy deposits. ZeroCurve is **100% immune (1x shrinkage / zero degradation)**: commitments use a non-linear 2-permutation Poseidon2-16 sponge (`IV_COMMIT`), nullifiers use an independent domain-separated Davies-Meyer compression (no additive group homomorphism), and secrets are rejection-sampled uniformly across the exact full canonical KoalaBear field $[0, p)^8$ with zero elliptic curves anywhere. Together with the December 6, 2026 EF BN254 advisory, this shows replacing only the SNARK verifier is insufficient—commitments, Merkle trees, nullifiers, and proofs must *all* be curve-free.
 
-**ZeroCurve (`zerocurve-eth` `v0.2`)** is a minimal open-source (MIT) fork of Tornado Cash Classic built as a direct engineering response to this threat. It preserves Tornado Cash's immutable fixed-denomination ETH pools (`0.01 / 0.1 / 1 / 10 / 100 ETH`), nullifier double-spend guard, relayer fee design, and `deposit -> .txt note -> withdraw` UX (**no token, no VC, no admin keys, no governance, no fee extraction**), while expanding root history to **`100`**, adding non-reverting gas-bounded pull-payment payouts (`OPUS-01`), removing 100% of its BN254 Groth16 / Pedersen curve stack, and verifying a **curve-free, hash-only 3-layer ZK-STARK natively on Ethereum L1 in pure Solidity + Yul (`StarkVerifier.sol`)** with **zero elliptic curves, zero pairings, zero `0x06`/`0x07`/`0x08` precompiles, and zero trusted setup**.
+**ZeroCurve (`zerocurve` `v0.2`)** is a minimal open-source (MIT) fork of Tornado Cash Classic built as a direct engineering response to this threat. It preserves Tornado Cash's immutable fixed-denomination ETH pools (`0.01 / 0.1 / 1 / 10 / 100 ETH`), nullifier double-spend guard, relayer fee design, and `deposit -> .txt note -> withdraw` UX (**no token, no VC, no admin keys, no governance, no fee extraction**), while expanding root history to **`100`**, adding non-reverting gas-bounded pull-payment payouts (`OPUS-01`), removing 100% of its BN254 Groth16 / Pedersen curve stack, and verifying a **curve-free, hash-only 3-layer ZK-STARK natively on Ethereum L1 in pure Solidity + Yul (`StarkVerifier.sol`)** with **zero elliptic curves, zero pairings, zero `0x06`/`0x07`/`0x08` precompiles, and zero trusted setup**.
 
-- **Repository (MIT):** `https://github.com/zerocurve-eth/zerocurve-eth`
+- **Repository (MIT):** `https://github.com/zerocurveeth/zerocurve`
 - **Litepaper (2–3 min read):** `https://zerocurve.org/litepaper.html` (`docs/paper/ZEROCURVE_LITEPAPER.md`)
 - **Whitepaper:** `https://zerocurve.org/paper.html` (`docs/paper/ZEROCURVE_PAPER.md`)
 - **Website & Docs (0 JS, Tor Safest Mode):** `https://zerocurve.org` · `https://docs.zerocurve.org`
 - **Static IPFS Alpha UI (Sepolia Only):** `https://app.zerocurve.org`
 - **Live Zero-Log Sepolia Reference Relayer (`v0.2`):** `https://relay-sepolia.zerocurve.org` (`GET /status`, local `< 2 ms` WASM pre-check enabled)
-- **Community & Matrix Chat:** `https://zerocurve.org/community.html` · `#zerocurve:matrix.org` (`https://matrix.to/#/#zerocurve:matrix.org`) · `https://github.com/zerocurve-eth/zerocurve-eth/discussions`
+- **Community & Matrix Chat:** `https://zerocurve.org/community.html` · `#zerocurve:matrix.org` (`https://matrix.to/#/#zerocurve:matrix.org`) · `https://github.com/zerocurveeth/zerocurve/discussions`
 - **PGP Warrant Canary:** `https://zerocurve.org/canary.txt` (`66485DA3363CD04CD8EC4AB9D44C1E248EDC5BCE`)
 
 > **Honest Scope Notice:** `v0.2` has **zero independent external human audits** and is **Ethereum Sepolia testnet only**. Do not deploy to Ethereum mainnet or deposit real ETH.
@@ -106,7 +106,7 @@ We invite cryptographers, FRI/STARK researchers, and EVM assembly auditors to tr
 2. **Zero-Knowledge / Unlinkability:** Distinguish two proofs for different leaves or extract witness information from `124,124 B` proofs or on-chain traces.
 3. **EVM / Yul / Relayer / Client Privacy:** Find any non-canonical limb acceptance, memory-safety bug, calldata OOB read, pull-payment/relayer griefing vector, or client RPC/IP leak.
 
-Open an issue or discussion at `https://github.com/zerocurve-eth/zerocurve-eth` (or encrypt sensitive disclosures to `security@zerocurve.org` using PGP fingerprint `66485DA3363CD04CD8EC4AB9D44C1E248EDC5BCE`). Feedback on our $\mathbb{F}_{p^6}$ BCIKS20 bound (`101.87b`), Poseidon2-KoalaBear16 round margin ($R_P = 20$ vs. $22\text{–}24$), and WHIR L1 gas reduction path is especially welcome.
+Open an issue or discussion at `https://github.com/zerocurveeth/zerocurve` (or encrypt sensitive disclosures to `security@zerocurve.org` using PGP fingerprint `66485DA3363CD04CD8EC4AB9D44C1E248EDC5BCE`). Feedback on our $\mathbb{F}_{p^6}$ BCIKS20 bound (`101.87b`), Poseidon2-KoalaBear16 round margin ($R_P = 20$ vs. $22\text{–}24$), and WHIR L1 gas reduction path is especially welcome.
 
 ---
 
@@ -155,6 +155,6 @@ Live on Sepolia (v0.2 Ext6 5/7/33/20, 6/6 Sourcify exact_match):
 **7/7**
 We invite cryptographers, STARK researchers, and EVM auditors to try to break StarkVerifier.sol (0x4fb8...7623), Poseidon2Air.sol, prover-zk, or the relayer.
 
-Repo & audits (MIT): https://github.com/zerocurve-eth/zerocurve-eth
+Repo & audits (MIT): https://github.com/zerocurveeth/zerocurve
 Matrix: #zerocurve:matrix.org
 Canary: https://zerocurve.org/canary.txt

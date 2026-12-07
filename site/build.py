@@ -23,9 +23,9 @@ DIST_DIR = SITE_DIR / "dist"
 
 APP_URL = "https://app.zerocurve.org"
 DOCS_URL = "https://docs.zerocurve.org"
-GITHUB_URL = "https://github.com/zerocurve-eth/zerocurve-eth"
+GITHUB_URL = "https://github.com/zerocurveeth/zerocurve"
 MATRIX_URL = "https://matrix.to/#/#zerocurve:matrix.org"
-DISCUSSIONS_URL = "https://github.com/zerocurve-eth/zerocurve-eth/discussions"
+DISCUSSIONS_URL = "https://github.com/zerocurveeth/zerocurve/discussions"
 ETHRESEARCH_URL = "https://ethresear.ch"
 
 # Map repo-relative Markdown paths to built site/dist/ HTML paths so internal
@@ -1429,7 +1429,7 @@ def build_community_html() -> str:
               <tr>
                 <td>Research &amp; Proposals (GitHub Discussions)</td>
                 <td>
-                  <a href="{DISCUSSIONS_URL}" target="_blank" rel="noopener noreferrer"><code>github.com/zerocurve-eth/zerocurve-eth/discussions</code> ↗</a><br>
+                  <a href="{DISCUSSIONS_URL}" target="_blank" rel="noopener noreferrer"><code>github.com/zerocurveeth/zerocurve/discussions</code> ↗</a><br>
                   Permanent, linkable public threads for cryptography critique, protocol improvement proposals (𝔽<sub>p⁶</sub> soundness review, WHIR/STIR compression, LeanIMT), and audit reviews.
                 </td>
               </tr>
@@ -1443,7 +1443,7 @@ def build_community_html() -> str:
               <tr>
                 <td>Source, Issues &amp; PRs</td>
                 <td>
-                  <a href="{GITHUB_URL}" target="_blank" rel="noopener noreferrer"><code>github.com/zerocurve-eth/zerocurve-eth</code> ↗</a><br>
+                  <a href="{GITHUB_URL}" target="_blank" rel="noopener noreferrer"><code>github.com/zerocurveeth/zerocurve</code> ↗</a><br>
                   MIT-licensed contracts, Rust prover, browser WASM worker, zero-log relayer, and reproducible static sites.
                 </td>
               </tr>

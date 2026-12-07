@@ -1,0 +1,267 @@
+{
+  "schema_version": "1.0.0",
+  "project": "ZeroCurve",
+  "release": "v0.2",
+  "profile": "Ext6 5/7/33/20",
+  "repository": "https://github.com/zerocurveeth/zerocurve",
+  "generated_utc": "2026-12-07",
+  "toolchain": {
+    "solc": {
+      "version": "0.8.28",
+      "commit": "0.8.28+commit.7893614a",
+      "optimizer": true,
+      "optimizer_runs": 200,
+      "via_ir": true,
+      "evm_version": "cancun",
+      "bytecode_hash": "ipfs",
+      "config_path": "contracts/foundry.toml"
+    },
+    "forge": {
+      "version": "1.10.1",
+      "commit": "7c15a1dd0ca75f2b4d6d7961ac55aacbe5cf6378"
+    },
+    "rust": {
+      "channel": "1.100.1",
+      "rustc_version": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "cargo_version": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+      "profile": "minimal",
+      "targets": [
+        "wasm32-unknown-unknown"
+      ],
+      "toolchain_file": "rust-toolchain.toml"
+    },
+    "wasm_pack": {
+      "version": "0.15.1",
+      "wasm_bindgen_version": "0.2.130",
+      "wasm_opt_version": "130",
+      "wasm_opt_flags": [
+        "-O3",
+        "--enable-mutable-globals"
+      ]
+    },
+    "node": {
+      "version": "v22.14.0"
+    },
+    "cargo_profiles": {
+      "prover_zk_release": {
+        "manifest_path": "prover-zk/Cargo.toml",
+        "opt_level": 3,
+        "lto": "thin",
+        "codegen_units": 1
+      },
+      "prover_wasm_release": {
+        "manifest_path": "prover-wasm/Cargo.toml",
+        "opt_level": 3,
+        "lto": true,
+        "codegen_units": 1,
+        "wasm_opt": [
+          "-O3",
+          "--enable-mutable-globals"
+        ]
+      }
+    }
+  },
+  "solidity_artifacts": {
+    "StarkVerifier": {
+      "artifact_path": "contracts/out/StarkVerifier.sol/StarkVerifier.json",
+      "source_path": "contracts/src/verifier/StarkVerifier.sol",
+      "creation_bytecode_bytes": 23093,
+      "creation_bytecode_sha256": "5e6552071790ecc8137a76f16cfcc55dd6c718af5974f1ea06fd6276d069ac9e",
+      "runtime_bytecode_bytes": 21802,
+      "runtime_bytecode_sha256": "38daaeb063d7826ba726090a29f5ccfee79eccebc1f9416fb34adf4b1255278f",
+      "eip170_limit_bytes": 24576,
+      "eip170_margin_bytes": 2774,
+      "note": "Compiled template runtime bytecode contains zeroed 32-byte placeholders at immutableReferences offsets; deployed on-chain bytecode substitutes constructor immutables (verified via Sourcify exact_match)."
+    },
+    "StarkPool": {
+      "artifact_path": "contracts/out/StarkPool.sol/StarkPool.json",
+      "source_path": "contracts/src/pool/StarkPool.sol",
+      "creation_bytecode_bytes": 14325,
+      "creation_bytecode_sha256": "5b036b5bad0d9c302454564546cb4943f9ebbad36cf2936c9fb0040f27b0feec",
+      "runtime_bytecode_bytes": 12275,
+      "runtime_bytecode_sha256": "93e30910168e8f9afa57f257e4e76876b7568a849d5adaffebe07080b4b2aa5f",
+      "eip170_limit_bytes": 24576,
+      "eip170_margin_bytes": 12301,
+      "note": "Compiled template runtime bytecode contains zeroed 32-byte placeholders at immutableReferences offsets; deployed on-chain bytecode substitutes constructor immutables (verified via Sourcify exact_match)."
+    }
+  },
+  "wasm_artifacts": {
+    "browser": {
+      "path": "prover-wasm/pkg/prover_wasm_bg.wasm",
+      "build_command": "cd prover-wasm && wasm-pack build --target web --release",
+      "bytes": 576660,
+      "sha256": "fabb10196bc41d5d1a7c892b112fa26989b0f38fa7a0936a272c5d26c8a2d4fc"
+    },
+    "node": {
+      "path": "prover-wasm/pkg-node/prover_wasm_bg.wasm",
+      "build_command": "cd prover-wasm && wasm-pack build --target nodejs --out-dir pkg-node --release",
+      "bytes": 576660,
+      "sha256": "fabb10196bc41d5d1a7c892b112fa26989b0f38fa7a0936a272c5d26c8a2d4fc"
+    },
+    "relayer_vendored_node": {
+      "path": "relayer/vendor/prover-wasm-node/prover_wasm_bg.wasm",
+      "bytes": 576660,
+      "sha256": "fabb10196bc41d5d1a7c892b112fa26989b0f38fa7a0936a272c5d26c8a2d4fc",
+      "must_equal": "prover-wasm/pkg-node/prover_wasm_bg.wasm"
+    }
+  },
+  "sepolia_deployments_v0_2": {
+    "network": "Ethereum Sepolia",
+    "chain_id": 11155111,
+    "from_block": 12289788,
+    "initial_merkle_root": "0x2612446c621ea39f594b1db8096010342e5949594f7cfc1978fc5f8f1a1dacf0",
+    "verifier_profile": {
+      "log_trace_len": 10,
+      "log_blowup": 5,
+      "fri_num_rounds": 7,
+      "final_poly_len": 8,
+      "fri_num_queries": 33,
+      "fri_pow_bits": 20,
+      "effective_digest_bytes": 32,
+      "domain_shift": 3,
+      "merkle_tree_levels": 20,
+      "root_history_size": 100,
+      "expected_proof_bytes": 124124
+    },
+    "contracts": [
+      {
+        "name": "StarkVerifier",
+        "contract": "StarkVerifier",
+        "denomination_eth": null,
+        "denomination_wei": null,
+        "address": "0x4fb874ad87106da26A9504bE0fF2408744357623",
+        "block": 12289788,
+        "deploy_tx": "0x130e015a27f2efd96663dd23d92762a2527d8dfc963beac365863171104fe4bf",
+        "sourcify_match": "exact_match",
+        "sourcify_v2_verification_id": "61104611",
+        "sourcify_url": "https://repo.sourcify.dev/11155111/0x4fb874ad87106da26A9504bE0fF2408744357623"
+      },
+      {
+        "name": "StarkPool 0.01 ETH",
+        "contract": "StarkPool",
+        "denomination_eth": "0.01",
+        "denomination_wei": "10000000000000000",
+        "address": "0x6e1E85704Aea9c11ef6A9a7F908aF12fC7835587",
+        "block": 12289789,
+        "deploy_tx": "0x8115350ffa63fa1a43c8383c333daa0447fce8c477cce4ea02dcb2ad86a492d8",
+        "sourcify_match": "exact_match",
+        "sourcify_v2_verification_id": "61104618",
+        "sourcify_url": "https://repo.sourcify.dev/11155111/0x6e1E85704Aea9c11ef6A9a7F908aF12fC7835587"
+      },
+      {
+        "name": "StarkPool 0.1 ETH",
+        "contract": "StarkPool",
+        "denomination_eth": "0.1",
+        "denomination_wei": "100000000000000000",
+        "address": "0x7373FA9630f67d56C45663dA8db31cC9c008A6cb",
+        "block": 12289792,
+        "deploy_tx": "0x1ae0a93ee174dfd7cd7e663d3a6ace3b0955c76e3ec3de7fdeacf64aad073537",
+        "sourcify_match": "exact_match",
+        "sourcify_v2_verification_id": "61104594",
+        "sourcify_url": "https://repo.sourcify.dev/11155111/0x7373FA9630f67d56C45663dA8db31cC9c008A6cb"
+      },
+      {
+        "name": "StarkPool 1 ETH",
+        "contract": "StarkPool",
+        "denomination_eth": "1",
+        "denomination_wei": "1000000000000000000",
+        "address": "0x1C11793231E6B2d25F51087c07dBbd1c62b57663",
+        "block": 12289793,
+        "deploy_tx": "0x13381e58f05c7234af8066d81dbfad4b00cab31237431dac2faee5d776e897ea",
+        "sourcify_match": "exact_match",
+        "sourcify_v2_verification_id": "61104597",
+        "sourcify_url": "https://repo.sourcify.dev/11155111/0x1C11793231E6B2d25F51087c07dBbd1c62b57663"
+      },
+      {
+        "name": "StarkPool 10 ETH",
+        "contract": "StarkPool",
+        "denomination_eth": "10",
+        "denomination_wei": "10000000000000000000",
+        "address": "0x73AdC5e46839A91EE8D28d64d3DE91D421e64475",
+        "block": 12289794,
+        "deploy_tx": "0xad0af37a017eb9692e8c6cfabf7e7bd7763c3e984ee54016f5ba406ee3c65bc2",
+        "sourcify_match": "exact_match",
+        "sourcify_v2_verification_id": "61104596",
+        "sourcify_url": "https://repo.sourcify.dev/11155111/0x73AdC5e46839A91EE8D28d64d3DE91D421e64475"
+      },
+      {
+        "name": "StarkPool 100 ETH",
+        "contract": "StarkPool",
+        "denomination_eth": "100",
+        "denomination_wei": "100000000000000000000",
+        "address": "0x1C99098c7de2E7d9fDCf0B8BB65f18Afe43B7918",
+        "block": 12289795,
+        "deploy_tx": "0x33e3dc482fd9a1f64e08a3e60ec9af39f4394002f86af8233a2c87c403f8e820",
+        "sourcify_match": "exact_match",
+        "sourcify_v2_verification_id": "61104617",
+        "sourcify_url": "https://repo.sourcify.dev/11155111/0x1C99098c7de2E7d9fDCf0B8BB65f18Afe43B7918"
+      }
+    ]
+  },
+  "poseidon2_koalabear16_kat_provenance": {
+    "upstream_reference": "Plonky3 p3-koala-bear / p3-poseidon2 (default_koalabear_poseidon2_16)",
+    "parameters": {
+      "field_name": "KoalaBear",
+      "prime_formula": "2^31 - 2^24 + 1",
+      "modulus_dec": 2130706433,
+      "modulus_hex": "0x7f000001",
+      "width_t": 16,
+      "sbox_degree_d": 3,
+      "full_external_rounds_rf": 8,
+      "initial_external_rounds": 4,
+      "final_external_rounds": 4,
+      "partial_internal_rounds_rp": 20,
+      "round_constant_generator": "Plonky3 Grain LFSR (KOALABEAR_POSEIDON2_RC_16_*)",
+      "external_mds_4x4": [
+        [2, 3, 1, 1],
+        [1, 2, 3, 1],
+        [1, 1, 2, 3],
+        [3, 1, 1, 2]
+      ],
+      "internal_diagonal_sha256_u32_be": "f899a5f504f8c70ebc6eb69be393afa14542b15fa03893a9a3a5304690beddfd"
+    },
+    "round_constant_tables": {
+      "serialization": "Concatenated canonical big-endian u32 values (4 bytes per KoalaBear element): RC_INIT (4x16=64 u32) || RC_INT (20 u32) || RC_FINAL (4x16=64 u32) = 148 u32 (592 bytes)",
+      "total_constants": 148,
+      "rc_init_count": 64,
+      "rc_init_sha256_u32_be": "a07c131d68c92625e68e7c48242a779bdfe05ea6634f9bac04a5ada483606cfe",
+      "rc_int_count": 20,
+      "rc_int_sha256_u32_be": "8fa7dcfae5a0f0775b9dbb0844516db540176c1c1ced1d9cf950e3f0bffb5053",
+      "rc_final_count": 64,
+      "rc_final_sha256_u32_be": "c48d3eb97c2794f9c0695cf3cb3fa30a99c3598a729454c430f425e2bd9df595",
+      "combined_sha256_u32_be": "786fe74136c3b20dc0af7a51443b4136c9fd04f94e895d507dbdc73818792bf6",
+      "combined_sha256_u32_le": "d0fc41a00aca77671013be51a5d6a12087b1412bb093c37fc3b8d9d3bb644cd4",
+      "source_files": {
+        "prover_zk": {
+          "path": "prover-zk/src/poseidon2.rs",
+          "file_sha256": "8fedb55d46b76ef1d6f3b1ff61469a9f3c1bb1e5dc7c7656b0f9ceaa8fb290ff"
+        },
+        "solidity_pool": {
+          "path": "contracts/src/pool/Poseidon2KoalaBear16.sol",
+          "file_sha256": "8f8ce582d4a2be7f9280992a1cbded46cb27dec0c5b80fd98d4ef00f64b202a5"
+        },
+        "solidity_air": {
+          "path": "contracts/src/verifier/Poseidon2Air.sol",
+          "file_sha256": "b954fd1610dbe268984ca6e3dc494a04edd057fb9d4a108445aa1ad44e782beb"
+        }
+      }
+    },
+    "official_kat_vector": {
+      "upstream_test": "p3-koala-bear::poseidon2::tests::test_default_koalabear_poseidon2_width_16",
+      "solidity_test": "contracts/test/pool/Poseidon2KoalaBear16.t.sol::test_Plonky3OfficialKatWidth16",
+      "rust_test": "prover-zk/src/lib.rs::test_poseidon2_plonky3_official_kat_and_merkle_zeros_parity",
+      "input_u32": [
+        894848333, 1437655012, 1200606629, 1690012884,
+        71131202, 1749206695, 1717947831, 120589055,
+        19776022, 42382981, 1831865506, 724844064,
+        171220207, 1299207443, 227047920, 1783754913
+      ],
+      "expected_output_u32": [
+        1934285469, 604889435, 133449501, 1026180808,
+        1830659359, 176667110, 1391183747, 351743874,
+        1238264085, 1292768839, 2023573270, 1201586780,
+        1360691759, 1230682461, 748270449, 651545025
+      ]
+    }
+  }
+}

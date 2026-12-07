@@ -321,7 +321,7 @@ export function App() {
           </a>
           <span className="text-[var(--zc-border-hover)]">·</span>
           <a
-            href="https://github.com/zerocurve-eth/zerocurve-eth"
+            href="https://github.com/zerocurveeth/zerocurve"
             target="_blank"
             rel="noreferrer noopener"
             className="transition hover:text-[var(--zc-accent-text)]"

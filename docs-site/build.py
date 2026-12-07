@@ -32,7 +32,7 @@ SITE_VERSION = "v0.2"
 SITE_URL = "https://docs.zerocurve.org"
 HOME_URL = "https://zerocurve.org"
 APP_URL = "https://app.zerocurve.org"
-GITHUB_URL = "https://github.com/zerocurve-eth/zerocurve-eth"
+GITHUB_URL = "https://github.com/zerocurveeth/zerocurve"
 
 DOCS_SITE_DIR = Path(__file__).resolve().parent
 REPO_ROOT = DOCS_SITE_DIR.parent
@@ -65,9 +65,9 @@ ZeroCurve is an open-source, MIT-licensed research and engineering effort with n
 
 ## Research, Proposals & Technical Forum
 
-- **GitHub Discussions:** [`github.com/zerocurve-eth/zerocurve-eth/discussions`](https://github.com/zerocurve-eth/zerocurve-eth/discussions) — permanent, linkable public threads for cryptography critique, protocol improvement proposals ($\mathbb{F}_{p^6}$ soundness review, WHIR/STIR compression, LeanIMT), and audit reviews.
+- **GitHub Discussions:** [`github.com/zerocurveeth/zerocurve/discussions`](https://github.com/zerocurveeth/zerocurve/discussions) — permanent, linkable public threads for cryptography critique, protocol improvement proposals ($\mathbb{F}_{p^6}$ soundness review, WHIR/STIR compression, LeanIMT), and audit reviews.
 - **Ethereum Research (`ethresear.ch`):** [`ethresear.ch`](https://ethresear.ch) — peer review and long-form technical threads on curve-free L1 STARK verification, Poseidon2 AIR design, and post-BN254 Ethereum privacy pools.
-- **Source, Issues & Pull Requests:** [`github.com/zerocurve-eth/zerocurve-eth`](https://github.com/zerocurve-eth/zerocurve-eth) — reproducible Foundry/Rust test vectors, bug reports, and pull requests under the MIT License.
+- **Source, Issues & Pull Requests:** [`github.com/zerocurveeth/zerocurve`](https://github.com/zerocurveeth/zerocurve) — reproducible Foundry/Rust test vectors, bug reports, and pull requests under the MIT License.
 
 ---
 

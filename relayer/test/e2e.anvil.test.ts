@@ -348,6 +348,8 @@ describe('Live Anvil End-to-End Relayer Test (Real v0.2 Ext6 5/7/33/20 STARK Pro
     // 2. Start the live ZeroCurve v0.2 reference relayer HTTP server with REAL WASM local pre-verification
     const config: RelayerConfig = {
       rpcUrl,
+      privateRpcUrl: null,
+      allowPublicMempoolMainnet: false,
       privateKey: RELAYER_PK,
       allowedPools: [poolAddress],
       expectedChainId: CHAIN_ID,
@@ -952,6 +954,8 @@ describe('Live Anvil End-to-End Relayer Test (Real v0.2 Ext6 5/7/33/20 STARK Pro
     // Start an opt-in allowContractRecipients=true relayer (still with REAL WASM localProofVerify=true!)
     const pullConfig: RelayerConfig = {
       rpcUrl,
+      privateRpcUrl: null,
+      allowPublicMempoolMainnet: false,
       privateKey: RELAYER_PK,
       allowedPools: [poolAddress],
       expectedChainId: CHAIN_ID,

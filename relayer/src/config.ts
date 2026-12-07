@@ -3,8 +3,12 @@ import path from 'node:path';
 import { getAddress, isAddress, type Address, type Hex } from 'viem';
 import { EIP7825_MAX_TX_GAS, ZERO_ADDRESS } from './abi.js';
 
+export const MAINNET_CHAIN_ID = 1;
+
 export interface RelayerConfig {
   rpcUrl: string;
+  privateRpcUrl: string | null;
+  allowPublicMempoolMainnet: boolean;
   privateKey: Hex;
   allowedPools: Address[];
   expectedChainId: number | null;
@@ -149,6 +153,38 @@ function parseBooleanFlag(
   throw new Error(`${name} must be a boolean ('true' or 'false')`);
 }
 
+function parseOptionalHttpUrl(raw: string | undefined, name: string): string | null {
+  const clean = raw?.trim() ?? '';
+  if (!clean) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(clean);
+  } catch {
+    throw new Error(`${name} must be a valid http:// or https:// URL`);
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error(`${name} must start with http:// or https://`);
+  }
+  return clean;
+}
+
+/**
+ * OPUS2-03: Fail closed on Ethereum Mainnet (chainId=1) unless a revert-protected private builder
+ * RPC (`PRIVATE_RPC_URL`) is configured or the operator explicitly opts in via
+ * `ALLOW_PUBLIC_MEMPOOL_MAINNET=true`. Prevents ~4.97M gas EIP-7623 early-revert drain.
+ */
+export function assertMainnetRevertProtection(
+  chainId: number,
+  privateRpcUrl: string | null,
+  allowPublicMempoolMainnet: boolean,
+): void {
+  if (chainId === MAINNET_CHAIN_ID && !privateRpcUrl && !allowPublicMempoolMainnet) {
+    throw new Error(
+      'Mainnet (chainId=1) requires PRIVATE_RPC_URL (revert-protected builder such as Flashbots Protect or MEV-Blocker) to prevent EIP-7623 ~4.97M early-revert gas drain (OPUS2-03). Set PRIVATE_RPC_URL or explicitly opt in with ALLOW_PUBLIC_MEMPOOL_MAINNET=true.',
+    );
+  }
+}
+
 function parseCorsOrigins(raw: string | undefined): '*' | string[] {
   const clean = raw?.trim();
   if (!clean || clean === '*') return '*';
@@ -168,6 +204,13 @@ export function parseConfigFromEnv(
     throw new Error('RPC_URL must start with http:// or https://');
   }
 
+  const privateRpcUrl = parseOptionalHttpUrl(env.PRIVATE_RPC_URL, 'PRIVATE_RPC_URL');
+  const allowPublicMempoolMainnet = parseBooleanFlag(
+    env.ALLOW_PUBLIC_MEMPOOL_MAINNET,
+    'ALLOW_PUBLIC_MEMPOOL_MAINNET',
+    false,
+  );
+
   const privateKey = parsePrivateKey(env.RELAYER_PRIVATE_KEY);
   const allowedPools = parseAllowedPools(env.ALLOWED_POOLS);
 
@@ -175,6 +218,10 @@ export function parseConfigFromEnv(
     env.CHAIN_ID && env.CHAIN_ID.trim() !== ''
       ? parseIntInRange(env.CHAIN_ID, 'CHAIN_ID', 1, 1, Number.MAX_SAFE_INTEGER)
       : null;
+
+  if (expectedChainId !== null) {
+    assertMainnetRevertProtection(expectedChainId, privateRpcUrl, allowPublicMempoolMainnet);
+  }
 
   const host = env.HOST?.trim() || '127.0.0.1';
   const port = parseIntInRange(env.PORT, 'PORT', 8787, 0, 65535);
@@ -352,6 +399,8 @@ export function parseConfigFromEnv(
 
   return {
     rpcUrl,
+    privateRpcUrl,
+    allowPublicMempoolMainnet,
     privateKey,
     allowedPools,
     expectedChainId,

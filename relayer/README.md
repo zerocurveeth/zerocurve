@@ -18,7 +18,7 @@ Self-hosting a relayer lets users withdraw from ZeroCurve pools directly from `a
   - **Gas-limit-priced fee floor & root freshness:** Prices `minFeeWei` against the full margined **`gasLimit`** (`estimatedGas * 1.15`, capped by `MAX_WITHDRAW_GAS = 14,500,000` and strictly under EIP-7825 `16,777,216`), re-fetches fresh EIP-1559 gas prices inside the serialized broadcast slot right before signing, and rejects unknown or near-expiry roots in the oldest `MIN_ROOT_FRESHNESS_MARGIN` (default `5`) slots of the 100-root ring buffer.
   - **Failed-nullifier quarantine & nonce reconciliation:** Tracks broadcast receipts asynchronously with bounded timeouts, quarantining reverted or unconfirmed nullifiers for `FAILED_NULLIFIER_TTL_MS` (default 1 hour) and safely reconciling `NonceQueue` against `pending`/`latest` nonces so dropped or underpriced transactions never deadlock the queue.
   - **`/status` caching & rate-limiting:** Caches `/status` chain quotes in memory (`STATUS_CACHE_TTL_MS`, default 10s), rate-limits both `/status` and `/relay` with FIFO-bounded ephemeral buckets, honors `X-Forwarded-For` for ephemeral HMAC bucketing only when `TRUST_PROXY=true` (never logged), and reports `relayable` per pool.
-  - **Revert-protected L1 RPC recommendation:** On Ethereum Mainnet, point `RPC_URL` at a revert-protected private transaction endpoint (such as Flashbots Protect `https://rpc.flashbots.net` or a private block builder) so any race-condition revert (e.g., concurrent spend or root eviction) is dropped prior to block inclusion at zero gas cost.
+  - **Code-enforced Mainnet revert-protected builder (`OPUS2-03`):** On Ethereum Mainnet (`chainId === 1`), the relayer refuses to start unless `PRIVATE_RPC_URL` is configured (such as Flashbots Protect `https://rpc.flashbots.net/fast` or MEV-Blocker `https://rpc.mevblocker.io/noreverts`) or the operator explicitly opts in with `ALLOW_PUBLIC_MEMPOOL_MAINNET=true`. Reads, `eth_call` simulation, gas/nonce lookups, and receipts stay on `RPC_URL`, while signed withdrawal broadcasts route strictly to `PRIVATE_RPC_URL` so early reverts (`NullifierAlreadySpent`, `UnknownMerkleRoot`, raced txs) cannot burn ~4.97M gas at the EIP-7623 calldata floor. Operators must verify `~124.5 KB` EIP-1559 transaction acceptance on their chosen private builder before Mainnet launch. `/status` exposes `revertProtectedBuilder: true|false` without ever revealing the URL.
   - **Graceful shutdown & zero unhandled rejections:** Enforces explicit per-call RPC timeouts (`RPC_TIMEOUT_MS`), wraps all async HTTP and receipt handlers against unhandled promise rejections, and drains in-flight broadcasts on `SIGINT`/`SIGTERM` (`SHUTDOWN_GRACE_MS`).
 - **Hardened HTTP headers:** Sends `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, `Cache-Control: no-store`, `X-Frame-Options: DENY`, and clean credential-free CORS (`credentials: 'omit'`).
 
@@ -95,6 +95,7 @@ Returns relayer health, bound relayer address, supported pools, and live minimum
   "localProofVerify": true,
   "allowContractRecipients": false,
   "minRootFreshnessMargin": 5,
+  "revertProtectedBuilder": false,
   "healthy": true,
   "pools": [
     {
@@ -214,7 +215,9 @@ relayer.example.org {
 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
-| `RPC_URL` | Yes | — | Ethereum JSON-RPC HTTP(S) URL |
+| `RPC_URL` | Yes | — | Ethereum JSON-RPC HTTP(S) URL for reads, simulation, gas/nonce lookups, and receipts (and fallback broadcast on non-Mainnet) |
+| `PRIVATE_RPC_URL` | Mainnet (`chainId=1`) | unset | Revert-protected private builder HTTP(S) RPC URL (e.g., Flashbots Protect / MEV-Blocker) used strictly for signed withdrawal broadcasts (`OPUS2-03`; verify `~124.5 KB` EIP-1559 tx acceptance before Mainnet launch; never logged or exposed) |
+| `ALLOW_PUBLIC_MEMPOOL_MAINNET` | No | `false` | Explicit opt-in to start on Mainnet (`chainId=1`) without `PRIVATE_RPC_URL` (NOT recommended; exposes ~4.97M gas EIP-7623 early-revert drain) |
 | `RELAYER_PRIVATE_KEY` | Yes | — | 32-byte `0x`-prefixed private key for relayer EOA |
 | `ALLOWED_POOLS` | Yes | — | Comma-separated allowlist of `StarkPool` addresses |
 | `CHAIN_ID` | No | RPC chain ID | Expected EVM chain ID (verified on startup if set) |

@@ -1,6 +1,6 @@
 # ZeroCurve Development & Launch Roadmap
 
-ZeroCurve (`zerocurve-eth`) follows a security-first, phased release path from audit-hardened Sepolia Alpha (`v0.1`) through the strict-proven $\mathbb{F}_{p^6}$ architecture (`v0.2`) to immutable Ethereum L1 Mainnet `v1.0` and beyond. Every phase enforces hard cryptographic, smart-contract, and operational privacy gates before advancing.
+ZeroCurve (`zerocurve`) follows a security-first, phased release path from audit-hardened Sepolia Alpha (`v0.1`) through the strict-proven $\mathbb{F}_{p^6}$ architecture (`v0.2`) to immutable Ethereum L1 Mainnet `v1.0` and beyond. Every phase enforces hard cryptographic, smart-contract, and operational privacy gates before advancing.
 
 ---
 

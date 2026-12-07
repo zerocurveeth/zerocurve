@@ -1,6 +1,6 @@
 # ZeroCurve v0.2 (`Ext6` `5/7/33/20`) — Consolidated Master Red-Team & External Auditor Handoff Dossier
 
-- **System:** ZeroCurve (`zerocurve-eth` **v0.2**) — Curve-Free, Post-Quantum Ethereum L1 ZK-STARK Privacy Pool
+- **System:** ZeroCurve (`zerocurve` **v0.2**) — Curve-Free, Post-Quantum Ethereum L1 ZK-STARK Privacy Pool
 - **Target Audience:** Independent external human cryptography, Solidity/Yul, relayer, and privacy auditors
 - **Active v0.2 Profile:** **`Ext6` `5/7/33/20`** L1-P2P Default (**`101.87-bit` complete proven BCIKS20 total soundness** / `173.55b` conj.; **`124,124 B`** proof / `124,356 B` ABI calldata / `~124,524 B` signed EIP-1559 RLP tx — `+6,548 B` strictly below Ethereum's `131,072 B` DevP2P cap)
 - **Cryptographic Assumption:** Pure hash-based (Keccak-256 + Poseidon2-KoalaBear16). **Zero elliptic curves, zero pairings, zero BN254/BLS12-381 precompiles (`0x06`/`0x07`/`0x08`), zero trusted setup, zero admin/owner/upgrade keys.**
@@ -437,8 +437,8 @@ An independent auditor can reproduce every build, contract size, IR check, all a
 Required toolchains: `git`, `rustc`/`cargo` (tested `1.100.1`), `wasm-pack`, Foundry (`forge`/`cast`/`anvil`, tested `1.10.1`, `solc 0.8.28`), `node >= 22` & `npm`, `curl`, `jq`.
 
 ```sh
-git clone https://github.com/zerocurve-eth/zerocurve-eth.git
-cd zerocurve-eth
+git clone https://github.com/zerocurveeth/zerocurve.git
+cd zerocurve
 git submodule update --init --recursive
 ```
 

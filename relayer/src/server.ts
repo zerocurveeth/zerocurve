@@ -400,6 +400,7 @@ export function createRelayerServer(deps: RelayerServerDeps): RelayerServerHandl
       localProofVerify: localProofVerifier !== null,
       allowContractRecipients: config.allowContractRecipients,
       minRootFreshnessMargin: config.minRootFreshnessMargin,
+      revertProtectedBuilder: Boolean(config.privateRpcUrl),
       healthy: balanceWei >= minGasCostForDefault,
       pools,
       endpoints: {

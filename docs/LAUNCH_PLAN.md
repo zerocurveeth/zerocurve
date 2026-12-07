@@ -58,7 +58,7 @@ The privacy community (cypherpunks, EF researchers, Tornado Cash / Railgun / Pri
 Do **not** publish on `ethresear.ch` or X until every gate below is verified green.
 
 ### 2.1 Code, Repository & Community Channels
-- [ ] **GitHub repo public & clean (`https://github.com/zerocurve-eth/zerocurve-eth`):** MIT `LICENSE` present, tagged release (`v0.2`) matches deployed Sepolia bytecode and live static builds, all internal & dual-model audit reports (`docs/audits/*`), `SPEC-ZK.md`, Litepaper, and Whitepaper readable with working relative links.
+- [ ] **GitHub repo public & clean (`https://github.com/zerocurveeth/zerocurve`):** MIT `LICENSE` present, tagged release (`v0.2`) matches deployed Sepolia bytecode and live static builds, all internal & dual-model audit reports (`docs/audits/*`), `SPEC-ZK.md`, Litepaper, and Whitepaper readable with working relative links.
 - [ ] **GitHub Discussions enabled:** Categories created (`Cryptography & Soundness`, `Break the Verifier`, `EVM & Gas`, `Client Privacy & Relayers`, `General`) and the pinned *"Break the Sepolia Pools (`v0.2`)"* review thread published.
 - [ ] **Matrix room `#zerocurve:matrix.org` active:** Public joinable alias live, room topic lists repo + `ethresear.ch` + PGP fingerprint + "Sepolia testnet only / no token", federation working, zero analytics bots, moderation/anti-spam baseline set.
 
@@ -166,8 +166,8 @@ Three hard gaps remain open and block mainnet:
 - `StarkPool 100 ETH`: `0x1C99098c7de2E7d9fDCf0B8BB65f18Afe43B7918` (block `12289795`)
 
 Links:
-- Code & `SPEC-ZK.md`: `https://github.com/zerocurve-eth/zerocurve-eth`
-- Audit reports: `https://github.com/zerocurve-eth/zerocurve-eth/tree/main/docs/audits`
+- Code & `SPEC-ZK.md`: `https://github.com/zerocurveeth/zerocurve`
+- Audit reports: `https://github.com/zerocurveeth/zerocurve/tree/main/docs/audits`
 - Static Sepolia App (browser WASM): `https://app.zerocurve.org`
 - Zero-Log Sepolia Relayer (`v0.2`): `https://relay-sepolia.zerocurve.org/status` (`0xC92dCFE401CCD2888EEA5a8aC643B334524fbc14`, `< 2 ms` WASM pre-check)
 - Zero-JS Site & Docs (Tor Safest): `https://zerocurve.org` · `https://docs.zerocurve.org`
@@ -233,7 +233,7 @@ Live on Sepolia (v0.2 Ext6 5/7/33/20, 6/6 Sourcify exact_match):
 **Post 7/7**
 We invite cryptographers, STARK researchers, and EVM auditors to try to break StarkVerifier.sol (0x4fb8...7623), Poseidon2Air.sol, prover-zk, or the relayer.
 
-Repo & audits (MIT): https://github.com/zerocurve-eth/zerocurve-eth
+Repo & audits (MIT): https://github.com/zerocurveeth/zerocurve
 Matrix: #zerocurve:matrix.org
 Canary: https://zerocurve.org/canary.txt
 
@@ -252,7 +252,7 @@ Canary: https://zerocurve.org/canary.txt
 
 #### 3.1 GitHub Discussions — Pinned "Break the Sepolia Pools" Thread (Day 0)
 
-Open and pin a discussion in `github.com/zerocurve-eth/zerocurve-eth/discussions` titled:
+Open and pin a discussion in `github.com/zerocurveeth/zerocurve/discussions` titled:
 `Open Technical Review: Break the Sepolia v0.2 Ext6 5/7/33/20 Verifier, AIR, Prover, or Relayer`
 
 Include:
@@ -265,7 +265,7 @@ Include:
 
 #### 3.2 Matrix (`#zerocurve:matrix.org`) (Day 0)
 
-- **Room topic:** `ZeroCurve (v0.2 Ext6) | Curve-free L1 ZK-STARK fork of Tornado Cash | SEPOLIA TESTNET ONLY — NO TOKEN, NO ADMIN KEYS | Repo: github.com/zerocurve-eth/zerocurve-eth | Canary PGP: 66485DA3363CD04CD8EC4AB9D44C1E248EDC5BCE`
+- **Room topic:** `ZeroCurve (v0.2 Ext6) | Curve-free L1 ZK-STARK fork of Tornado Cash | SEPOLIA TESTNET ONLY — NO TOKEN, NO ADMIN KEYS | Repo: github.com/zerocurveeth/zerocurve | Canary PGP: 66485DA3363CD04CD8EC4AB9D44C1E248EDC5BCE`
 - **Operational habit:** Keep Matrix focused on live developer troubleshooting, Sepolia faucet/relayer coordination, and quick Q&A. Whenever a deep cryptographic critique or design decision arises in Matrix, summarize it and move it to GitHub Discussions or `ethresear.ch` so technical context stays permanently linkable and auditable.
 
 #### 3.3 Hacker News (`Show HN`) & Lobste.rs (Days 4–7, After Initial `ethresear.ch` Feedback)
@@ -274,7 +274,7 @@ Wait 3–5 days after `ethresear.ch` so any early feedback or clarifications fro
 
 - **Recommended `Show HN` Title (ultra-sober, zero hype):**
   - `Show HN: ZeroCurve – Curve-free Tornado Cash fork with a pure Solidity ZK-STARK verifier`
-  - *(Link directly to `https://github.com/zerocurve-eth/zerocurve-eth` or `https://zerocurve.org/litepaper.html`—never a marketing landing page.)*
+  - *(Link directly to `https://github.com/zerocurveeth/zerocurve` or `https://zerocurve.org/litepaper.html`—never a marketing landing page.)*
 - **Ready-to-Post `Show HN` First Comment (Author Context):**
   > Following the Dec 6 Ethereum Foundation advisory on BN254 and recent research showing ~7x retroactive anonymity shrinkage on Tornado Cash's Baby Jubjub Pedersen commitments (ethresear.ch/t/26329), we built a minimal open-source (MIT) fork that removes all elliptic curves and trusted setups and verifies a hash-only ZK-STARK natively in 21.8 KB of Solidity + Yul.
   >

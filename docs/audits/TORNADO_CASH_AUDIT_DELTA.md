@@ -1,6 +1,6 @@
 # Tornado Cash Audit Coverage & ZeroCurve v0.2 Red-Team Delta Paper
 
-- **Target Codebase:** ZeroCurve (`zerocurve-eth` **v0.2**, active profile **`Ext6` `5/7/33/20`**, `124,124 B` proof, `101.87-bit` classical proven BCIKS20 soundness)
+- **Target Codebase:** ZeroCurve (`zerocurve` **v0.2**, active profile **`Ext6` `5/7/33/20`**, `124,124 B` proof, `101.87-bit` classical proven BCIKS20 soundness)
 - **Intended Audience:** External human cryptography auditors, EVM/Yul security researchers, and community red-teamers
 - **Purpose:** Separate **inherited Tornado Cash Classic design invariants** from **modified** and **100% novel ZeroCurve v0.2 surfaces** so external audit budgets concentrate **70–80% of hours on novel STARK, $\mathbb{F}_{p^6}$, Poseidon2, AIR, and Yul code** rather than re-proving settled fixed-denomination pool economics.
 - **Honest Scope Disclaimer:** Historical Tornado Cash audits **do not** audit or certify ZeroCurve's source code. Zero external human audits of ZeroCurve have been completed yet (`alphaLocked: true` on Ethereum Mainnet). What follows is a strict architectural delta map to optimize independent human review.

@@ -1,7 +1,7 @@
 # Threat Model & Security Checklist (ZeroCurve v0.2)
 
 > **Status: PRE-EXTERNAL-AUDIT RELEASE CANDIDATE (`v0.2`, `Ext6` `5/7/33/20`) — DO NOT USE ON ETHEREUM MAINNET OR WITH REAL FUNDS.**
-> This document defines the security model, cryptographic assumptions, verified invariants, and explicit pre-mainnet blockers for ZeroCurve `v0.2` (`zerocurve-eth`).
+> This document defines the security model, cryptographic assumptions, verified invariants, and explicit pre-mainnet blockers for ZeroCurve `v0.2` (`zerocurve`).
 
 ---
 
