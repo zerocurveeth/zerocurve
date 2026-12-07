@@ -9,6 +9,7 @@ import type { DenominationKey } from './config/denominations';
 import {
   getDefaultNetwork,
   hasActiveCustomContracts,
+  hasActiveCustomRelayer,
   hasActiveCustomRpc,
   isPathStyleIpfsGateway,
   loadDeploymentOverrides,
@@ -87,6 +88,10 @@ export function App() {
     () => hasActiveCustomRpc(network, deployment),
     [network, deployment],
   );
+  const customRelayerActive = useMemo(
+    () => hasActiveCustomRelayer(network, deployment),
+    [network, deployment],
+  );
 
   // Audit PRIV-WEB-03: Suppress balance RPC lookups while on the Withdraw tab
   // and never passively auto-connect wallets on page load.
@@ -158,17 +163,23 @@ export function App() {
           role="alert"
           className="border-b border-[var(--zc-danger-border)] bg-[var(--zc-danger-bg)] px-3 py-1.5 text-center font-mono text-[11px] font-medium leading-snug text-[var(--zc-danger-text)] break-words"
         >
-          Custom contract addresses active — verify every address before depositing
+          Custom contract addresses active — verify every address before depositing (session only)
           {customRpcActive ? ' · Custom RPC active' : ''}
+          {customRelayerActive ? ' · Custom relayer active' : ''}
         </div>
       )}
 
-      {!customContractsActive && customRpcActive && (
+      {!customContractsActive && (customRpcActive || customRelayerActive) && (
         <div
           role="status"
           className="border-b border-[var(--zc-warn-border)] bg-[var(--zc-warn-bg)] px-3 py-1.5 text-center font-mono text-[11px] leading-snug text-[var(--zc-warn-text)] break-words"
         >
-          Custom RPC active
+          {[
+            customRpcActive ? 'Custom RPC active' : null,
+            customRelayerActive ? 'Custom relayer active' : null,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
         </div>
       )}
 
@@ -314,7 +325,6 @@ export function App() {
         onClose={() => setSettingsOpen(false)}
         network={network}
         deployment={deployment}
-        customContractsEnabled={overrides[network]?.allowCustomContracts === true}
         onSaveOverride={handleSaveOverride}
         onResetNetwork={handleResetNetwork}
       />

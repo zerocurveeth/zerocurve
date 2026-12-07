@@ -36,6 +36,8 @@ SITE_DOC_MAP: Dict[str, str] = {
     "docs/THREAT_MODEL.md": "threat-model.html",
     "docs/ROADMAP.md": "roadmap.html",
     "docs/TESTNET_DEPLOY_PLAN.md": "roadmap.html#part-sepolia",
+    "docs/audits/GEMINI4_NEON_REAUDIT.md": "audits/gemini4-neon-reaudit.html",
+    "docs/audits/OPUS_ROUND2_REAUDIT.md": "audits/opus-round2-reaudit.html",
     "docs/audits/OPUS_INDEPENDENT_AUDIT.md": "audits/opus-independent-audit.html",
     "docs/audits/AUDITOR_HANDOFF_REDTEAM_DOSSIER.md": "audits/auditor-handoff-dossier.html",
     "docs/audits/SEPOLIA_LIVE_VERIFICATION.md": "audits/sepolia-live.html",
@@ -1085,9 +1087,23 @@ def build_audits_hub_html() -> str:
             </thead>
             <tbody>
               <tr>
+                <td><strong>Dual-Model Re-Audit A (Gemini 4 Neon)</strong><br><code>GEMINI4_NEON_REAUDIT.md</code></td>
+                <td>Independent post-Opus full-stack re-audit of contracts, Rust/WASM (incl. independent exact Layer-3 joint ZK rank proof for <code>OPUS-11</code>), relayer, browser &amp; static sites (<code>G4-01..G4-09</code>; 0 Crit/High).</td>
+                <td>0 Crit/High · 3 Med · 5 Low · 1 Info (<code>G4-02/03/04/05/06/07</code> closed; <code>G4-01</code> Mainnet gate)</td>
+                <td><span class="tag tag-ok">Sepolia Alpha OK</span></td>
+                <td><a href="audits/gemini4-neon-reaudit.html">Read →</a></td>
+              </tr>
+              <tr>
+                <td><strong>Dual-Model Re-Audit B (Opus Round 2)</strong><br><code>OPUS_ROUND2_REAUDIT.md</code></td>
+                <td>Independent second-round verification with executable PoCs against compiled relayer, browser config &amp; Prague Anvil (<code>OPUS2-01..OPUS2-09</code>; 0 Crit/High).</td>
+                <td>0 Crit/High · 3 Med · 3 Low · 3 Info (<code>OPUS2-01/02/04/05/06</code> closed; <code>OPUS2-03</code> Mainnet gate)</td>
+                <td><span class="tag tag-ok">Sepolia Alpha OK</span></td>
+                <td><a href="audits/opus-round2-reaudit.html">Read →</a></td>
+              </tr>
+              <tr>
                 <td><strong>Independent Second-Model Security, Crypto &amp; Privacy Audit</strong><br><code>OPUS_INDEPENDENT_AUDIT.md</code></td>
                 <td>Independent line-by-line review of Solidity/Yul (36 blocks), 186 AIR constraints, Rust/WASM ZK, relayer &amp; browser privacy (<code>OPUS-01..OPUS-14</code>); confirmed 0 Critical/High issues and Sepolia Alpha ship verdict.</td>
-                <td>0 Crit/High · 4 Med · 5 Low · 5 Info (<code>OPUS-03/04/05/06/08/10/12</code> fixed; <code>OPUS-01</code>/<code>06</code> Mainnet gates)</td>
+                <td>0 Crit/High · 4 Med · 5 Low · 5 Info (<code>OPUS-03/04/05/06/08/09/10/12</code> fixed; <code>OPUS-01</code>/<code>06</code> Mainnet gates)</td>
                 <td><span class="tag tag-ok">Sepolia Alpha OK</span></td>
                 <td><a href="audits/opus-independent-audit.html">Read →</a></td>
               </tr>
@@ -1431,6 +1447,14 @@ def build_community_html() -> str:
                 <span class="dir-meta">Audit Hub &amp; Matrix</span>
               </li>
               <li>
+                <a href="audits/gemini4-neon-reaudit.html">gemini4-neon-reaudit.html</a>
+                <span class="dir-meta">Dual-Model Re-Audit A (Gemini 4 Neon, G4-01..09)</span>
+              </li>
+              <li>
+                <a href="audits/opus-round2-reaudit.html">opus-round2-reaudit.html</a>
+                <span class="dir-meta">Dual-Model Re-Audit B (Opus Round 2, OPUS2-01..09)</span>
+              </li>
+              <li>
                 <a href="audits/opus-independent-audit.html">opus-independent-audit.html</a>
                 <span class="dir-meta">Independent Second-Model Audit (OPUS-01..14)</span>
               </li>
@@ -1660,6 +1684,22 @@ def build_site() -> None:
 
     # 4. Individual Audit Reports under site/dist/audits/
     audit_docs = [
+        {
+            "src": REPO_ROOT / "docs/audits/GEMINI4_NEON_REAUDIT.md",
+            "out": DIST_DIR / "audits/gemini4-neon-reaudit.html",
+            "page_title": "Dual-Model Re-Audit A (Gemini 4 Neon)",
+            "heading": "ZeroCurve v0.1 (5/7/34/20): Independent Full-Stack Re-Audit (Gemini 4 Neon)",
+            "description": "Independent post-Opus full-stack re-audit covering Solidity/Yul, Rust/WASM (incl. exact Layer-3 joint ZK rank proof), relayer, browser, and static sites (G4-01..G4-09; 0 Critical/High).",
+            "meta": ["Source: docs/audits/GEMINI4_NEON_REAUDIT.md", "Findings: 0 Crit/High · 3 Med · 5 Low · 1 Info", "Date: 2026-12-07"],
+        },
+        {
+            "src": REPO_ROOT / "docs/audits/OPUS_ROUND2_REAUDIT.md",
+            "out": DIST_DIR / "audits/opus-round2-reaudit.html",
+            "page_title": "Dual-Model Re-Audit B (Opus Round 2)",
+            "heading": "ZeroCurve v0.1 (5/7/34/20): Round 2 Independent Verification & Deep Re-Audit (Opus)",
+            "description": "Independent Round 2 verification and executable PoC re-audit across relayer, browser config, Prague Anvil EIP-7623 gas floor, and static sites (OPUS2-01..OPUS2-09; 0 Critical/High).",
+            "meta": ["Source: docs/audits/OPUS_ROUND2_REAUDIT.md", "Findings: 0 Crit/High · 3 Med · 3 Low · 3 Info", "Date: 2026-12-07"],
+        },
         {
             "src": REPO_ROOT / "docs/audits/OPUS_INDEPENDENT_AUDIT.md",
             "out": DIST_DIR / "audits/opus-independent-audit.html",

@@ -1,6 +1,6 @@
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import type { Hex } from 'viem';
+import type { Address, Hex } from 'viem';
 import {
   DEFAULT_PROOF_BYTES,
   MAX_L1_P2P_TX_BYTES,
@@ -32,6 +32,7 @@ export interface RelayerServerDeps {
   rateLimiter?: PrivacyRateLimiter;
   malformedRateLimiter?: PrivacyRateLimiter;
   statusRateLimiter?: PrivacyRateLimiter;
+  jobRateLimiter?: PrivacyRateLimiter;
   nonceQueue?: NonceQueue;
   nullifierGuard?: EphemeralNullifierGuard;
   recipientGuard?: EphemeralRecipientGuard;
@@ -50,7 +51,7 @@ interface CachedStatusSnapshot {
 }
 
 interface RecentJobRecord {
-  status: 'pending' | 'confirmed' | 'reverted';
+  status: 'pending' | 'confirmed' | 'reverted' | 'timeout';
   blockNumber: string | null;
   updatedAt: number;
 }
@@ -261,6 +262,20 @@ export function createRelayerServer(deps: RelayerServerDeps): RelayerServerHandl
       now: nowFn,
     });
 
+  // G4-03 / OPUS2-04: Dedicated lightweight limiter for zero-RPC O(1) GET /job/:txHash lookups
+  // so withdrawal polling cannot exhaust GET /status fee-quote quota.
+  const jobRateLimiter =
+    deps.jobRateLimiter ??
+    new PrivacyRateLimiter({
+      windowMs: config.rateLimitWindowMs,
+      globalMax: Math.max(config.statusRateLimitGlobalMax * 5, 600),
+      perClientMax:
+        config.statusRateLimitPerClientMax > 0
+          ? Math.max(config.statusRateLimitPerClientMax * 4, 120)
+          : 0,
+      now: nowFn,
+    });
+
   const nonceQueue =
     deps.nonceQueue ??
     new NonceQueue({
@@ -284,7 +299,7 @@ export function createRelayerServer(deps: RelayerServerDeps): RelayerServerHandl
 
   const recordJobStatus = (
     txHash: Hex,
-    status: 'pending' | 'confirmed' | 'reverted',
+    status: RecentJobRecord['status'],
     blockNumber: string | null,
   ): void => {
     const key = txHash.toLowerCase() as Hex;
@@ -417,7 +432,7 @@ export function createRelayerServer(deps: RelayerServerDeps): RelayerServerHandl
     nonce: number,
     poolAddress: string,
     nullifierHash: string,
-    recipient: string,
+    recipient: Address,
   ): void => {
     recordJobStatus(txHash, 'pending', null);
 
@@ -444,9 +459,16 @@ export function createRelayerServer(deps: RelayerServerDeps): RelayerServerHandl
             outcome.blockNumber !== undefined ? outcome.blockNumber.toString() : null,
           );
           nonceQueue.markConfirmed(nonce);
-          // R2-01 / OPUS-01: Quarantine BOTH nullifier and recipient HMAC to prevent repeated relayer ETH drain
           nullifierGuard.quarantine(poolAddress, nullifierHash, config.failedNullifierTtlMs);
-          recipientGuard.quarantine(recipient, config.failedNullifierTtlMs);
+          // G4-04: Only quarantine recipient if post-revert bytecode is non-empty (proving a
+          // CREATE2/EIP-7702 recipient-code TOCTOU), not innocent EOAs on unrelated reverts.
+          try {
+            if ((await chain.getAddressCode(recipient)) !== '0x') {
+              recipientGuard.quarantine(recipient, config.failedNullifierTtlMs);
+            }
+          } catch {
+            // Do not quarantine an innocent EOA on an inconclusive RPC lookup
+          }
           logger.warn('relay_tx_reverted', {
             poolAddress,
             reason: 'onchain_revert_quarantined',
@@ -454,15 +476,18 @@ export function createRelayerServer(deps: RelayerServerDeps): RelayerServerHandl
           return;
         }
 
-        // Timed out without confirmation: verify txHash presence before reclaiming nonce (B-02 / R2-05 / OPUS-09)
+        // Timed out without confirmation: mark job timeout and serialize nonce reconciliation (G4-06 / G4-07)
+        recordJobStatus(txHash, 'timeout', null);
         try {
-          const [pending, latest] = await Promise.all([
-            chain.getPendingNonce(),
-            chain.getLatestNonce(),
-          ]);
-          await nonceQueue.markTimedOutSafe(nonce, txHash, pending, latest, (hash) =>
-            chain.getTransactionByHash(hash),
-          );
+          await nonceQueue.runExclusive(async () => {
+            const [pending, latest] = await Promise.all([
+              chain.getPendingNonce(),
+              chain.getLatestNonce(),
+            ]);
+            await nonceQueue.markTimedOutSafe(nonce, txHash, pending, latest, (hash) =>
+              chain.getTransactionByHash(hash),
+            );
+          });
         } catch {
           // Next submission will reconcile safely via resolveNextNonceSafe
         }
@@ -521,11 +546,18 @@ export function createRelayerServer(deps: RelayerServerDeps): RelayerServerHandl
     res: ServerResponse,
     rawTxHash: string,
   ): void => {
+    if (!TX_HASH_HEX_RE.test(rawTxHash)) {
+      sendJson(req, res, config.corsOrigins, 400, {
+        error: 'Invalid transaction hash; expected 32-byte 0x-prefixed hex',
+      });
+      return;
+    }
+
     const ephemeralClientKey =
       config.statusRateLimitPerClientMax > 0
         ? extractEphemeralClientKey(req, config.trustProxy, config.trustProxyHops)
         : undefined;
-    const rateDecision = statusRateLimiter.consume(ephemeralClientKey);
+    const rateDecision = jobRateLimiter.consume(ephemeralClientKey);
     if (!rateDecision.allowed) {
       logger.warn('job_status_rejected', { statusCode: 429, reason: 'rate_limited' });
       sendJson(
@@ -533,16 +565,9 @@ export function createRelayerServer(deps: RelayerServerDeps): RelayerServerHandl
         res,
         config.corsOrigins,
         429,
-        { error: 'Status rate limit exceeded; please retry shortly' },
+        { error: 'Job status rate limit exceeded; please retry shortly' },
         { 'Retry-After': String(rateDecision.retryAfterSeconds) },
       );
-      return;
-    }
-
-    if (!TX_HASH_HEX_RE.test(rawTxHash)) {
-      sendJson(req, res, config.corsOrigins, 400, {
-        error: 'Invalid transaction hash; expected 32-byte 0x-prefixed hex',
-      });
       return;
     }
 

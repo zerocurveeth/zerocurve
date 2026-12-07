@@ -96,6 +96,8 @@ Cryptographers, FRI/STARK researchers, and EVM/Yul auditors are invited to attem
 | **Privacy Research Dossier** | Tornado Cash, post-quantum ZK, deanonymization & late-2026 `ethresear.ch` frontier | [PRIVACY_RESEARCH_DOSSIER.md](docs/research/PRIVACY_RESEARCH_DOSSIER.md) |
 | **Threat Model** | Adversary model, assumptions & mandatory pre-mainnet security gates | [THREAT_MODEL.md](docs/THREAT_MODEL.md) |
 | **Audit Hub (zerocurve.org)** | Complete audit overview & verification matrix | [zerocurve.org/audits.html](https://zerocurve.org/audits.html) |
+| **Dual-Model Re-Audit A (Gemini 4 Neon)** | Independent post-Opus full-stack re-audit & Layer-3 joint ZK rank verification (`G4-01..G4-09`, 0 Crit/High) | [GEMINI4_NEON_REAUDIT.md](docs/audits/GEMINI4_NEON_REAUDIT.md) |
+| **Dual-Model Re-Audit B (Opus Round 2)** | Independent Round 2 verification & executable PoC re-audit (`OPUS2-01..OPUS2-09`, 0 Crit/High) | [OPUS_ROUND2_REAUDIT.md](docs/audits/OPUS_ROUND2_REAUDIT.md) |
 | **Independent Second-Model Audit** | Independent line-by-line review of Solidity/Yul, AIR, Rust/WASM, relayer & browser (`OPUS-01..OPUS-14`, 0 Crit/High) | [OPUS_INDEPENDENT_AUDIT.md](docs/audits/OPUS_INDEPENDENT_AUDIT.md) |
 | **External Auditor Handoff Dossier** | Master unified finding registry across all rounds (`C/S/R2/B/UI/R3/OPUS`) & reproducible verification playbook | [AUDITOR_HANDOFF_REDTEAM_DOSSIER.md](docs/audits/AUDITOR_HANDOFF_REDTEAM_DOSSIER.md) |
 | **Round 3 Adversarial & Privacy Audit** | Full-stack adversarial & Tornado Cash privacy-parity review (`100 ETH` pool, ring buffer, `R3-01..R3-07`) | [ROUND3_ADVERSARIAL_PRIVACY_AUDIT.md](docs/audits/ROUND3_ADVERSARIAL_PRIVACY_AUDIT.md) |
@@ -214,6 +216,20 @@ PAGES: List[PageSpec] = [
         description="Research dossier covering Tornado Cash, Ethereum privacy pools, post-quantum and AI-resistant ZK cryptography, deanonymization literature, and late-2026 ethresear.ch frontier.",
     ),
     # Security Audits
+    PageSpec(
+        section="Security Audits",
+        nav_title="Gemini 4 Neon Re-Audit",
+        out_path="audits/gemini4-neon-reaudit.html",
+        src_path="docs/audits/GEMINI4_NEON_REAUDIT.md",
+        description="Independent post-Opus full-stack re-audit (Gemini 4 Neon) across contracts, Rust/WASM (exact Layer-3 joint ZK rank proof), relayer, browser, and static sites (G4-01..G4-09; 0 Crit/High).",
+    ),
+    PageSpec(
+        section="Security Audits",
+        nav_title="Opus Round 2 Re-Audit",
+        out_path="audits/opus-round2-reaudit.html",
+        src_path="docs/audits/OPUS_ROUND2_REAUDIT.md",
+        description="Independent Round 2 verification and executable PoC re-audit (Opus) across relayer, browser config, and Prague Anvil EIP-7623 revert floor (OPUS2-01..OPUS2-09; 0 Crit/High).",
+    ),
     PageSpec(
         section="Security Audits",
         nav_title="Independent Second-Model Audit",

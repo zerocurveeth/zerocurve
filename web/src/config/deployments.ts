@@ -214,8 +214,6 @@ export interface UserNetworkOverride {
   deployBlock?: string;
   relayerUrl?: string;
   enableExplorerLinks?: boolean;
-  /** Explicit opt-in required before pool/verifier overrides take effect on public networks (Audit OPUS-04) */
-  allowCustomContracts?: boolean;
 }
 
 export type DeploymentOverrides = Partial<Record<NetworkKey, UserNetworkOverride>>;
@@ -278,10 +276,6 @@ function sanitizeNetworkOverride(raw: unknown): UserNetworkOverride | null {
     out.enableExplorerLinks = rec.enableExplorerLinks;
   }
 
-  if (typeof rec.allowCustomContracts === 'boolean') {
-    out.allowCustomContracts = rec.allowCustomContracts;
-  }
-
   if (typeof rec.deployBlock === 'string') {
     const cleanBlock = rec.deployBlock.trim();
     if (STRICT_NON_NEG_INT_RE.test(cleanBlock)) {
@@ -325,6 +319,20 @@ function sanitizeNetworkOverride(raw: unknown): UserNetworkOverride | null {
   return Object.keys(out).length > 0 ? out : null;
 }
 
+/**
+ * OPUS2-02 / G4-02: Never load or persist pool/verifier/deployBlock overrides in localStorage
+ * on public networks (Sepolia / Mainnet). Custom contract edits on public networks live strictly
+ * in React memory for the current tab session only.
+ */
+function stripPublicNetworkContracts(
+  net: NetworkKey,
+  ov: UserNetworkOverride,
+): UserNetworkOverride | null {
+  if (!isPublicNetworkChainId(DEFAULT_DEPLOYMENTS[net].chainId)) return ov;
+  const { verifierAddress: _v, pools: _p, deployBlock: _b, ...safe } = ov;
+  return Object.keys(safe).length > 0 ? safe : null;
+}
+
 export function loadDeploymentOverrides(): DeploymentOverrides {
   try {
     const raw = window.localStorage.getItem(DEPLOYMENTS_STORAGE_KEY);
@@ -336,7 +344,8 @@ export function loadDeploymentOverrides(): DeploymentOverrides {
     for (const net of VALID_NETWORK_KEYS) {
       if (Object.prototype.hasOwnProperty.call(rec, net)) {
         const clean = sanitizeNetworkOverride(rec[net]);
-        if (clean) sanitized[net] = clean;
+        const safe = clean ? stripPublicNetworkContracts(net, clean) : null;
+        if (safe) sanitized[net] = safe;
       }
     }
     return sanitized;
@@ -351,7 +360,8 @@ export function saveDeploymentOverrides(overrides: DeploymentOverrides): void {
     for (const net of VALID_NETWORK_KEYS) {
       if (overrides[net]) {
         const clean = sanitizeNetworkOverride(overrides[net]);
-        if (clean) sanitized[net] = clean;
+        const safe = clean ? stripPublicNetworkContracts(net, clean) : null;
+        if (safe) sanitized[net] = safe;
       }
     }
     window.localStorage.setItem(DEPLOYMENTS_STORAGE_KEY, JSON.stringify(sanitized));
@@ -368,32 +378,22 @@ export function resolveDeployment(
   const ov = sanitizeNetworkOverride(overrides[network]);
   if (!ov) return base;
 
-  // Audit OPUS-04: On public networks (Sepolia / Mainnet), block silent pool/verifier address
-  // substitution from localStorage unless the user has explicitly opted in (`allowCustomContracts: true`).
-  const allowContractOverrides =
-    !isPublicNetworkChainId(base.chainId) || ov.allowCustomContracts === true;
-
   let deployBlock = base.deployBlock;
-  if (allowContractOverrides && ov.deployBlock !== undefined && STRICT_NON_NEG_INT_RE.test(ov.deployBlock)) {
+  if (ov.deployBlock !== undefined && STRICT_NON_NEG_INT_RE.test(ov.deployBlock)) {
     deployBlock = BigInt(ov.deployBlock);
   }
 
   return {
     ...base,
     defaultRpcUrl: ov.rpcUrl ? ov.rpcUrl : base.defaultRpcUrl,
-    verifierAddress:
-      allowContractOverrides && ov.verifierAddress !== undefined
-        ? ov.verifierAddress
-        : base.verifierAddress,
-    pools: allowContractOverrides
-      ? {
-          '0.01': ov.pools?.['0.01'] !== undefined ? ov.pools['0.01'] : base.pools['0.01'],
-          '0.1': ov.pools?.['0.1'] !== undefined ? ov.pools['0.1'] : base.pools['0.1'],
-          '1': ov.pools?.['1'] !== undefined ? ov.pools['1'] : base.pools['1'],
-          '10': ov.pools?.['10'] !== undefined ? ov.pools['10'] : base.pools['10'],
-          '100': ov.pools?.['100'] !== undefined ? ov.pools['100'] : base.pools['100'],
-        }
-      : { ...base.pools },
+    verifierAddress: ov.verifierAddress !== undefined ? ov.verifierAddress : base.verifierAddress,
+    pools: {
+      '0.01': ov.pools?.['0.01'] !== undefined ? ov.pools['0.01'] : base.pools['0.01'],
+      '0.1': ov.pools?.['0.1'] !== undefined ? ov.pools['0.1'] : base.pools['0.1'],
+      '1': ov.pools?.['1'] !== undefined ? ov.pools['1'] : base.pools['1'],
+      '10': ov.pools?.['10'] !== undefined ? ov.pools['10'] : base.pools['10'],
+      '100': ov.pools?.['100'] !== undefined ? ov.pools['100'] : base.pools['100'],
+    },
     deployBlock,
     relayerUrl: ov.relayerUrl !== undefined ? ov.relayerUrl : base.relayerUrl,
     enableExplorerLinks:
@@ -407,6 +407,9 @@ export function hasActiveCustomContracts(
 ): boolean {
   const base = DEFAULT_DEPLOYMENTS[network];
   if (deployment.verifierAddress.toLowerCase() !== base.verifierAddress.toLowerCase()) {
+    return true;
+  }
+  if (deployment.deployBlock !== base.deployBlock) {
     return true;
   }
   for (const denom of VALID_DENOM_KEYS) {
@@ -423,6 +426,14 @@ export function hasActiveCustomRpc(
 ): boolean {
   const base = DEFAULT_DEPLOYMENTS[network];
   return deployment.defaultRpcUrl.trim() !== base.defaultRpcUrl.trim();
+}
+
+export function hasActiveCustomRelayer(
+  network: NetworkKey,
+  deployment: NetworkDeployment,
+): boolean {
+  const base = DEFAULT_DEPLOYMENTS[network];
+  return deployment.relayerUrl.trim() !== base.relayerUrl.trim();
 }
 
 export function networkFromChainId(chainId: number): NetworkKey | null {

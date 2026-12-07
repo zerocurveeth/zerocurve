@@ -1367,10 +1367,17 @@ describe('OPUS Security Hardening Suite (OPUS-01, OPUS-02, OPUS-03, OPUS-05, OPU
     let gasRpcCalls = 0;
     let simCalls = 0;
     let txCalls = 0;
+    let badRecipientDeployedAfterBroadcast = false;
     let mode: 'revert' | 'success' | 'broadcast_fail' = 'revert';
     const logs: string[] = [];
 
     const chain = makeMockChain({
+      async getAddressCode(addr) {
+        if (addr.toLowerCase() === badRecipient.toLowerCase() && badRecipientDeployedAfterBroadcast) {
+          return '0x60006000fd'; // CREATE2 / EIP-7702 TOCTOU code present after revert
+        }
+        return '0x';
+      },
       async getGasPrices() {
         gasRpcCalls += 1;
         return { maxFeePerGas: 2_000_000_000n, maxPriorityFeePerGas: 1_000_000_000n };
@@ -1383,6 +1390,9 @@ describe('OPUS Security Hardening Suite (OPUS-01, OPUS-02, OPUS-03, OPUS-05, OPU
         txCalls += 1;
         if (mode === 'broadcast_fail') {
           throw new Error('RPC rejected broadcast after simulation');
+        }
+        if (mode === 'revert') {
+          badRecipientDeployedAfterBroadcast = true;
         }
         return `0x${String(txCalls).padStart(64, '0')}` as Hex;
       },
@@ -1982,6 +1992,89 @@ describe('OPUS Security Hardening Suite (OPUS-01, OPUS-02, OPUS-03, OPUS-05, OPU
       assert.deepEqual(missing, { found: false });
     } finally {
       await new Promise<void>((resolve) => mockRpc.close(() => resolve()));
+    }
+  });
+
+  it('G4-03: isolates GET /job/:txHash into its own rate-limit bucket so polling cannot 429 GET /status', async () => {
+    const srv = createRelayerServer({
+      config: makeMockConfig({
+        statusRateLimitGlobalMax: 2,
+        statusRateLimitPerClientMax: 2,
+      }),
+      chain: makeMockChain(),
+      logger: createPrivacyLogger(() => {}),
+    });
+    const { url } = await srv.start();
+    try {
+      // Poll /job/:txHash 10 times (far exceeding /status limit of 2)
+      const hash: Hex = `0x${'ab'.repeat(32)}`;
+      for (let i = 0; i < 10; i++) {
+        const j = await fetch(`${url}/job/${hash}`);
+        assert.equal(j.status, 200);
+      }
+      // GET /status quota (2) MUST remain completely untouched!
+      assert.equal((await fetch(`${url}/status`)).status, 200);
+      assert.equal((await fetch(`${url}/status`)).status, 200);
+      assert.equal((await fetch(`${url}/status`)).status, 429);
+      // And /job/:txHash STILL returns 200 after /status is 429!
+      assert.equal((await fetch(`${url}/job/${hash}`)).status, 200);
+    } finally {
+      await srv.close();
+    }
+  });
+
+  it('G4-04 & G4-06: does not quarantine innocent EOA on non-code revert, and NonceQueue skips pending nonces on gap fill', async () => {
+    // 1. G4-06: Gap fill at nonce 10 while nonce 11 is still pending MUST advance to 12 (never collide on 11)
+    const queue = new NonceQueue({ nonceStaleMs: 60_000 });
+    assert.equal(queue.resolveNextNonce(10, 10), 10);
+    queue.commitNonce(10, { txHash: `0x${'10'.repeat(32)}` });
+    assert.equal(queue.resolveNextNonce(10, 10), 11);
+    queue.commitNonce(11, { txHash: `0x${'11'.repeat(32)}` });
+    // Nonce 10 drops and is reclaimed while nonce 11 stays pending
+    queue.markTimedOut(10, 10, 10);
+    assert.equal(queue.resolveNextNonce(10, 10), 10);
+    queue.commitNonce(10, { txHash: `0x${'12'.repeat(32)}` });
+    assert.equal(queue.resolveNextNonce(10, 10), 12);
+
+    // 2. G4-04: Innocent EOA recipient (getAddressCode === '0x' after revert) is NOT quarantined
+    const innocentEoa: Address = '0x14dC79964da2C08b23698B3D3cc7Ca32193d9955';
+    let receiptStatus: 'reverted' | 'success' = 'reverted';
+    const srv = createRelayerServer({
+      config: makeMockConfig({ failedNullifierTtlMs: 3_600_000 }),
+      chain: makeMockChain({
+        async getAddressCode() {
+          return '0x';
+        },
+        async waitForReceipt() {
+          return { status: receiptStatus, blockNumber: 600n };
+        },
+      }),
+      logger: createPrivacyLogger(() => {}),
+    });
+    const { url } = await srv.start();
+    try {
+      const r1 = await fetch(`${url}/relay`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(
+          makePayload({ recipient: innocentEoa, nullifierHash: `0x${'7a'.repeat(32)}` }),
+        ),
+      });
+      assert.equal(r1.status, 200);
+      await new Promise((r) => setTimeout(r, 30));
+
+      // Reverted nullifier IS quarantined, but innocent EOA with a new note MUST still succeed!
+      receiptStatus = 'success';
+      const r2 = await fetch(`${url}/relay`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(
+          makePayload({ recipient: innocentEoa, nullifierHash: `0x${'7b'.repeat(32)}` }),
+        ),
+      });
+      assert.equal(r2.status, 200);
+    } finally {
+      await srv.close();
     }
   });
 });

@@ -748,17 +748,19 @@ async function main() {
       return 'Sepolia default, public RPC privacy notice, 0 local requests, CSP meta verified, WithdrawTab Sync button present';
     });
 
-    await runCheck('T1.1b', 'OPUS-04: Silent localStorage pool substitution blocked on Sepolia & path-style /ipfs/ gateway warning shown', async () => {
+    await runCheck('T1.1b', 'OPUS2-02 / G4-02: Public-network localStorage contract overrides ignored even with allowCustomContracts, custom relayer banner shown & session-only edits never persisted', async () => {
       const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
       const p = await ctx.newPage();
 
-      // Inject tampered localStorage trying to substitute Sepolia 1 ETH pool & malicious RPC without opt-in
+      // Inject tampered localStorage including allowCustomContracts:true, substituted pools/verifier, cleartext RPC & custom relayerUrl
       await p.addInitScript(() => {
         window.localStorage.setItem(
           'zerocurve.deployments.v4',
           JSON.stringify({
             sepolia: {
+              allowCustomContracts: true,
               rpcUrl: 'http://evil-cleartext.example.org',
+              relayerUrl: 'https://evil-relayer.example.org',
               pools: { '1': '0x1111111111111111111111111111111111111111' },
               verifierAddress: '0x2222222222222222222222222222222222222222',
             },
@@ -798,8 +800,9 @@ async function main() {
         waitUntil: 'networkidle',
       });
 
-      // Path-style IPFS gateway banner must render with 0px overflow on 390px mobile
+      // Path-style IPFS gateway banner & Custom relayer banner must render with 0px overflow on 390px mobile
       await p.getByText(/Shared-origin IPFS path gateway detected/i).waitFor({ timeout: 3000 });
+      await p.getByText(/Custom relayer active/i).waitFor({ timeout: 3000 });
 
       // Canonical Sepolia 1 ETH pool address (0x8275…b14E) MUST remain active — tampered 0x1111… ignored!
       await p.getByRole('radio', { name: '1', exact: true }).click();
@@ -808,26 +811,29 @@ async function main() {
       assert.equal(
         await p.getByText(/Custom contract addresses active/i).count(),
         0,
-        'Unapproved custom contracts should not activate',
+        'Persisted public-network custom contracts must NEVER activate',
       );
 
-      // Verify SettingsDrawer requires explicit checkbox before editing Sepolia contracts
+      // Verify SettingsDrawer keeps contract overrides strictly in React session memory (never persisted to localStorage!)
       await p.locator('header').getByRole('button', { name: 'Config' }).click();
       assert.equal(await p.locator('#zc-verifier-addr').isDisabled(), true);
       await p.locator('#zc-allow-custom-contracts').check();
       assert.equal(await p.locator('#zc-verifier-addr').isDisabled(), false);
-      // Save an explicit custom verifier address and verify persistent top banner renders with 0px overflow
       await p.locator('#zc-verifier-addr').fill('0x3333333333333333333333333333333333333333');
       await p.getByRole('button', { name: /^Save$/ }).click();
       await p
         .getByText(/Custom contract addresses active — verify every address before depositing/i)
         .waitFor({ timeout: 3000 });
 
+      const persistedRaw = await p.evaluate(() => window.localStorage.getItem('zerocurve.deployments.v4'));
+      assert.ok(persistedRaw && !persistedRaw.includes('33333333'), 'Public-network contract overrides must NOT persist to localStorage');
+      assert.ok(!persistedRaw.includes('allowCustomContracts'), 'allowCustomContracts flag must NOT persist to localStorage');
+
       const layout = await auditViewportLayout(p, 'mobile-390-ipfs-and-custom-contracts');
       assert.equal(layout.horizontalOverflowPx, 0, `Banner overflow: +${layout.horizontalOverflowPx}px`);
 
       await ctx.close();
-      return 'Tampered Sepolia localStorage pool & cleartext RPC discarded; opt-in custom contracts banner & path-style /ipfs/ warning verified (0px overflow)';
+      return 'Tampered Sepolia localStorage contracts ignored (even with allowCustomContracts:true), custom relayer banner & session-only contract override verified (0px overflow)';
     });
 
     // Only override RPC URL (ephemeral Anvil port) — leave DEFAULT_DEPLOYMENTS.anvil pool addresses untouched to prove UI-08!
@@ -1275,12 +1281,25 @@ async function main() {
       const proveStart = Date.now();
       await primaryBtn.click();
 
-      // Accepts either live `/job/:txHash` 200 confirmation OR graceful 404 fallback ("Withdrawal Submitted to Relayer")
+      // G4-05: Relayer /job/:txHash confirmation must render honest unverified status (NOT lock note as Spent yet)
       await page
-        .getByText(/Withdrawal Confirmed On-Chain|Withdrawal Submitted to Relayer/)
+        .getByText(/Relayer Reported Confirmed \(Unverified\)|Withdrawal Submitted to Relayer/)
         .waitFor({ timeout: 120_000 });
       const totalMs = Date.now() - proveStart;
       page.off('request', onReq);
+      await page
+        .getByText(/Relayer reported confirmed — keep your note until you verify ETH arrived/i)
+        .waitFor({ timeout: 3000 });
+      assert.equal(
+        await page.getByText('Spent · 1 ETH', { exact: true }).count(),
+        0,
+        'G4-05 VIOLATION: Relayer /job confirmed must NOT mark note Spent before on-chain log verification',
+      );
+      assert.equal(
+        await page.getByText('Unspent · 1 ETH · Leaf #1').isVisible(),
+        true,
+        'G4-05: Note must stay unspent in-session until on-chain Withdrawal logs confirm it',
+      );
 
       // OPUS-03 & R2-02 REGRESSION GUARD:
       // 1. Client MUST have polled `<relayerBase>/job/<txHash>`

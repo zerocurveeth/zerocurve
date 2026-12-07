@@ -194,7 +194,7 @@ Running over Tor eliminates network-level IP visibility even between the user an
 
 ## Deploying Behind Caddy (Zero Access Logs)
 
-If exposing over HTTPS, disable reverse-proxy access logs so client IPs are not written outside Node:
+If exposing over HTTPS, disable reverse-proxy access logs (`log { output discard }`) so zero client IPs or `/job/<txHash>` paths are ever written to disk, and run the relayer with `TRUST_PROXY=true` (`TRUST_PROXY_HOPS=1`). Caddy sets `X-Forwarded-For` automatically for the relayer's in-memory ephemeral HMAC rate-limit bucketing — do **not** strip `X-Forwarded-For` when running `TRUST_PROXY=true`, or all clients will collapse into one `127.0.0.1` bucket:
 
 ```caddyfile
 relayer.example.org {
@@ -202,7 +202,7 @@ relayer.example.org {
         output discard
     }
     reverse_proxy 127.0.0.1:8787 {
-        header_up -X-Forwarded-For
+        header_up X-Forwarded-For {remote_host}
         header_up -X-Real-IP
     }
 }

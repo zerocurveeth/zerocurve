@@ -632,7 +632,6 @@ export function WithdrawTab({
 
     try {
       const res = await submitToRelayerHttp(cleanUrl, payload);
-      const targetNullifier = activeProof.nullifierHash.toLowerCase();
       setRelayerStatusNote(res.statusMessage);
 
       if (!res.txHash) {
@@ -685,16 +684,13 @@ export function WithdrawTab({
         if (pollCancelRef.current !== pollToken) return;
 
         if (job.status === 'confirmed') {
-          setTxHash(job.txHash ?? submittedHash);
+          // G4-05 / OPUS2-06: Do NOT mark note spent solely on relayer attestation;
+          // wait for on-chain Withdrawal log verification via manual Verify on-chain.
+          setTxHash(submittedHash);
           setRelayerStatusNote(
-            'Confirmed via relayer /job status (0 direct receipt RPC calls, 0 post-relay RPC burst).',
+            'Relayer reported confirmed — keep your note until you verify ETH arrived at your destination (or click Verify on-chain).',
           );
           setTxStage('confirmed');
-          setLocallySpentNullifiers((prev) => {
-            const next = new Set(prev);
-            next.add(targetNullifier);
-            return next;
-          });
           return;
         }
 
@@ -717,10 +713,10 @@ export function WithdrawTab({
           return;
         }
 
-        if (job.status === 'timeout') {
+        if (job.status === 'timeout' || job.status === 'unknown') {
           setTxHash(submittedHash);
           setRelayerStatusNote(
-            `Submitted to relayer (${submittedHash}). Confirmation timed out at relayer — click Refresh later to verify on-chain.`,
+            `Submitted to relayer (${submittedHash}). Relayer status unavailable or timed out — click Verify on-chain later.`,
           );
           setTxStage('submitted');
           return;
@@ -769,10 +765,13 @@ export function WithdrawTab({
           return next;
         });
       } else {
+        if (!onChainVerified) {
+          setTxStage('submitted');
+        }
         setRelayerStatusNote(
           txHash
-            ? `Withdrawal log for ${txHash.slice(0, 10)}…${txHash.slice(-8)} not yet observed in synced logs. Click Refresh again shortly.`
-            : 'Withdrawal log not yet observed in synced logs. Click Refresh again shortly.',
+            ? `Withdrawal log for ${txHash.slice(0, 10)}…${txHash.slice(-8)} not yet observed in synced logs. Click Verify on-chain again shortly.`
+            : 'Withdrawal log not yet observed in synced logs. Click Verify on-chain again shortly.',
         );
       }
     } finally {
@@ -832,6 +831,7 @@ export function WithdrawTab({
         throw new Error('Self-relayed withdrawal transaction reverted on-chain.');
       }
       setTxHash(hash);
+      setOnChainVerified(true);
       setTxStage('confirmed');
       setLocallySpentNullifiers((prev) => {
         const next = new Set(prev);
@@ -1616,7 +1616,9 @@ export function WithdrawTab({
           <div className="flex items-center justify-between gap-2">
             <span className="font-medium text-[var(--zc-accent-text)]">
               {txStage === 'confirmed'
-                ? 'Withdrawal Confirmed On-Chain'
+                ? onChainVerified
+                  ? 'Withdrawal Confirmed On-Chain'
+                  : 'Relayer Reported Confirmed (Unverified)'
                 : 'Withdrawal Submitted to Relayer'}
             </span>
             {broadcastMode === 'relayer' && !onChainVerified && (

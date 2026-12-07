@@ -74,13 +74,22 @@ export class NonceQueue {
     }
   }
 
+  private nextFreeNonce(start: number): number {
+    let next = start;
+    while (this.pendingTxs.has(next)) {
+      next += 1;
+    }
+    return next;
+  }
+
   resolveNextNonce(rpcPendingNonce: number, rpcLatestNonce?: number): number {
     this.pruneConfirmed(rpcLatestNonce);
     const floor = Math.max(rpcPendingNonce, rpcLatestNonce ?? 0);
 
     if (this.localNextNonce === null || floor >= this.localNextNonce) {
-      this.localNextNonce = floor;
-      return floor;
+      const next = this.nextFreeNonce(floor);
+      this.localNextNonce = next;
+      return next;
     }
 
     // rpcPendingNonce < localNextNonce:
@@ -105,9 +114,6 @@ export class NonceQueue {
     meta?: { txHash?: string; maxFeePerGas?: bigint },
   ): void {
     const now = this.nowFn();
-    this.localNextNonce = usedNonce + 1;
-    this.lastCommitAt = now;
-
     if (this.pendingTxs.size >= MAX_PENDING_TX_ENTRIES) {
       const oldestNonce = this.pendingTxs.keys().next().value;
       if (oldestNonce !== undefined) {
@@ -120,7 +126,10 @@ export class NonceQueue {
       maxFeePerGas: meta?.maxFeePerGas,
       submittedAt: now,
     });
-    if (meta?.txHash) {
+    // G4-06: Advance monotonically and skip any higher nonces still tracked as pending (post-gap recovery)
+    this.localNextNonce = this.nextFreeNonce(Math.max(this.localNextNonce ?? 0, usedNonce + 1));
+    this.lastCommitAt = now;
+    if (meta?.txHash && (!this.lastBroadcast || usedNonce >= this.lastBroadcast.nonce)) {
       this.lastBroadcast = { nonce: usedNonce, txHash: meta.txHash };
     }
   }
@@ -174,8 +183,9 @@ export class NonceQueue {
     const floor = Math.max(rpcPendingNonce, rpcLatestNonce ?? 0);
 
     if (this.localNextNonce === null || floor >= this.localNextNonce) {
-      this.localNextNonce = floor;
-      return floor;
+      const next = this.nextFreeNonce(floor);
+      this.localNextNonce = next;
+      return next;
     }
 
     const now = this.nowFn();
@@ -300,7 +310,7 @@ export class NonceQueue {
     this.pruneConfirmed(rpcLatestNonce);
     const floor = Math.max(rpcPendingNonce, rpcLatestNonce ?? 0);
     if (floor <= nonce) {
-      this.localNextNonce = floor;
+      this.localNextNonce = this.nextFreeNonce(floor);
     }
   }
 
