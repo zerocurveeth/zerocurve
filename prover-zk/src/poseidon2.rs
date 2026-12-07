@@ -279,7 +279,7 @@ pub fn unpack_digest(bytes: &[u8; 32]) -> Option<[F; 8]> {
     Some(out)
 }
 
-/// Derive canonical 8-element KoalaBear domain tag matching `Poseidon2Air.domainTagExt4`.
+/// Derive canonical 8-element KoalaBear domain tag matching `Poseidon2Air.domainTagExt6`.
 pub fn domain_tag(chain_id: u64, pool_address: [u8; 20]) -> [F; 8] {
     let mut hasher = Keccak::v256();
     hasher.update(b"STARK-ETH-POOL-NULLIFIER-V0.1");

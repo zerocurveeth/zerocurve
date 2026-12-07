@@ -15,7 +15,7 @@ use std::time::Instant;
 
 #[derive(Parser)]
 #[command(name = "stark-pool-prover")]
-#[command(about = "Curve-free KoalaBear/Ext4 ZK-STARK prover CLI for StarkPool v0.1 Alpha")]
+#[command(about = "Curve-free KoalaBear/Ext6 ZK-STARK prover CLI for ZeroCurve v0.2")]
 struct Cli {
     #[command(subcommand)]
     command: Commands,
@@ -72,8 +72,8 @@ enum Commands {
         /// FRI folding rounds (default 7 => final poly len 8)
         #[arg(long, default_value_t = 7)]
         fri_rounds: usize,
-        /// FRI query count (default 34 => 105.0-bit proven Johnson query+PoW / 111.6-bit conjectured)
-        #[arg(long, default_value_t = 34)]
+        /// FRI query count (default 33 => 101.87-bit proven BCIKS20 / 173.55-bit conjectured, 124,124 B)
+        #[arg(long, default_value_t = 33)]
         fri_queries: usize,
         /// FRI PoW grinding bits (default 20)
         #[arg(long, default_value_t = 20)]
@@ -106,6 +106,7 @@ struct WithdrawVectorJson {
     fri_pow_bits: usize,
     effective_digest_bytes: usize,
     domain_shift: u32,
+    ext_degree: usize,
     zk_blinding_rows: usize,
     leaf_index: u32,
     proving_time_ms: u128,
@@ -315,6 +316,7 @@ fn main() -> Result<()> {
                 fri_pow_bits,
                 effective_digest_bytes: 32,
                 domain_shift: 3,
+                ext_degree: 6,
                 zk_blinding_rows: ZK_BLINDING_ROWS,
                 leaf_index,
                 proving_time_ms: elapsed_ms,

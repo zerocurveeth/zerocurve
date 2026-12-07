@@ -3,7 +3,7 @@ name = "prover-wasm"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-description = "ZeroCurve browser WASM ZK-STARK prover wrapping stark-eth-pool-prover (curve-free KoalaBear/Ext4)"
+description = "ZeroCurve browser & Node WASM ZK-STARK prover/verifier wrapping stark-eth-pool-prover (curve-free KoalaBear/Ext6 v0.2)"
 
 [lib]
 crate-type = ["cdylib", "rlib"]

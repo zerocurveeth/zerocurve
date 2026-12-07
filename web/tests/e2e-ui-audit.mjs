@@ -4,14 +4,14 @@
  *
  * Spins up an isolated local stack with clean teardown:
  *   1. Local Anvil L1 chain (Prague EVM, chainId 31337, ephemeral port)
- *   2. Real Foundry deployment of 5/7/34/20 StarkVerifier + 0.01 / 0.1 / 1 / 10 ETH StarkPool suite
+ *   2. Real Foundry deployment of v0.2 Ext6 5/7/33/20 StarkVerifier + 0.01 / 0.1 / 1 / 10 / 100 ETH StarkPool suite
  *   3. Real `relayer/` HTTP server pointing to local Anvil (ephemeral port)
  *   4. Static HTTP server serving `web/dist/` (ephemeral port)
  *
  * Drives real headless Chromium via Playwright across Desktop (1440x900) and
  * Mobile (360x800, 390x844), verifying all fixes for:
  *   - R2-02 (0 eth_getTransactionReceipt in Relayer HTTP mode — bulk Withdrawal log confirmation)
- *   - R2-07 / B-05 / UI-04 (5/7/34/20 auto-alignment & 0 stale 4/8/40/20 strings)
+ *   - R2-07 / B-05 / UI-04 (5/7/33/20 auto-alignment & 0 stale 4/8/40/20 or 5/7/34/20 or Ext4 strings)
  *   - B-03 (hostile/truncated RPC Deposit log validation & pre-prove root integrity gate)
  *   - B-04 / B-15 (relayer timeout/cap, strict txHash, HTTPS enforcement for public URLs)
  *   - B-09 / B-10 / B-12 / B-13 (CSP meta, autocomplete="off", focus clipboard clear, safe PBKDF2 bounds)
@@ -34,9 +34,11 @@ import { promisify } from 'node:util';
 import {
   createPublicClient,
   defineChain,
+  encodeAbiParameters,
   formatEther,
   http as viemHttp,
   keccak256,
+  pad,
   parseEther,
   toHex,
 } from 'viem';
@@ -560,7 +562,7 @@ async function main() {
     });
     console.log(`Anvil running on ${anvilRpcUrl}`);
 
-    console.log('=== 2. Deploying 5/7/34/20 StarkVerifier + 0.01/0.1/1/10 ETH StarkPool suite ===');
+    console.log('=== 2. Deploying v0.2 Ext6 5/7/33/20 StarkVerifier + 0.01/0.1/1/10/100 ETH StarkPool suite ===');
     const { stdout: deployStdout } = await execFileAsync(
       forgeBin,
       [
@@ -625,6 +627,8 @@ async function main() {
         PORT: String(relayerPort),
         RELAYER_FEE_BPS: '50',
         MIN_FEE_WEI: parseEther('0.005').toString(),
+        ESTIMATED_WITHDRAW_GAS: '11500000',
+        MAX_WITHDRAW_GAS: '15000000',
         CORS_ORIGINS: '*',
         RATE_LIMIT_GLOBAL_MAX: '200',
         RATE_LIMIT_PER_CLIENT_MAX: '200',
@@ -755,7 +759,7 @@ async function main() {
       // Inject tampered localStorage including allowCustomContracts:true, substituted pools/verifier, cleartext RPC & custom relayerUrl
       await p.addInitScript(() => {
         window.localStorage.setItem(
-          'zerocurve.deployments.v4',
+          'zerocurve.deployments.v5',
           JSON.stringify({
             sepolia: {
               allowCustomContracts: true,
@@ -825,7 +829,7 @@ async function main() {
         .getByText(/Custom contract addresses active — verify every address before depositing/i)
         .waitFor({ timeout: 3000 });
 
-      const persistedRaw = await p.evaluate(() => window.localStorage.getItem('zerocurve.deployments.v4'));
+      const persistedRaw = await p.evaluate(() => window.localStorage.getItem('zerocurve.deployments.v5'));
       assert.ok(persistedRaw && !persistedRaw.includes('33333333'), 'Public-network contract overrides must NOT persist to localStorage');
       assert.ok(!persistedRaw.includes('allowCustomContracts'), 'allowCustomContracts flag must NOT persist to localStorage');
 
@@ -862,8 +866,8 @@ async function main() {
     const mockWallet = await installMockWallet(page, anvilRpcUrl, DEPOSITOR_ADDR);
 
     await page.addInitScript((ovJson) => {
-      if (!window.localStorage.getItem('zerocurve.deployments.v4')) {
-        window.localStorage.setItem('zerocurve.deployments.v4', ovJson);
+      if (!window.localStorage.getItem('zerocurve.deployments.v5')) {
+        window.localStorage.setItem('zerocurve.deployments.v5', ovJson);
       }
     }, JSON.stringify(anvilOverrides));
 
@@ -904,7 +908,7 @@ async function main() {
         mPage.on('pageerror', (e) => mPageErrs.push(e.message));
         const mWallet = await installMockWallet(mPage, anvilRpcUrl, DEPOSITOR_ADDR);
         await mPage.addInitScript((ovJson) => {
-          window.localStorage.setItem('zerocurve.deployments.v4', ovJson);
+          window.localStorage.setItem('zerocurve.deployments.v5', ovJson);
         }, JSON.stringify(anvilOverrides));
 
         await mPage.goto(webServer.url, { waitUntil: 'networkidle' });
@@ -1236,7 +1240,7 @@ async function main() {
 
     const freshRecipient1 = privateKeyToAccount(generatePrivateKey()).address;
 
-    await runCheck('T3.5', 'Mode A — Relayer /status Quote (UI-03), Base-URL Normalize (UI-07), WASM 120,756 B Proof, POST /relay, /job/:txHash Polling & ZERO RPC Burst (R2-02, OPUS-03)', async () => {
+    await runCheck('T3.5', 'Mode A — Relayer /status Quote (UI-03), Base-URL Normalize (UI-07), WASM 124,124 B Proof, POST /relay, /job/:txHash Polling & ZERO RPC Burst (R2-02, OPUS-03)', async () => {
       const recipientBefore = await chainClient.getBalance({ address: freshRecipient1 });
       const relayerBefore = await chainClient.getBalance({ address: RELAYER_ADDR });
       assert.equal(recipientBefore, 0n);
@@ -1343,7 +1347,7 @@ async function main() {
       const allRelayerLogs = relayerLogs.join('\n').toLowerCase();
       assert.equal(allRelayerLogs.includes(freshRecipient1.toLowerCase()), false);
 
-      return `Fetch Quote + WASM 120,756 B + POST /relay + /job/:txHash settled in ${totalMs}ms; 0 receipt RPCs, 0 post-relay RPC burst (OPUS-03); recipient=+${formatEther(recipientAfter)} ETH`;
+      return `Fetch Quote + WASM 124,124 B + POST /relay + /job/:txHash settled in ${totalMs}ms; 0 receipt RPCs, 0 post-relay RPC burst (OPUS-03); recipient=+${formatEther(recipientAfter)} ETH`;
     });
 
     await runCheck('T3.5b', 'OPUS-05 (Head Root Mismatch Warning) & OPUS-08 (No Unquantized Fee Fallback)', async () => {
@@ -1370,7 +1374,7 @@ async function main() {
                 address: deployed.pools['1'],
                 denominationWei: parseEther('1').toString(),
                 minFeeWei,
-                expectedProofBytes: 120756,
+                expectedProofBytes: 124124,
                 relayable: true,
                 latestRoot: fakeStaleRoot,
               },
@@ -1445,16 +1449,16 @@ async function main() {
       assert.equal((await primaryBtn.textContent())?.trim(), 'Generate Proof & Export');
       await primaryBtn.click();
 
-      await page.getByText(/Proof ready · 117\.9 KB/i).waitFor({ timeout: 120_000 });
+      await page.getByText(/Proof ready · 121\.2 KB/i).waitFor({ timeout: 120_000 });
 
       await page.getByRole('button', { name: /^Calldata$/ }).click();
       const copiedCalldata = await page.evaluate(() => navigator.clipboard.readText());
-      assert.ok(copiedCalldata.startsWith('0x') && copiedCalldata.length > 240_000);
+      assert.ok(copiedCalldata.startsWith('0x') && copiedCalldata.length > 248_000);
 
       await page.getByRole('button', { name: /^Copy JSON$/ }).click();
       const copiedJson = JSON.parse(await page.evaluate(() => navigator.clipboard.readText()));
       assert.equal(copiedJson.version, 'zerocurve-withdraw-v0.1');
-      assert.equal(copiedJson.meta.proofBytes, 120_756);
+      assert.equal(copiedJson.meta.proofBytes, 124_124);
       assert.equal(copiedJson.meta.locallyVerified, true);
 
       const [dl] = await Promise.all([
@@ -1466,7 +1470,7 @@ async function main() {
       await dl.saveAs(jsonPath);
       assert.equal(JSON.parse(fs.readFileSync(jsonPath, 'utf8')).calldata, copiedCalldata);
 
-      return 'Leaf #0 proof (120,756 B) exported & verified via Calldata, Copy JSON, Save JSON';
+      return 'Leaf #0 proof (124,124 B) exported & verified via Calldata, Copy JSON, Save JSON';
     });
 
     await runCheck('T3.8', 'Mode C — Self-Relay via Burner Wallet (leafIndex=0): 0 balance RPCs, risk gate, Anvil confirmation', async () => {
@@ -1564,15 +1568,17 @@ async function main() {
       return 'Mainnet alpha lock blocks Deposit & Withdraw cleanly';
     });
 
-    await runCheck('T4.3', 'Verify & Cryptography 5/7/34/20 numbers, 0 stale labels, & 5/7/34/20 auto-align + mismatch gate (R2-07, B-05, UI-04, UI-09)', async () => {
+    await runCheck('T4.3', 'Verify & Cryptography v0.2 Ext6 5/7/33/20 numbers, 0 stale labels, & 5/7/33/20 auto-align + mismatch gate (R2-07, B-05, UI-04, UI-09)', async () => {
       const secDetails = page.locator('details', { hasText: 'Verify & Cryptography' });
       if ((await secDetails.getAttribute('open')) === null) {
         await secDetails.locator('summary').click();
       }
       const secText = (await secDetails.textContent()) ?? '';
-      assert.ok(secText.includes('5/7/34/20'));
-      assert.ok(secText.includes('120,756 B'));
-      assert.ok(secText.includes('105b Johnson'));
+      assert.ok(secText.includes('Ext6'));
+      assert.ok(secText.includes('5/7/33/20'));
+      assert.ok(secText.includes('124,124 B'));
+      assert.ok(secText.includes('101.87b BCIKS20'));
+      assert.ok(secText.includes('102.5b Johnson'));
       assert.ok(secText.includes('2 Withdrawal logs'));
 
       await page.getByRole('tab', { name: 'Withdraw' }).click();
@@ -1582,25 +1588,85 @@ async function main() {
       }
 
       const fullDomText = (await page.locator('body').textContent()) ?? '';
-      assert.equal(fullDomText.match(/4\/8\/40\/20|140,?516|40 queries/gi), null);
+      assert.equal(fullDomText.match(/4\/8\/40\/20|5\/7\/34\/20|3\/8\/50\/20|140,?516|120,?756|Ext4|40 queries/gi), null);
 
-      // Select mismatched 3/8/50/20 -> verify mismatch warning + Match on-chain button + auto-align recovery!
-      await page.getByRole('button', { name: /3\/8\/50\/20/ }).click();
-      await page.getByText(/On-chain verifier expects 5\/7\/34\/20 \(120,756 B\)/i).waitFor({ timeout: 3000 });
+      // Select mismatched 3/8/54/20 -> verify mismatch warning + Match on-chain button + auto-align recovery!
+      await page.getByRole('button', { name: /3\/8\/54\/20/ }).click();
+      await page.getByText(/On-chain verifier expects 5\/7\/33\/20 \(124,124 B\)/i).waitFor({ timeout: 3000 });
       assert.equal(await page.getByRole('button', { name: 'Match on-chain' }).isVisible(), true);
 
-      // Switch pool by pasting a 0.1 ETH note -> poolState.verifierInfo updates -> must AUTO-ALIGN back to 5/7/34/20!
+      // Switch pool by pasting a 0.1 ETH note -> poolState.verifierInfo updates -> must AUTO-ALIGN back to 5/7/33/20!
       await page.locator('#zc-note-input').fill(
         'zerocurve-eth-0.1-0x0000000000000000000000000000000000000000000000000000000000000001-0x0000000000000000000000000000000000000000000000000000000000000002',
       );
       await page.waitForTimeout(300);
       assert.equal(
-        await page.getByText(/On-chain verifier expects 5\/7\/34\/20/i).isVisible(),
+        await page.getByText(/On-chain verifier expects 5\/7\/33\/20/i).isVisible(),
         false,
-        'Auto-align failed to snap back to 5/7/34/20 (UI-04 / R2-07)',
+        'Auto-align failed to snap back to 5/7/33/20 (UI-04 / R2-07)',
       );
 
-      return '5/7/34/20 verified, 0 stale strings, Match on-chain + auto-alignment to 5/7/34/20 working';
+      return 'v0.2 Ext6 5/7/33/20 (124,124 B, 101.87b BCIKS20) verified, 0 stale strings, Match on-chain + auto-alignment working';
+    });
+
+    await runCheck('T4.3b', 'OPUS-01 Pull-Payment Awareness: hidden when 0, one-click Claim pending withdrawal settles on-chain', async () => {
+      // Hidden when pendingWithdrawals(BURNER_ADDR) === 0
+      assert.equal(await page.getByRole('button', { name: /Claim pending withdrawal/i }).count(), 0);
+
+      // Credit pendingWithdrawals[BURNER_ADDR] = 0.5 ETH in real v0.2 StarkPool (1 ETH pool, mapping slot 134)
+      const creditWei = parseEther('0.5');
+      const pool1Addr = deployed.pools['1'];
+      const slotKey = keccak256(
+        encodeAbiParameters(
+          [{ type: 'address' }, { type: 'uint256' }],
+          [BURNER_ADDR, 134n],
+        ),
+      );
+      const poolBalBefore = await chainClient.getBalance({ address: pool1Addr });
+      for (const [method, params] of [
+        ['anvil_setBalance', [pool1Addr, toHex(poolBalBefore + creditWei)]],
+        ['anvil_setStorageAt', [pool1Addr, slotKey, pad(toHex(creditWei), { size: 32 })]],
+      ]) {
+        const res = await fetch(anvilRpcUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+        });
+        const j = await res.json();
+        assert.ok(!j.error, `Anvil RPC ${method} failed: ${JSON.stringify(j.error)}`);
+      }
+
+      // Clear the 0.1 ETH test note from T4.3 so Deposit tab radio switch to 1 ETH stays on 1 ETH
+      await page.locator('#zc-note-input').fill('');
+
+      // Switch denomination to 1 ETH so PendingWithdrawalBanner queries pool 1 ETH for connected BURNER_ADDR
+      await page.getByRole('tab', { name: 'Deposit' }).click();
+      await page.getByRole('radio', { name: '1', exact: true }).click();
+      await page.getByText(/Pending withdrawal:\s*0\.5 ETH/i).waitFor({ timeout: 5000 });
+
+      const claimLayout = await auditViewportLayout(page, 'desktop-1440-pending-claim');
+      assert.equal(claimLayout.horizontalOverflowPx, 0);
+      assert.equal(claimLayout.overlaps.length, 0);
+
+      const burnerBalBefore = await chainClient.getBalance({ address: BURNER_ADDR });
+      const claimBtn = page.getByRole('button', { name: /Claim pending withdrawal/i });
+      assert.equal(await claimBtn.isVisible(), true);
+      await claimBtn.click();
+
+      await page.getByText(/Claimed 0\.5 ETH/i).waitFor({ timeout: 15_000 });
+      assert.equal(await page.getByRole('button', { name: /Claim pending withdrawal/i }).count(), 0);
+
+      const pendingAfter = await chainClient.readContract({
+        address: pool1Addr,
+        abi: [{ type: 'function', name: 'pendingWithdrawals', stateMutability: 'view', inputs: [{ name: '', type: 'address' }], outputs: [{ type: 'uint256' }] }],
+        functionName: 'pendingWithdrawals',
+        args: [BURNER_ADDR],
+      });
+      assert.equal(pendingAfter, 0n);
+      const burnerBalAfter = await chainClient.getBalance({ address: BURNER_ADDR });
+      assert.ok(burnerBalAfter > burnerBalBefore + parseEther('0.49'), 'Claimed ETH must arrive in wallet');
+
+      return 'Hidden at 0, surfaced 0.5 ETH pending balance, one-click claimPendingWithdrawal() settled on-chain';
     });
 
     await runCheck('T4.4', 'EIP-6963 multi-provider wallet discovery (2 providers -> picker -> zero passive eth_accounts)', async () => {
@@ -1608,7 +1674,7 @@ async function main() {
       const ePage = await eipCtx.newPage();
 
       await ePage.addInitScript((ovJson) => {
-        window.localStorage.setItem('zerocurve.deployments.v4', ovJson);
+        window.localStorage.setItem('zerocurve.deployments.v5', ovJson);
         window.__passiveEthAccountsCalls = 0;
 
         const makeProvider = (addr) => ({
@@ -1657,7 +1723,7 @@ async function main() {
       const bPage = await bCtx.newPage();
 
       await bPage.addInitScript((ovJson) => {
-        window.localStorage.setItem('zerocurve.deployments.v4', ovJson);
+        window.localStorage.setItem('zerocurve.deployments.v5', ovJson);
       }, JSON.stringify(anvilOverrides));
 
       // Intercept eth_getLogs for the 1 ETH pool (which has 2 deposits on-chain) and return [] (truncated RPC attack!)

@@ -3,9 +3,9 @@
 //! - Davies-Meyer feed-forward 2-to-1 Merkle compression (`P(L || R)[0..8] + L + R`)
 //! - Davies-Meyer feed-forward domain-separated nullifier hash
 //! - 288 CSPRNG Zero-Knowledge trace blinding rows (`rows 736..1023`) + randomized unused `path_bit` rows
-//! - Exact constraint evaluator over EF4 matching `contracts/src/verifier/Poseidon2Air.sol` bit-for-bit.
+//! - Exact constraint evaluator over EF6 matching `contracts/src/verifier/Poseidon2Air.sol` bit-for-bit.
 
-use crate::field::{batch_inv_ef4, EF4, F, MODULUS};
+use crate::field::{batch_inv_ef6, EF6, F, MODULUS};
 use crate::poseidon2::{
     commit_note, compress, domain_tag, hash_nullifier, permute_trace, INTERNAL_DIAG, IV_COMMIT,
     MERKLE_DEPTH, RC_FINAL, RC_INIT, RC_INT,
@@ -16,8 +16,8 @@ pub const LOG_TRACE_LEN: usize = 10;
 pub const TRACE_LEN: usize = 1024;
 pub const TRACE_WIDTH: usize = 27;
 
-/// 5 overlapping quotient chunks of stride 896 (overlap = 128 EF4 coeffs) + 1 dedicated
-/// uniform random FRI/DEEP masking polynomial M(X) of degree < 1024 = 6 Ext4 columns total.
+/// 5 overlapping quotient chunks of stride 896 (overlap = 128 EF6 coeffs) + 1 dedicated
+/// uniform random FRI/DEEP masking polynomial M(X) of degree < 1024 = 6 Ext6 columns total.
 pub const QUOTIENT_CHUNKS: usize = 5;
 pub const QUOTIENT_STRIDE: usize = 896;
 pub const QUOTIENT_OVERLAP: usize = TRACE_LEN - QUOTIENT_STRIDE; // 128
@@ -240,11 +240,11 @@ fn write_poseidon2_block(
 }
 
 #[inline]
-fn fold(acc: EF4, alpha: EF4, c: EF4) -> EF4 {
+fn fold(acc: EF6, alpha: EF6, c: EF6) -> EF6 {
     acc.mul(alpha).add(c)
 }
 
-fn mds4_ef4(x: [EF4; 4]) -> [EF4; 4] {
+fn mds4_ef6(x: [EF6; 4]) -> [EF6; 4] {
     let t01 = x[0].add(x[1]);
     let t23 = x[2].add(x[3]);
     let t0123 = t01.add(t23);
@@ -258,12 +258,12 @@ fn mds4_ef4(x: [EF4; 4]) -> [EF4; 4] {
     ]
 }
 
-fn mds_light_16_ef4(s: [EF4; 16]) -> [EF4; 16] {
-    let mut out = [EF4::ZERO; 16];
-    let mut sums = [EF4::ZERO; 4];
+fn mds_light_16_ef6(s: [EF6; 16]) -> [EF6; 16] {
+    let mut out = [EF6::ZERO; 16];
+    let mut sums = [EF6::ZERO; 4];
     for c in 0..4 {
         let b = c * 4;
-        let y = mds4_ef4([s[b], s[b + 1], s[b + 2], s[b + 3]]);
+        let y = mds4_ef6([s[b], s[b + 1], s[b + 2], s[b + 3]]);
         for i in 0..4 {
             out[b + i] = y[i];
             sums[i] = sums[i].add(y[i]);
@@ -279,15 +279,15 @@ fn mds_light_16_ef4(s: [EF4; 16]) -> [EF4; 16] {
 }
 
 /// Evaluate the exact Depth-20 Privacy Pool AIR combined constraint numerator `C(z)`,
-/// `z^QUOTIENT_STRIDE` (`z^896`), and `Z_H(z)` at any point `z` in `EF4 \ H`.
+/// `z^QUOTIENT_STRIDE` (`z^896`), and `Z_H(z)` at any point `z` in `EF6 \ H`.
 /// Bit-for-bit identical to `Poseidon2Air.evaluateConstraintsAtOod`.
 pub fn evaluate_constraints_at_point(
-    tc: &[EF4; TRACE_WIDTH],
-    tn: &[EF4; TRACE_WIDTH],
+    tc: &[EF6; TRACE_WIDTH],
+    tn: &[EF6; TRACE_WIDTH],
     ctx: &AirPublicContext,
-    z: EF4,
-    alpha: EF4,
-) -> (EF4, EF4, EF4) {
+    z: EF6,
+    alpha: EF6,
+) -> (EF6, EF6, EF6) {
     // zeta = z^32 (5 squarings), z128 = zeta^4, z256 = z128^2, z512 = z256^2,
     // z_pow_stride = z^896 = z512 * z256 * z128, z_pow_n = z^1024 = z512^2
     let mut zeta = z;
@@ -299,30 +299,30 @@ pub fn evaluate_constraints_at_point(
     let z512 = z256.square();
     let z_pow_stride = z512.mul(z256).mul(z128);
     let z_pow_n = z512.square();
-    let z_h = z_pow_n.sub(EF4::ONE);
+    let z_h = z_pow_n.sub(EF6::ONE);
 
     // Collect 41 denominators (32 periodic + 9 boundary) for ONE batch inversion
-    let mut denoms = [EF4::ZERO; 41];
+    let mut denoms = [EF6::ZERO; 41];
     let mut omega_pows = [F::ZERO; 32];
     let mut w_pow = F::ONE;
     for s in 0..32 {
         omega_pows[s] = w_pow;
-        denoms[s] = zeta.sub(EF4::from_base(w_pow));
+        denoms[s] = zeta.sub(EF6::from_base(w_pow));
         w_pow = w_pow.mul(OMEGA_32);
     }
-    denoms[32] = z.sub(EF4::ONE); // L_0
-    denoms[33] = z.sub(EF4::from_base(G_29)); // L_29
-    denoms[34] = z.sub(EF4::from_base(G_32)); // L_32
-    denoms[35] = z.sub(EF4::from_base(G_61)); // L_61
-    denoms[36] = z.sub(EF4::from_base(G_62)); // L_62
-    denoms[37] = z.sub(EF4::from_base(G_63)); // L_63
-    denoms[38] = z.sub(EF4::from_base(G_96)); // L_96
-    denoms[39] = z.sub(EF4::from_base(G_734)); // L_734
-    denoms[40] = z.sub(EF4::from_base(G_736)); // L_736
+    denoms[32] = z.sub(EF6::ONE); // L_0
+    denoms[33] = z.sub(EF6::from_base(G_29)); // L_29
+    denoms[34] = z.sub(EF6::from_base(G_32)); // L_32
+    denoms[35] = z.sub(EF6::from_base(G_61)); // L_61
+    denoms[36] = z.sub(EF6::from_base(G_62)); // L_62
+    denoms[37] = z.sub(EF6::from_base(G_63)); // L_63
+    denoms[38] = z.sub(EF6::from_base(G_96)); // L_96
+    denoms[39] = z.sub(EF6::from_base(G_734)); // L_734
+    denoms[40] = z.sub(EF6::from_base(G_736)); // L_736
 
-    let invs = batch_inv_ef4(&denoms);
+    let invs = batch_inv_ef6(&denoms);
     let zh_inv32 = z_h.mul_base(INV_32);
-    let mut p = [EF4::ZERO; 32];
+    let mut p = [EF6::ZERO; 32];
     for s in 0..32 {
         p[s] = invs[s].mul_base(omega_pows[s]).mul(zh_inv32);
     }
@@ -340,20 +340,20 @@ pub fn evaluate_constraints_at_point(
 
     let active = tc[COL_ACTIVE];
     let is_merkle = tc[COL_IS_MERKLE];
-    let one_minus_merkle = EF4::ONE.sub(is_merkle);
+    let one_minus_merkle = EF6::ONE.sub(is_merkle);
     let path_bit = tc[COL_PATH_BIT];
-    let mut acc = EF4::ZERO;
+    let mut acc = EF6::ZERO;
 
     // 1. Control booleanity: active, is_merkle, active * path_bit
-    acc = fold(acc, alpha, active.mul(EF4::ONE.sub(active)));
+    acc = fold(acc, alpha, active.mul(EF6::ONE.sub(active)));
     acc = fold(acc, alpha, is_merkle.mul(one_minus_merkle));
-    acc = fold(acc, alpha, active.mul(path_bit.mul(EF4::ONE.sub(path_bit))));
+    acc = fold(acc, alpha, active.mul(path_bit.mul(EF6::ONE.sub(path_bit))));
 
     // 2. active schedule: 1 on rows 0..735, 0 on rows 736..1023
-    acc = fold(acc, alpha, l0.mul(active.sub(EF4::ONE)));
+    acc = fold(acc, alpha, l0.mul(active.sub(EF6::ONE)));
     acc = fold(acc, alpha, l736.mul(active));
-    let z_minus_g735 = z.sub(EF4::from_base(G_735));
-    let z_minus_g1023 = z.sub(EF4::from_base(G_1023));
+    let z_minus_g735 = z.sub(EF6::from_base(G_735));
+    let z_minus_g1023 = z.sub(EF6::from_base(G_1023));
     acc = fold(
         acc,
         alpha,
@@ -364,9 +364,9 @@ pub fn evaluate_constraints_at_point(
 
     // 3. is_merkle schedule: 0 on rows 0..95 & 736..1023, 1 on rows 96..735
     acc = fold(acc, alpha, l0.mul(is_merkle));
-    acc = fold(acc, alpha, l96.mul(is_merkle.sub(EF4::ONE)));
+    acc = fold(acc, alpha, l96.mul(is_merkle.sub(EF6::ONE)));
     acc = fold(acc, alpha, l736.mul(is_merkle));
-    let z_minus_g95 = z.sub(EF4::from_base(G_95));
+    let z_minus_g95 = z.sub(EF6::from_base(G_95));
     acc = fold(
         acc,
         alpha,
@@ -380,7 +380,7 @@ pub fn evaluate_constraints_at_point(
     //    Row 29: state[0..7] + aux[0..7] + domainTag == publicInputs.nullifierHash
     let tag = domain_tag(ctx.chain_id, ctx.pool_address);
     for i in 0..8 {
-        acc = fold(acc, alpha, l0.mul(tc[8 + i].sub(EF4::from_base(tag[i]))));
+        acc = fold(acc, alpha, l0.mul(tc[8 + i].sub(EF6::from_base(tag[i]))));
     }
     for i in 0..8 {
         acc = fold(acc, alpha, l0.mul(tc[COL_AUX_START + i].sub(tc[i])));
@@ -388,17 +388,17 @@ pub fn evaluate_constraints_at_point(
     for i in 0..8 {
         let ff_out = tc[i]
             .add(tc[COL_AUX_START + i])
-            .add(EF4::from_base(tag[i]));
+            .add(EF6::from_base(tag[i]));
         acc = fold(
             acc,
             alpha,
-            l29.mul(ff_out.sub(EF4::from_base(ctx.nullifier_hash[i]))),
+            l29.mul(ff_out.sub(EF6::from_base(ctx.nullifier_hash[i]))),
         );
     }
 
     // 5. Aux carry on non-Merkle active rows (0..62 and 64..94):
     //    active * (1 - is_merkle) * (z - g^63) * (z - g^95) * (aux_next - aux) == 0
-    let z_minus_g63 = z.sub(EF4::from_base(G_63));
+    let z_minus_g63 = z.sub(EF6::from_base(G_63));
     let nul_carry_sel = active
         .mul(one_minus_merkle)
         .mul(z_minus_g63.mul(z_minus_g95));
@@ -418,7 +418,7 @@ pub fn evaluate_constraints_at_point(
         acc = fold(
             acc,
             alpha,
-            l32.mul(tc[8 + i].sub(EF4::from_base(F::from_canonical(IV_COMMIT[i])))),
+            l32.mul(tc[8 + i].sub(EF6::from_base(F::from_canonical(IV_COMMIT[i])))),
         );
     }
     let cap_carry_sel = l61.add(l62);
@@ -447,7 +447,7 @@ pub fn evaluate_constraints_at_point(
             merkle_cap_sel.mul(tc[COL_AUX_START + i].sub(tc[i].add(tc[8 + i]))),
         );
     }
-    let merkle_aux_carry_sel = is_merkle.mul(EF4::ONE.sub(p[29].add(p[30]).add(p[31])));
+    let merkle_aux_carry_sel = is_merkle.mul(EF6::ONE.sub(p[29].add(p[30]).add(p[31])));
     for i in 0..8 {
         acc = fold(
             acc,
@@ -457,9 +457,9 @@ pub fn evaluate_constraints_at_point(
     }
 
     // 8. Poseidon2 Step 0: initial MDS light layer
-    let mut init_in = [EF4::ZERO; 16];
+    let mut init_in = [EF6::ZERO; 16];
     init_in.copy_from_slice(&tc[0..16]);
-    let init_out = mds_light_16_ef4(init_in);
+    let init_out = mds_light_16_ef6(init_in);
     let init_sel = active.mul(p[0]);
     for j in 0..16 {
         acc = fold(acc, alpha, init_sel.mul(tn[j].sub(init_out[j])));
@@ -474,31 +474,31 @@ pub fn evaluate_constraints_at_point(
         .add(p[26])
         .add(p[27])
         .add(p[28]);
-    let mut ext_rc = [EF4::ZERO; 16];
+    let mut ext_rc = [EF6::ZERO; 16];
     for r in 0..4 {
         for j in 0..16 {
             ext_rc[j] = ext_rc[j].add(p[1 + r].mul_base(F::from_canonical(RC_INIT[r][j])));
             ext_rc[j] = ext_rc[j].add(p[25 + r].mul_base(F::from_canonical(RC_FINAL[r][j])));
         }
     }
-    let mut ext_sbox = [EF4::ZERO; 16];
+    let mut ext_sbox = [EF6::ZERO; 16];
     for j in 0..16 {
         ext_sbox[j] = tc[j].add(ext_rc[j]).cube();
     }
-    let ext_out = mds_light_16_ef4(ext_sbox);
+    let ext_out = mds_light_16_ef6(ext_sbox);
     let ext_sel = active.mul(is_ext);
     for j in 0..16 {
         acc = fold(acc, alpha, ext_sel.mul(tn[j].sub(ext_out[j])));
     }
 
     // 10. Poseidon2 Internal rounds (steps 5..24)
-    let mut is_int = EF4::ZERO;
-    let mut rc_int0 = EF4::ZERO;
+    let mut is_int = EF6::ZERO;
+    let mut rc_int0 = EF6::ZERO;
     for r in 0..20 {
         is_int = is_int.add(p[5 + r]);
         rc_int0 = rc_int0.add(p[5 + r].mul_base(F::from_canonical(RC_INT[r])));
     }
-    let mut int_s = [EF4::ZERO; 16];
+    let mut int_s = [EF6::ZERO; 16];
     int_s[0] = tc[0].add(rc_int0).cube();
     let mut int_sum = int_s[0];
     for j in 1..16 {
@@ -529,11 +529,11 @@ pub fn evaluate_constraints_at_point(
     }
 
     // 12. Inter-block Merkle chaining at Step 31 of Blocks 2..21 (rows 95..703)
-    let z_minus_g31 = z.sub(EF4::from_base(G_31));
+    let z_minus_g31 = z.sub(EF6::from_base(G_31));
     let chain_sel = active
         .mul(p[31])
         .mul(z_minus_g31.mul(z_minus_g63).mul(z_minus_g735));
-    let sel_left = chain_sel.mul(EF4::ONE.sub(path_bit));
+    let sel_left = chain_sel.mul(EF6::ONE.sub(path_bit));
     let sel_right = chain_sel.mul(path_bit);
     for i in 0..8 {
         acc = fold(acc, alpha, sel_left.mul(tn[i].sub(tc[i])));
@@ -547,7 +547,7 @@ pub fn evaluate_constraints_at_point(
         acc = fold(
             acc,
             alpha,
-            l734.mul(tc[i].sub(EF4::from_base(ctx.root[i]))),
+            l734.mul(tc[i].sub(EF6::from_base(ctx.root[i]))),
         );
     }
 

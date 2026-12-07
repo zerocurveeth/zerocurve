@@ -8,7 +8,11 @@ import {
   isLocalRpcUrl,
   type NetworkDeployment,
 } from '../config/deployments';
-import { computeConjecturedSecurityBits, isCanonicalDigestHex } from '../crypto/poseidon2';
+import {
+  computeBciks20ProvenSecurityBits,
+  computeConjecturedSecurityBits,
+  isCanonicalDigestHex,
+} from '../crypto/poseidon2';
 
 export interface DepositLogEntry {
   commitment: Hex;
@@ -29,6 +33,7 @@ export interface VerifierOnChainInfo {
   expectedProofLen: number;
   conjecturedSecurityBits: number;
   johnsonQuerySecurityBits: number;
+  bciks20ProvenSecurityBits: number;
 }
 
 export interface WithdrawalLogEntry {
@@ -422,6 +427,13 @@ async function fetchSinglePoolSnapshot(
           powNum,
         ),
         johnsonQuerySecurityBits: queriesNum * blowupNum * 0.5 + powNum,
+        bciks20ProvenSecurityBits: computeBciks20ProvenSecurityBits(
+          blowupNum,
+          roundsNum,
+          queriesNum,
+          powNum,
+          Number(logTraceLen),
+        ),
       };
     } catch {
       verifierInfo = null;

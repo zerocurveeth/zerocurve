@@ -1,7 +1,7 @@
 # ZeroCurve Litepaper: Emergency Curve-Free Privacy for Ethereum
 
 **A Minimal, Immutable Tornado Cash Fork Built Without Elliptic Curves**  
-**Version:** `v0.1.1-alpha` (Live on Ethereum Sepolia — Pre-Audit Testnet Only)  
+**Version:** `v0.2` (`Ext6` `5/7/33/20`, `101.87b` Strict Proven BCIKS20 — Pre-External-Audit Testnet Only)  
 **Date:** December 7, 2026  
 **Whitepaper:** [ZEROCURVE_PAPER.md](./ZEROCURVE_PAPER.md) · **Source:** [github.com/zerocurve-eth/zerocurve-eth](https://github.com/zerocurve-eth/zerocurve-eth)
 
@@ -24,12 +24,12 @@ Even beyond proof-forgery theft, Ethereum Research ([`ethresear.ch/t/26329`](htt
 **ZeroCurve is an urgent, open-source fork of Tornado Cash Classic built as an emergency response to the December 6, 2026 BN254 threat.**
 
 We kept everything that made Tornado Cash Classic clean, minimal, and censorship-resistant:
-- Fixed ETH denominations (`0.01`, `0.1`, `1`, `10` ETH),
+- Fixed ETH denominations (`0.01`, `0.1`, `1`, `10`, `100` ETH),
 - The exact same simple workflow: **deposit ETH → save a private `.txt` note → withdraw to a fresh address**,
-- A depth-20 Merkle tree with a 30-root history buffer, nullifier double-spend protection, and optional relayer fees,
+- A depth-20 Merkle tree with an expanded **100-root history buffer**, nullifier double-spend protection, non-reverting gas-bounded pull-payment fallback (`claimPendingWithdrawal()`), and optional relayer fees,
 - **Zero admin keys, zero owner, zero governance token, zero pause switch, zero upgrade proxy, and zero VC backing.**
 
-Then we **ripped out 100% of Tornado Cash's vulnerable elliptic-curve stack** (BN254 Groth16, Pedersen/BabyJubjub commitments, and the trusted setup ceremony) and replaced it with a **curve-free, hash-only 3-layer zero-knowledge STARK** built from KoalaBear field arithmetic, hardened Poseidon2 hashing, and Keccak-256 FRI commitments—**verified directly on Ethereum Layer 1 in pure Solidity** (`18,670 B` contract bytecode).
+Then we **ripped out 100% of Tornado Cash's vulnerable elliptic-curve stack** (BN254 Groth16, Pedersen/BabyJubjub commitments, and the trusted setup ceremony) and replaced it with a **curve-free, hash-only 3-layer zero-knowledge STARK** built from KoalaBear sextic extension arithmetic ($\mathbb{F}_{p^6} = \mathbb{F}_p[X]/(X^6 - X^3 + 1)$), hardened Poseidon2 hashing, and Keccak-256 FRI commitments—**verified directly on Ethereum Layer 1 in pure Solidity** (`21,802 B` verifier bytecode, achieving **`101.87 bits` complete proven BCIKS20 soundness** and `173.55 bits` conjectured capacity soundness).
 
 Because ZeroCurve uses zero elliptic curves and zero trusted setup ceremonies, it is designed to remain sound against **both classical AI-assisted elliptic-curve attacks and future quantum computers**.
 
@@ -40,25 +40,24 @@ Because ZeroCurve uses zero elliptic curves and zero trusted setup ceremonies, i
 Replacing BN254 with a raw Layer 1 STARK does not sacrifice privacy:
 
 - **Fixed Denominations & Identical On-Chain Logs:** Deposits emit only commitment, leaf index, and timestamp; withdrawals emit only recipient, nullifier hash, relayer, and fee—matching Tornado Cash Classic 1:1.
-- **100% Immune to 7× Commitment Anonymity Shrinkage ([`ethresear.ch/t/26329`](https://ethresear.ch/t/26329)):** Unlike Tornado Cash's additively homomorphic Baby Jubjub Pedersen commitments, ZeroCurve computes commitments with a non-linear 2-permutation Poseidon2-16 sponge (`IV_COMMIT`), derives nullifiers via an independent domain-separated Davies-Meyer compression (no additive $C - N$ group subtraction), and samples secrets uniformly across the exact full canonical KoalaBear field $[0, p)^8$—achieving **1× shrinkage (zero degradation)** with zero elliptic curves anywhere.
-- **Constant Proof Size & Witness-Independent Gas:** Every withdrawal proof is **exactly `120,756 bytes`** (`~121.1 KiB` Ethereum transaction, safely below Ethereum's `128 KiB` P2P cap). Neither proof size nor verification gas (`7.89M–8.08M` live Sepolia gas) reveals which deposit is yours, and three blinding layers hide all trace, quotient, and FRI openings.
-- **Zero-Backend Browser Proving:** Notes and STARK proofs run entirely inside your browser via a `~145 KB` gzipped WebAssembly worker from a static IPFS bundle—no server ever sees your secret.
-- **Relayer & RPC Privacy Built In:** A stateless, zero-IP-logging HTTP and Tor `.onion` reference relayer lets you withdraw to a fresh zero-ETH address, and the app syncs spent nullifiers in bulk from public event logs instead of leaking single-nullifier RPC queries.
+- **100% Immune to 7× Commitment Anonymity Shrinkage ([`ethresear.ch/t/26329`](https://ethresear.ch/t/26329)):** Unlike Tornado Cash's additively homomorphic Baby Jubjub Pedersen commitments, ZeroCurve computes commitments with a non-linear 2-permutation Poseidon2-16 sponge (`IV_COMMIT`), derives nullifiers via an independent domain-separated Davies-Meyer compression (no additive $C - N$ group subtraction), and samples secrets uniformly across the exact full canonical KoalaBear field $[0, p)^8$ (`~2^124` classical / `~2^83` quantum BHT 248-bit digest bounds)—achieving **1× shrinkage (zero degradation)** with zero elliptic curves anywhere.
+- **Constant Proof Size & Witness-Independent Gas:** Every ZeroCurve `v0.2` (`5/7/33/20`) withdrawal proof is **exactly `124,124 bytes`** (`~124,524 B` signed EIP-1559 RLP transaction, `+6,548 B` strictly below Ethereum's `131,072 B` / `128 KiB` DevP2P cap). Neither proof size nor verification gas (`11.18M` Foundry exec / `~13.19M` Prague L1 tx gas, strictly below EIP-7825's `16.77M` cap) reveals which deposit is yours, and three blinding layers (verified via automated Layer-3 joint full-rank Gaussian elimination) hide all trace, quotient, and FRI openings.
+- **Zero-Backend Browser Proving:** Notes and STARK proofs run entirely inside your browser via a `~184 KiB` gzipped WebAssembly worker from a static IPFS bundle—no server ever sees your secret.
+- **Relayer & RPC Privacy Built In:** A stateless, zero-IP-logging HTTP and Tor `.onion` reference relayer runs a local `< 2 ms` Node WASM `verify_proof_bytes` pre-check before `eth_call` and lets you withdraw to a fresh zero-ETH address, while the app syncs spent nullifiers in bulk from public event logs with zero per-nullifier or post-relay receipt RPC leaks.
 
 *(Operational note: Cryptography cannot defeat bad habits. Always wait for other deposits before withdrawing, withdraw to a fresh never-used address, and connect over Tor or your own RPC node.)*
 
 ---
 
-## 4. Proven Live on Ethereum Sepolia — Honest Alpha Warning
+## 4. Hardened v0.2 Architecture & Honest Pre-Audit Warning
 
-ZeroCurve `v0.1.1-alpha` is not a slide deck; it is live and verified on **Ethereum Sepolia** (`fromBlock = 12285790`):
+ZeroCurve is verified end-to-end across both live Ethereum Sepolia (`v0.1.2-alpha` baseline) and the hardened `v0.2` (`Ext6` `5/7/33/20`) codebase:
 
-- **5 / 5 contracts verified `exact_match` on Sourcify** (`StarkVerifier` + immutable `0.01 / 0.1 / 1 / 10 ETH` pools).
-- **7 / 7 live deposits & 7 / 7 live withdrawals settled** to exact wei parity—including multi-leaf withdrawals and a full browser-WASM proof relayed to a fresh zero-ETH address.
-- **6 / 6 live attack classes blocked on-chain** (7 reverted Sepolia transactions covering front-running, fee/relayer tampering, 1-bit proof corruption, unknown roots, non-canonical commitments, and double-spend replays).
-- **28 / 28 internal red-team findings disclosed and fixed** (including a critical raw Poseidon2 inversion flaw and browser RPC leaks), backed by **42,500+ automated fuzz and stateful invariant runs with 0 bugs found**.
+- **v0.2 Hardening Closed:** Sextic $\mathbb{F}_{p^6}$ verifier reaching **`101.87 bits` complete proven BCIKS20 soundness** (`>= 100b` strict proven), non-reverting gas-bounded (`100k` gas) pull-payment fallback (`pendingWithdrawals` + `claimPendingWithdrawal()`), `ROOT_HISTORY_SIZE = 100`, randomized pole-free DEEP-ALI `(1 + lambdaDeg * X) * D(X)`, all 8 verifier config constants absorbed into Fiat-Shamir + strict `>= 100b` Johnson constructor floor, dead `WhirVerifier.sol` removed, relayer local `< 2 ms` Node WASM pre-check, and automated Layer-3 joint ZK full-rank proof.
+- **Live Ethereum Sepolia Baseline (`fromBlock = 12285790`, v0.1 `5/7/34/20` pending v0.2 redeploy):** **6 / 6 contracts verified `exact_match` on Sourcify** (`StarkVerifier` + immutable `0.01 / 0.1 / 1 / 10 / 100 ETH` pools), live zero-log relayer payouts to fresh zero-ETH EOAs, 39-leaf on-chain ring-buffer rollover verification, and **6 / 6 live attack classes blocked on-chain** (`7` reverted transactions).
+- **Extensive Internal & Dual-Model Review:** All internal red-team findings disclosed and closed, dual-model independent re-audits confirming `0` Critical/High findings, and **42,500+ automated fuzz and stateful invariant runs with 0 bugs found**.
 
-> **PRE-AUDIT ALPHA WARNING — SEPOLIA TESTNET ONLY:** ZeroCurve `v0.1.1-alpha` has **zero independent external human audits**. Its current quartic-field parameters (`105.0-bit` proven Johnson / `111.6-bit` conjectured / `69.5-bit` strict BCIKS20) are authorized for **Ethereum Sepolia testing only**. Do **not** deploy to Ethereum Mainnet or deposit real ETH until independent cryptographer and Solidity audits and the planned quintic/sextic-field strict-soundness upgrade are complete.
+> **PRE-EXTERNAL-AUDIT WARNING — TESTNET ONLY:** Although ZeroCurve `v0.2` achieves **`101.87-bit` complete proven BCIKS20 soundness** on $\mathbb{F}_{p^6}$ and closes every internal and dual-model contract/verifier/relayer finding, it still has **zero independent external human audits**. It is authorized for **local Anvil and Ethereum Sepolia testing only**. Do **not** deploy to Ethereum Mainnet or deposit real ETH until independent external human cryptographer and Solidity audits, Mainnet revert-protected private builder enforcement, reproducible builds, and a public bug bounty are complete.
 
 ---
 

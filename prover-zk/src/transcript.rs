@@ -1,7 +1,7 @@
 //! Pure Keccak-256 Fiat-Shamir challenger matching `contracts/src/verifier/KeccakTranscript.sol`
 //! byte-for-byte.
 
-use crate::field::{EF4, F, MODULUS};
+use crate::field::{EF6, F, MODULUS};
 use rayon::prelude::*;
 use tiny_keccak::{Hasher, Keccak};
 
@@ -60,7 +60,7 @@ impl KeccakTranscript {
         self.input_buf.extend_from_slice(&value.0.to_le_bytes());
     }
 
-    pub fn observe_ext4(&mut self, value: EF4) {
+    pub fn observe_ext6(&mut self, value: EF6) {
         self.output_index = 0;
         self.input_buf.extend_from_slice(&value.to_le_bytes());
     }
@@ -100,8 +100,10 @@ impl KeccakTranscript {
         }
     }
 
-    pub fn sample_ext4(&mut self) -> EF4 {
-        EF4([
+    pub fn sample_ext6(&mut self) -> EF6 {
+        EF6([
+            self.sample_base(),
+            self.sample_base(),
             self.sample_base(),
             self.sample_base(),
             self.sample_base(),

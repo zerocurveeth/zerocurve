@@ -1,7 +1,7 @@
 //! Pure Keccak-256 binary Merkle tree matching `StarkVerifier._hashCalldataLimbsLeaf`
 //! and `StarkVerifier._verifyMerklePathCalldata` bit-for-bit.
 
-use crate::field::{EF4, F};
+use crate::field::{EF6, F};
 use crate::transcript::keccak256;
 use rayon::prelude::*;
 
@@ -53,9 +53,9 @@ pub fn hash_leaf_base(values: &[F]) -> [u8; 32] {
     keccak256(&buf)
 }
 
-/// Hash a slice of EF4 elements as `keccak256(0x00 || be_ext4(v_0) || ...)`.
-pub fn hash_leaf_ext4(values: &[EF4]) -> [u8; 32] {
-    let mut buf = Vec::with_capacity(1 + values.len() * 16);
+/// Hash a slice of EF6 elements as `keccak256(0x00 || be_ext6(v_0) || ...)`.
+pub fn hash_leaf_ext6(values: &[EF6]) -> [u8; 32] {
+    let mut buf = Vec::with_capacity(1 + values.len() * 24);
     buf.push(0x00);
     for v in values {
         buf.extend_from_slice(&v.to_be_bytes());

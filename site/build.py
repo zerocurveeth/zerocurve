@@ -10,6 +10,7 @@ from __future__ import annotations
 import html
 import posixpath
 import re
+import secrets
 import shutil
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
@@ -494,7 +495,7 @@ def render_latex(src: str, block: bool = False) -> str:
 # ==================== MARKDOWN PROCESSING ====================
 
 
-def _extract_math(md_text: str) -> Tuple[str, List[str], List[str]]:
+def _extract_math(md_text: str, token: str) -> Tuple[str, List[str], List[str]]:
     """Replace display ($$...$$) and inline ($...$) math outside code spans/fences."""
     block_maths: List[str] = []
     inline_maths: List[str] = []
@@ -542,7 +543,7 @@ def _extract_math(md_text: str) -> Tuple[str, List[str], List[str]]:
                 expr = md_text[i + 2 : end].strip()
                 idx = len(block_maths)
                 block_maths.append(render_latex(expr, block=True))
-                out.append(f"\n\nZCMATHBLOCK{idx}END\n\n")
+                out.append(f"\n\nZCMATHBLOCK{token}{idx}END\n\n")
                 i = end + 2
                 continue
 
@@ -564,7 +565,7 @@ def _extract_math(md_text: str) -> Tuple[str, List[str], List[str]]:
                 expr = md_text[i + 1 : found]
                 idx = len(inline_maths)
                 inline_maths.append(render_latex(expr, block=False))
-                out.append(f"ZCMATHINLINE{idx}END")
+                out.append(f"ZCMATHINLINE{token}{idx}END")
                 i = found + 1
                 continue
 
@@ -633,7 +634,8 @@ def render_markdown_doc(
     out_rel: Optional[str] = None,
 ) -> Tuple[str, List[Tuple[int, str, str]]]:
     """Render Markdown with static LaTeX math, heading IDs, TOC entries, and responsive tables."""
-    prepared, block_maths, inline_maths = _extract_math(md_text)
+    math_token = secrets.token_hex(6).upper()
+    prepared, block_maths, inline_maths = _extract_math(md_text, math_token)
 
     md = MarkdownIt("commonmark", {"html": False, "typographer": False}).enable(
         ["table", "strikethrough"]
@@ -644,12 +646,12 @@ def render_markdown_doc(
     def _rep_block_p(m: re.Match[str]) -> str:
         return f'<div class="math-block">{block_maths[int(m.group(1))]}</div>'
 
-    rendered = re.sub(r"<p>ZCMATHBLOCK(\d+)END</p>", _rep_block_p, rendered)
-    rendered = re.sub(r"ZCMATHBLOCK(\d+)END", _rep_block_p, rendered)
+    rendered = re.sub(rf"<p>ZCMATHBLOCK{math_token}(\d+)END</p>", _rep_block_p, rendered)
+    rendered = re.sub(rf"ZCMATHBLOCK{math_token}(\d+)END", _rep_block_p, rendered)
 
     # Restore inline math
     rendered = re.sub(
-        r"ZCMATHINLINE(\d+)END",
+        rf"ZCMATHINLINE{math_token}(\d+)END",
         lambda m: f'<span class="math-inline">{inline_maths[int(m.group(1))]}</span>',
         rendered,
     )
@@ -940,7 +942,7 @@ def build_index_html() -> str:
               <tr>
                 <td>Elliptic curves</td>
                 <td>BN254 + Baby Jubjub</td>
-                <td class="zc-col">None (KoalaBear, Poseidon2, Keccak-256)</td>
+                <td class="zc-col">None (KoalaBear, 𝔽<sub>p⁶</sub>, Poseidon2, Keccak-256)</td>
               </tr>
               <tr>
                 <td>Trusted setup</td>
@@ -950,27 +952,27 @@ def build_index_html() -> str:
               <tr>
                 <td>Post-quantum</td>
                 <td>Broken by Shor's algorithm</td>
-                <td class="zc-col">Hash-based (~69.5b proven BCIKS20 on 𝔽<sub>p⁴</sub> in Alpha; ~2<sup>124</sup> cl. / ~2<sup>83</sup> q. digests; 𝔽<sub>p⁵</sub>/𝔽<sub>p⁶</sub> ≥100b proven upgrade before mainnet)</td>
+                <td class="zc-col">Hash-based (101.87b strict proven BCIKS20 on 𝔽<sub>p⁶</sub>; 173.55b conj.; ~2<sup>124</sup> cl. / ~2<sup>83</sup> q. BHT digests)</td>
               </tr>
               <tr>
                 <td>Proof size</td>
                 <td>256 B</td>
-                <td class="zc-col">120,756 B (~121.1 KiB tx, under 128 KiB L1 P2P cap)</td>
+                <td class="zc-col">124,124 B (~124.5 KiB RLP tx, +6,548 B under 128 KiB L1 P2P cap)</td>
               </tr>
               <tr>
                 <td>L1 withdraw gas</td>
                 <td>~300K gas</td>
-                <td class="zc-col">7.89M–8.08M gas (Sepolia, witness-independent)</td>
+                <td class="zc-col">11.18M Foundry exec / ~13.19M Prague L1 tx gas (witness-independent)</td>
               </tr>
               <tr>
                 <td>Merkle tree</td>
                 <td>MiMC depth-20, 30-root history</td>
-                <td class="zc-col">Poseidon2 depth-20, 30-root history, chain &amp; pool bound</td>
+                <td class="zc-col">Poseidon2 depth-20, 100-root history, pull-payment fallback, chain &amp; pool bound</td>
               </tr>
               <tr>
                 <td>Client privacy</td>
                 <td>Local proving + relayer</td>
-                <td class="zc-col">Static UI, bulk log sync, zero-log HTTP/.onion relayer</td>
+                <td class="zc-col">Static UI, bulk log sync, zero-log HTTP/.onion relayer (&lt; 2 ms WASM pre-check)</td>
               </tr>
               <tr>
                 <td>Governance / keys</td>
@@ -997,8 +999,8 @@ def build_index_html() -> str:
             Full cryptography and L1 verifier details.
           </li>
           <li>
-            <span class="read-more-title"><a href="audits.html">Security Audits</a> <span class="read-more-sep">&amp;</span> <a href="audits/sepolia-live.html">Live Sepolia Contracts</a></span>
-            All audit reports, fuzzing results, and verified 5-pool Sepolia addresses (<code>0.01</code>–<code>100 ETH</code>, incl. <code>100 ETH</code>: <code>0x83943C91feD7c404227A4Af17451F9Cb22d93041</code>).
+            <span class="read-more-title"><a href="audits.html">Security Audits</a> <span class="read-more-sep">&amp;</span> <a href="audits/sepolia-live.html">Live Sepolia v0.2 Contracts</a></span>
+            All audit reports, fuzzing results, and verified <code>v0.2</code> (<code>Ext6</code> <code>5/7/33/20</code>) Sepolia addresses (6/6 Sourcify <code>exact_match</code>, blocks <code>12289788</code>–<code>12289795</code>): Verifier <code>0x4fb874ad87106da26A9504bE0fF2408744357623</code> · <code>0.01 ETH</code> <code>0x6e1E85704Aea9c11ef6A9a7F908aF12fC7835587</code> · <code>0.1 ETH</code> <code>0x7373FA9630f67d56C45663dA8db31cC9c008A6cb</code> · <code>1 ETH</code> <code>0x1C11793231E6B2d25F51087c07dBbd1c62b57663</code> · <code>10 ETH</code> <code>0x73AdC5e46839A91EE8D28d64d3DE91D421e64475</code> · <code>100 ETH</code> <code>0x1C99098c7de2E7d9fDCf0B8BB65f18Afe43B7918</code>.
           </li>
           <li>
             <span class="read-more-title"><a href="community.html">Community</a><span class="read-more-sep">,</span> <a href="{DOCS_URL}" target="_blank" rel="noopener noreferrer">Docs</a> <span class="read-more-sep">&amp;</span> <a href="{GITHUB_URL}" target="_blank" rel="noopener noreferrer">Source</a></span>
@@ -1027,10 +1029,10 @@ def build_audits_hub_html() -> str:
         <div class="breadcrumb"><a href="index.html">ZeroCurve</a> / <span>Audits</span></div>
         <h1>Security Audits &amp; Red-Team Reports</h1>
         <div class="doc-meta-row">
-          <span>Release: v0.1.1-alpha</span>
-          <span>Internal Findings Closed: 28 / 28 (1 Critical · 7 High · 12 Medium · 6 Low · 2 Info)</span>
+          <span>Release: v0.2 (Ext6 5/7/33/20, 101.87b Proven BCIKS20)</span>
+          <span>v0.2 Gates Closed: OPUS-01/06/07/11 · R2-03/04 · R3-04/06 · G4-01</span>
           <span>Deep Fuzz &amp; Invariants: 42,500+ runs (0 bugs)</span>
-          <span>Scope: Live Sepolia Testnet Only</span>
+          <span>Scope: Pre-External-Audit Testnet Only</span>
         </div>
       </div>
     </section>
@@ -1042,20 +1044,24 @@ def build_audits_hub_html() -> str:
           <table class="spec-table">
             <tbody>
               <tr>
-                <td>Internal Findings</td>
-                <td>28 / 28 closed (verified across Rust, Solidity, WASM, and Web UI)</td>
+                <td>ZeroCurve v0.2 Hardening</td>
+                <td>𝔽<sub>p⁶</sub> <code>5/7/33/20</code> (<strong>101.87b</strong> complete proven BCIKS20 / <strong>173.55b</strong> conj.; <code>124,124 B</code> proof, <code>+6,548 B</code> under 128 KiB DevP2P cap) · <code>OPUS-01</code> 100k-gas pull-payment · <code>ROOT_HISTORY_SIZE = 100</code> · pole-free <code>(1 + lambdaDeg * X) * D(X)</code> · 8-const config binding + ≥100b Johnson floor · dead <code>WhirVerifier.sol</code> removed · relayer <code>&lt; 2 ms</code> WASM pre-check · automated Layer-3 joint ZK rank proof (<code>197/197</code>)</td>
               </tr>
               <tr>
-                <td>Live Sepolia Verification</td>
-                <td>6 / 6 Sourcify <code>exact_match</code> (shared verifier + <code>0.01 / 0.1 / 1 / 10 / 100 ETH</code> pools; <code>100 ETH</code>: <code>0x83943C91feD7c404227A4Af17451F9Cb22d93041</code>) · live zero-log relayer (<code>relay-sepolia.zerocurve.org</code>) · 39-leaf ring-buffer rollover · 6 / 6 attack classes (7 reverts)</td>
+                <td>Internal &amp; Dual-Model Findings</td>
+                <td>All Round 1–3 &amp; dual-model technical blockers verified closed across Rust, Solidity, WASM, Relayer, and Web UI</td>
+              </tr>
+              <tr>
+                <td>Live Sepolia Deployment (v0.2)</td>
+                <td class="break-all">6 / 6 Sourcify <code>exact_match</code> (blocks <code>12289788</code>–<code>12289795</code>, <code>Ext6</code> <code>5/7/33/20</code>, <code>124,124 B</code>, <code>ROOT_HISTORY_SIZE = 100</code>, pull-payment): Verifier <code>0x4fb874ad87106da26A9504bE0fF2408744357623</code> · <code>0.01 ETH</code> <code>0x6e1E85704Aea9c11ef6A9a7F908aF12fC7835587</code> · <code>0.1 ETH</code> <code>0x7373FA9630f67d56C45663dA8db31cC9c008A6cb</code> · <code>1 ETH</code> <code>0x1C11793231E6B2d25F51087c07dBbd1c62b57663</code> · <code>10 ETH</code> <code>0x73AdC5e46839A91EE8D28d64d3DE91D421e64475</code> · <code>100 ETH</code> <code>0x1C99098c7de2E7d9fDCf0B8BB65f18Afe43B7918</code> · live zero-log relayer (<code>relay-sepolia.zerocurve.org</code>, <code>0xC92dCFE401CCD2888EEA5a8aC643B334524fbc14</code>, local <code>&lt; 2 ms</code> WASM pre-check enabled)</td>
               </tr>
               <tr>
                 <td>Deep Fuzz &amp; Invariants</td>
                 <td>30,000 Foundry stateless fuzz runs · 12,500 stateful invariant calls (500 seqs) · 2,317 Rust wire mutations (0 bugs)</td>
               </tr>
               <tr>
-                <td>Rust &amp; WASM Suites</td>
-                <td>15 / 15 <code>prover-zk</code> tests (exact 𝔽<sub>p</sub> 3-layer ZK rank + deep wire fuzz) · <code>prover-wasm</code> + <code>relayer</code> E2E</td>
+                <td>Rust, WASM &amp; Solidity</td>
+                <td><code>StarkVerifier</code> <code>21,802 B</code> / <code>StarkPool</code> <code>12,275 B</code> · Foundry <code>11.18M</code> withdraw exec / <code>~13.19M</code> Prague L1 tx gas · automated Layer-3 joint ZK rank proof (<code>OPUS-11</code>)</td>
               </tr>
               <tr>
                 <td>External Human Audits</td>
@@ -1115,9 +1121,9 @@ def build_audits_hub_html() -> str:
                 <td><a href="audits/auditor-handoff-dossier.html">Read →</a></td>
               </tr>
               <tr>
-                <td><strong>Live Ethereum Sepolia Verification (<code>5/7/34/20</code>)</strong><br><code>SEPOLIA_LIVE_VERIFICATION.md</code></td>
-                <td>128 KiB L1 DevP2P mempool discovery &amp; fix, 6/6 Sourcify <code>exact_match</code> contracts (incl. <code>100 ETH</code> pool <code>0x83943C91feD7c404227A4Af17451F9Cb22d93041</code>), live zero-log relayer (<code>relay-sepolia.zerocurve.org</code>), 39-leaf ring-buffer rollover, 7/7 live attack reverts.</td>
-                <td>L1 P2P cap fixed (<code>120,756 B</code>); 0 regressions</td>
+                <td><strong>Live Ethereum Sepolia Verification (<code>v0.2</code> <code>Ext6</code> <code>5/7/33/20</code>)</strong><br><code>SEPOLIA_LIVE_VERIFICATION.md</code></td>
+                <td>Live <code>v0.2</code> 6/6 Sourcify <code>exact_match</code> contracts (blocks <code>12289788</code>–<code>12289795</code>; Verifier <code>0x4fb874ad87106da26A9504bE0fF2408744357623</code> + <code>0.01–100 ETH</code> pools, <code>124,124 B</code> proof, <code>101.87b</code> BCIKS20), live zero-log relayer (<code>relay-sepolia.zerocurve.org</code>, <code>&lt; 2 ms</code> WASM pre-check), plus archived historical <code>v0.1</code> ledger (128 KiB P2P fix, 39-leaf rollover, 7/7 attack reverts).</td>
+                <td>Live <code>v0.2</code> (<code>124,124 B</code>); 6/6 <code>exact_match</code></td>
                 <td><span class="tag tag-ok">Live Verified</span></td>
                 <td><a href="audits/sepolia-live.html">Read →</a></td>
               </tr>
@@ -1184,7 +1190,7 @@ def build_audits_hub_html() -> str:
         <div class="note-box">
           <h3>Mandatory Pre-Mainnet Security Gates</h3>
           <p>
-            Closing internal &amp; second-model findings clears <strong>Ethereum Sepolia Alpha only</strong> (~69.5b complete proven BCIKS20 soundness on 𝔽<sub>p⁴</sub>; 105.0b query+PoW Johnson component; 111.6b conjectured; ~2<sup>124</sup> classical / ~2<sup>83</sup> quantum BHT 248-bit Poseidon2 digests). Before any mainnet deployment or real ETH deposits, ZeroCurve requires: (1) minimum two independent external human cryptography &amp; Solidity audits, (2) 𝔽<sub>p⁵</sub> or 𝔽<sub>p⁶</sub> extension-field upgrade for ≥100-bit complete proven BCIKS20 soundness, (3) v0.2 pull-payment recipient payouts (<code>OPUS-01</code>) &amp; verifier hardening, and (4) reproducible WASM builds, decentralized relayers &amp; public bug bounty. See <a href="threat-model.html">Threat Model</a> and <a href="roadmap.html">Roadmap</a>.
+            ZeroCurve <strong>v0.2</strong> (<code>Ext6</code> <code>5/7/33/20</code>) closes the 𝔽<sub>p⁶</sub> strict proven soundness upgrade (<strong>101.87b complete proven BCIKS20</strong> / <strong>173.55b conjectured</strong>; ~2<sup>124</sup> classical / ~2<sup>83</sup> quantum BHT 248-bit Poseidon2 digests; <code>124,124 B</code> proof), <code>OPUS-01</code> pull-payment payouts, <code>ROOT_HISTORY_SIZE = 100</code>, pole-free DEEP-ALI, 8-const config binding, relayer <code>&lt; 2 ms</code> WASM pre-checks, and automated Layer-3 joint ZK rank verification. Before any Ethereum Mainnet deployment or real ETH deposits, ZeroCurve still requires: (1) minimum two independent external human cryptography &amp; Solidity audits, (2) code-enforced revert-protected private block-builder submission on Mainnet (<code>OPUS2-03</code>), and (3) reproducible builds (<code>B-11</code>), decentralized relayers &amp; public bug bounty. See <a href="threat-model.html">Threat Model</a> and <a href="roadmap.html">Roadmap</a>.
           </p>
         </div>
       </div>
@@ -1192,7 +1198,7 @@ def build_audits_hub_html() -> str:
 
     return render_shell(
         title="Security Audits & Red-Team Reports — ZeroCurve",
-        description="Complete open audit hub for ZeroCurve v0.1.1-alpha: Live Sepolia Verification, Deep Fuzz & Invariant Report, Cryptographic, Solidity, Privacy Parity, Prover Stress, Remediation Summary, and Independent Re-Audit Sign-Off.",
+        description="Complete open audit hub for ZeroCurve v0.2 (Ext6 5/7/33/20, 101.87b proven BCIKS20): Auditor Handoff Dossier, Dual-Model Re-Audits, Live Sepolia Verification, Deep Fuzz & Invariant Report, and all internal red-team reports.",
         active_nav="audits",
         body_html=body,
         prefix="",
@@ -1364,7 +1370,7 @@ def build_community_html() -> str:
                 <td>Research &amp; Proposals (GitHub Discussions)</td>
                 <td>
                   <a href="{DISCUSSIONS_URL}" target="_blank" rel="noopener noreferrer"><code>github.com/zerocurve-eth/zerocurve-eth/discussions</code> ↗</a><br>
-                  Permanent, linkable public threads for cryptography critique, protocol improvement proposals (𝔽<sub>p⁵</sub>/𝔽<sub>p⁶</sub> strict BCIKS20 upgrades, WHIR/STIR compression, LeanIMT), and audit reviews.
+                  Permanent, linkable public threads for cryptography critique, protocol improvement proposals (𝔽<sub>p⁶</sub> soundness review, WHIR/STIR compression, LeanIMT), and audit reviews.
                 </td>
               </tr>
               <tr>
@@ -1397,7 +1403,7 @@ def build_community_html() -> str:
           </p>
         </div>
         <p class="section-note mt-sm">
-          Any future community signaling or coordination mechanism—such as off-chain Snapshot signaling, open research RFCs, or deploying <em>separate, strictly opt-in</em> next-generation pools (e.g., 𝔽<sub>p⁵</sub>/𝔽<sub>p⁶</sub> verifiers or v2 companion contracts)—will <strong>never</strong> hold custody, migration authority, or upgrade power over existing pool funds.
+          Any future community signaling or coordination mechanism—such as off-chain Snapshot signaling, open research RFCs, or deploying <em>separate, strictly opt-in</em> next-generation pools (e.g., v0.2 𝔽<sub>p⁶</sub> verifiers or v2 companion contracts)—will <strong>never</strong> hold custody, migration authority, or upgrade power over existing pool funds.
         </p>
       </div>
     </section>
@@ -1406,7 +1412,7 @@ def build_community_html() -> str:
       <div class="container container-wide">
         <h2 class="section-heading">Security Research &amp; &ldquo;Break the Verifier&rdquo;</h2>
         <p class="section-note">
-          Cryptographers, FRI/STARK researchers, and EVM/Yul auditors are explicitly invited to attempt to break <code>StarkVerifier.sol</code> (Sepolia <code>0x6C23E6510753DcFa91b56e2b2bA83DB443E4450b</code>), <code>Poseidon2Air.sol</code>, <code>StarkPool.sol</code>, <code>prover-zk</code>, or client/relayer privacy guarantees.
+          Cryptographers, FRI/STARK researchers, and EVM/Yul auditors are explicitly invited to attempt to break <code>StarkVerifier.sol</code> (Sepolia <code>v0.2</code> <code>0x4fb874ad87106da26A9504bE0fF2408744357623</code>), <code>KoalaBearExt6.sol</code>, <code>Poseidon2Air.sol</code>, <code>StarkPool.sol</code>, <code>prover-zk</code>, or client/relayer privacy guarantees.
         </p>
         <div class="dir-grid">
           <div class="dir-box">
@@ -1464,7 +1470,7 @@ def build_community_html() -> str:
               </li>
               <li>
                 <a href="audits/sepolia-live.html">sepolia-live.html</a>
-                <span class="dir-meta">Live Sepolia 5/7/34/20 Verification (5 Pools + Relayer)</span>
+                <span class="dir-meta">Live Sepolia v0.2 Ext6 5/7/33/20 Verification (5 Pools + Relayer)</span>
               </li>
               <li>
                 <a href="audits/round3-adversarial-privacy.html">round3-adversarial-privacy.html</a>
@@ -1569,37 +1575,37 @@ def build_site() -> None:
             "description": "Plain-English 2-minute overview of ZeroCurve: a minimal, immutable Tornado Cash Classic fork built without elliptic curves in response to the December 6, 2026 BN254 advisory.",
             "active_nav": "litepaper",
             "breadcrumbs": [("ZeroCurve", "index.html"), ("Litepaper", None)],
-            "meta": ["Source: docs/paper/ZEROCURVE_LITEPAPER.md", "Read Time: 2–3 min", "Version: v0.1.1-alpha (Sepolia Only)"],
+            "meta": ["Source: docs/paper/ZEROCURVE_LITEPAPER.md", "Read Time: 2–3 min", "Version: v0.2 (Ext6 5/7/33/20, Pre-Audit)"],
         },
         {
             "src": REPO_ROOT / "docs/paper/ZEROCURVE_PAPER.md",
             "out": DIST_DIR / "paper.html",
             "page_title": "Whitepaper",
             "heading": "ZeroCurve: A Curve-Free, Post-Quantum Fork of Tornado Cash Verified Directly on Ethereum L1",
-            "description": "ZeroCurve v0.1.1-alpha technical whitepaper covering the Dec 2026 AI/BN254 threat, Tornado Cash fork architecture, Poseidon2 Davies-Meyer commitments, 3-layer ZK STARKs, BCIKS20 soundness bounds, and live Sepolia verification.",
+            "description": "ZeroCurve v0.2 technical whitepaper covering the Dec 2026 AI/BN254 threat, Tornado Cash fork architecture, Poseidon2 Davies-Meyer commitments, sextic F_p6 3-layer ZK STARKs (101.87b strict proven BCIKS20), and L1 benchmarks.",
             "active_nav": "paper",
             "breadcrumbs": [("ZeroCurve", "index.html"), ("Whitepaper", None)],
-            "meta": ["Source: docs/paper/ZEROCURVE_PAPER.md", "Date: 2026-12-07", "Version: v0.1.1-alpha (Live Sepolia 5/7/34/20)"],
+            "meta": ["Source: docs/paper/ZEROCURVE_PAPER.md", "Date: 2026-12-07", "Version: v0.2 (Ext6 5/7/33/20, 101.87b Proven BCIKS20)"],
         },
         {
             "src": REPO_ROOT / "SPEC-ZK.md",
             "out": DIST_DIR / "spec.html",
             "page_title": "Cryptographic Specification (SPEC-ZK)",
-            "heading": "ZeroCurve Cryptographic & Wire-Format Specification (SPEC-ZK)",
-            "description": "Exact KoalaBear field constants, Poseidon2-16 Davies-Meyer & sponge definitions, 27-column AIR polynomials, compact proof wire format, and security bounds.",
+            "heading": "ZeroCurve v0.2 Cryptographic & Wire-Format Specification (SPEC-ZK)",
+            "description": "Exact KoalaBear + sextic Ext6 field constants, Poseidon2-16 Davies-Meyer & sponge definitions, 27-column AIR polynomials, 124,124 B proof wire format, and 101.87b proven BCIKS20 soundness bounds.",
             "active_nav": "spec",
             "breadcrumbs": [("ZeroCurve", "index.html"), ("Cryptographic Spec", None)],
-            "meta": ["Source: SPEC-ZK.md", "Field: KoalaBear (p = 2^31 - 2^24 + 1)", "Proof Size: 120,756 B Constant (5/7/34/20)"],
+            "meta": ["Source: SPEC-ZK.md", "Field: KoalaBear + Ext6 (X^6 - X^3 + 1)", "Proof Size: 124,124 B Constant (5/7/33/20)"],
         },
         {
             "src": REPO_ROOT / "docs/THREAT_MODEL.md",
             "out": DIST_DIR / "threat-model.html",
             "page_title": "Threat Model & Security Checklist",
             "heading": "Threat Model, Adversary Assumptions & Pre-Mainnet Gates",
-            "description": "Formal threat model, cryptographic & EVM assumptions, operational privacy boundaries, and mandatory pre-mainnet security gates for ZeroCurve.",
+            "description": "Formal threat model, cryptographic & EVM assumptions, operational privacy boundaries, and mandatory pre-mainnet security gates for ZeroCurve v0.2.",
             "active_nav": "threat",
             "breadcrumbs": [("ZeroCurve", "index.html"), ("Threat Model", None)],
-            "meta": ["Source: docs/THREAT_MODEL.md", "Target: v0.1.1-alpha", "Status: Sepolia Testnet Only"],
+            "meta": ["Source: docs/THREAT_MODEL.md", "Target: v0.2 (Ext6 5/7/33/20)", "Status: Pre-External-Audit Testnet Only"],
         },
     ]
 
@@ -1668,12 +1674,12 @@ def build_site() -> None:
     roadmap_page = render_doc_page(
         page_title="Roadmap & Sepolia Deployment Plan",
         heading="Development Roadmap & Ethereum Sepolia Deployment Plan",
-        description="ZeroCurve roadmap from v0.1.1-alpha through external audits, F_p5/F_p6 soundness upgrades, v1.0 Mainnet, and v2.0 recursion, plus the full Sepolia deployment runbook.",
+        description="ZeroCurve roadmap from v0.1 Sepolia Alpha and v0.2 (Ext6 5/7/33/20, 101.87b proven BCIKS20) through external audits, v1.0 Mainnet, and v2.0 upgrades, plus the Sepolia deployment runbook.",
         active_nav="roadmap",
         breadcrumbs=[("ZeroCurve", "index.html"), ("Roadmap & Sepolia Plan", None)],
         meta_items=[
             "Sources: docs/ROADMAP.md + docs/TESTNET_DEPLOY_PLAN.md",
-            "Release Track: v0.1.1-alpha → v1.0 → v2.0",
+            "Release Track: v0.1 → v0.2 (Ext6) → v1.0 → v2.0",
         ],
         prose_html=combined_prose,
         toc=combined_toc,
@@ -1714,15 +1720,15 @@ def build_site() -> None:
             "page_title": "External Auditor Handoff Dossier",
             "heading": "Consolidated Master Red-Team & External Auditor Handoff Dossier",
             "description": "Master unified finding registry across all audit rounds (C/S/R2/B/UI/R3/OPUS), high-ROI external auditor focus guide, and 100% reproducible verification playbook.",
-            "meta": ["Source: docs/audits/AUDITOR_HANDOFF_REDTEAM_DOSSIER.md", "Profile: 5/7/34/20 (~69.5b Proven BCIKS20)", "Date: 2026-12-07"],
+            "meta": ["Source: docs/audits/AUDITOR_HANDOFF_REDTEAM_DOSSIER.md", "Profile: v0.2 Ext6 5/7/33/20 (101.87b Proven BCIKS20)", "Date: 2026-12-07"],
         },
         {
             "src": REPO_ROOT / "docs/audits/SEPOLIA_LIVE_VERIFICATION.md",
             "out": DIST_DIR / "audits/sepolia-live.html",
-            "page_title": "Live Sepolia Verification (5/7/34/20)",
+            "page_title": "Live Sepolia Verification (v0.2 Ext6 5/7/33/20)",
             "heading": "Live Ethereum Sepolia Deployment, Red-Team & Anonymity Parity Verification",
-            "description": "Full on-chain ledger for ZeroCurve 5/7/34/20 on Ethereum Sepolia: 128 KiB L1 P2P discovery & fix, 6/6 Sourcify exact_match (incl. 100 ETH pool), live zero-log relayer, 39-leaf ring-buffer rollover, and 7/7 live attack reverts.",
-            "meta": ["Source: docs/audits/SEPOLIA_LIVE_VERIFICATION.md", "Profile: 5/7/34/20 (120,756 B)", "Date: 2026-12-07"],
+            "description": "Full on-chain ledger for ZeroCurve v0.2 (Ext6 5/7/33/20, 124,124 B) on Ethereum Sepolia: 6/6 Sourcify exact_match contracts (blocks 12289788-12289795), live zero-log relayer with < 2 ms WASM pre-check, plus archived historical v0.1 verification baseline.",
+            "meta": ["Source: docs/audits/SEPOLIA_LIVE_VERIFICATION.md", "Profile: v0.2 Ext6 5/7/33/20 (124,124 B)", "Date: 2026-12-07"],
         },
         {
             "src": REPO_ROOT / "docs/audits/ROUND3_ADVERSARIAL_PRIVACY_AUDIT.md",

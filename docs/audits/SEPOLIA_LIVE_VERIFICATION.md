@@ -1,17 +1,44 @@
-# ZeroCurve `v0.1.0-alpha` — Live Ethereum Sepolia Deployment, Red-Team & Anonymity Parity Verification
+# ZeroCurve `v0.2` (`Ext6` `5/7/33/20`) — Live Ethereum Sepolia Deployment, Red-Team & Anonymity Parity Verification
 
 - **Date (UTC):** `2026-12-07`
 - **Network:** Ethereum Sepolia Testnet (`chainId = 11155111`)
-- **Active Security Profile:** **`5/7/34/20` Alpha L1-P2P Default** (`LOG_TRACE_LEN = 10`, `LOG_BLOWUP = 5` / $\rho = 1/32$, `FRI_NUM_ROUNDS = 7`, `FINAL_POLY_LEN = 8`, `FRI_NUM_QUERIES = 34`, `FRI_POW_BITS = 20`, `EFFECTIVE_DIGEST_BYTES = 32`, `DOMAIN_SHIFT = 3`, `MERKLE_TREE_LEVELS = 20`)
-- **Cryptographic Soundness:** `105.0-bit` proven Johnson query+PoW / `111.6-bit` conjectured union bound / `69.5-bit` strict BCIKS20 / 3-layer perfect ZK blinding (`288` trace rows + `128`-overlap quotient chunks + degree-1023 FRI mask)
-- **Proof / Calldata / RLP Size:** **`120,756 B`** proof / **`120,996 B`** ABI calldata / **`~121,114 B`** signed EIP-1559 RLP transaction (**`~9,958 B` strictly below Ethereum's `131,072 B` / 128 KiB P2P txpool limit**)
-- **Deployer Address (Burner Testnet EOA):** `0xBea8aA329C10de11eDecB8967A547425a38C8AF0`
-- **Source Verification:** **6 / 6 `exact_match`** (both `creationMatch` and `runtimeMatch`) on Sourcify (shared `StarkVerifier` + `0.01`, `0.1`, `1`, `10`, `100 ETH` pools)
+- **Active Security Profile (`v0.2`):** **`Ext6` `5/7/33/20` L1-P2P Default** (`LOG_TRACE_LEN = 10`, `LOG_BLOWUP = 5` / $\rho = 1/32$, `FRI_NUM_ROUNDS = 7`, `FINAL_POLY_LEN = 8`, `FRI_NUM_QUERIES = 33`, `FRI_POW_BITS = 20`, `EFFECTIVE_DIGEST_BYTES = 32`, `DOMAIN_SHIFT = 3`, `MERKLE_TREE_LEVELS = 20`, `ROOT_HISTORY_SIZE = 100`, pull-payment `StarkPool`)
+- **Cryptographic Soundness (`v0.2`):** **`101.87-bit` complete proven BCIKS20 total soundness** over $\mathbb{F}_{p^6} = \mathbb{F}_p[X]/(X^6 - X^3 + 1)$ (`102.50-bit` Johnson query+PoW / `173.55-bit` conjectured capacity; 248-bit Poseidon2 digests `~2^124` classical / `~2^83` quantum BHT) + automated 3-layer perfect ZK joint rank proof (`197/197` + `Im(A_K) <= Im(A_M)`)
+- **Proof / Calldata / RLP Size (`v0.2`):** **`124,124 B`** proof / **`124,356 B`** ABI calldata / **`~124,524 B`** signed EIP-1559 RLP transaction (**`+6,548 B` strictly below Ethereum's `131,072 B` / 128 KiB DevP2P `txMaxSize` limit**)
+- **Source Verification (`v0.2`):** **6 / 6 `exact_match`** (both `creationMatch` and `runtimeMatch`) on Sourcify (shared `StarkVerifier` + `0.01`, `0.1`, `1`, `10`, `100 ETH` pools)
+- **Live Zero-Log Sepolia Relayer (`v0.2`):** `https://relay-sepolia.zerocurve.org` (`0xC92dCFE401CCD2888EEA5a8aC643B334524fbc14`, local `< 2 ms` Node WASM `verify_proof_bytes` pre-check enabled)
 - **Contract Immutability:** Zero admin keys, zero owner roles, zero proxies, zero upgradability, zero elliptic curves, zero trusted setup.
 
 ---
 
-## 1. Critical Live L1 Discovery: Ethereum 128 KiB (`131,072 B`) P2P Mempool Limit & Fix
+## 0. Canonical Active Live Sepolia Deployment (`v0.2`, `Ext6` `5/7/33/20`)
+
+- **Deployment Block (`fromBlock`):** **`12289788`** (blocks `12289788`–`12289795`)
+- **Initial Depth-20 Poseidon2 Merkle Root (all 5 pools):** `0x2612446c621ea39f594b1db8096010342e5949594f7cfc1978fc5f8f1a1dacf0`
+- **Hardening Live On-Chain:** $\mathbb{F}_{p^6}$ `5/7/33/20` (`101.87b` complete proven BCIKS20), pole-free DEEP-ALI `(1 + lambdaDeg * X) * D(X)`, 8-constant config transcript binding, strict `>= 100b` Johnson constructor floor, `ROOT_HISTORY_SIZE = 100`, and gas-bounded (`100k` gas) pull-payment fallback (`pendingWithdrawals` + `claimPendingWithdrawal()`).
+
+| Contract | Denomination | Sepolia Address | Block | Deploy Tx Hash | Verification |
+|---|---|---|---|---|---|
+| **`StarkVerifier`** (`v0.2` `Ext6` `5/7/33/20`, `124,124 B`) | Shared Verifier | `0x4fb874ad87106da26A9504bE0fF2408744357623` | `12289788` | [`0x130e015a...4fe4bf`](https://sepolia.etherscan.io/tx/0x130e015a27f2efd96663dd23d92762a2527d8dfc963beac365863171104fe4bf) | [Etherscan](https://sepolia.etherscan.io/address/0x4fb874ad87106da26A9504bE0fF2408744357623) · [Sourcify (`exact_match`, `#61104611`)](https://repo.sourcify.dev/11155111/0x4fb874ad87106da26A9504bE0fF2408744357623) |
+| **`StarkPool` `0.01 ETH`** (`v0.2`) | `10000000000000000` wei | `0x6e1E85704Aea9c11ef6A9a7F908aF12fC7835587` | `12289789` | [`0x8115350f...a492d8`](https://sepolia.etherscan.io/tx/0x8115350ffa63fa1a43c8383c333daa0447fce8c477cce4ea02dcb2ad86a492d8) | [Etherscan](https://sepolia.etherscan.io/address/0x6e1E85704Aea9c11ef6A9a7F908aF12fC7835587) · [Sourcify (`exact_match`, `#61104618`)](https://repo.sourcify.dev/11155111/0x6e1E85704Aea9c11ef6A9a7F908aF12fC7835587) |
+| **`StarkPool` `0.1 ETH`** (`v0.2`) | `100000000000000000` wei | `0x7373FA9630f67d56C45663dA8db31cC9c008A6cb` | `12289792` | [`0x1ae0a93e...073537`](https://sepolia.etherscan.io/tx/0x1ae0a93ee174dfd7cd7e663d3a6ace3b0955c76e3ec3de7fdeacf64aad073537) | [Etherscan](https://sepolia.etherscan.io/address/0x7373FA9630f67d56C45663dA8db31cC9c008A6cb) · [Sourcify (`exact_match`, `#61104594`)](https://repo.sourcify.dev/11155111/0x7373FA9630f67d56C45663dA8db31cC9c008A6cb) |
+| **`StarkPool` `1 ETH`** (`v0.2`) | `1000000000000000000` wei | `0x1C11793231E6B2d25F51087c07dBbd1c62b57663` | `12289793` | [`0x13381e58...e897ea`](https://sepolia.etherscan.io/tx/0x13381e58f05c7234af8066d81dbfad4b00cab31237431dac2faee5d776e897ea) | [Etherscan](https://sepolia.etherscan.io/address/0x1C11793231E6B2d25F51087c07dBbd1c62b57663) · [Sourcify (`exact_match`, `#61104597`)](https://repo.sourcify.dev/11155111/0x1C11793231E6B2d25F51087c07dBbd1c62b57663) |
+| **`StarkPool` `10 ETH`** (`v0.2`) | `10000000000000000000` wei | `0x73AdC5e46839A91EE8D28d64d3DE91D421e64475` | `12289794` | [`0xad0af37a...c65bc2`](https://sepolia.etherscan.io/tx/0xad0af37a017eb9692e8c6cfabf7e7bd7763c3e984ee54016f5ba406ee3c65bc2) | [Etherscan](https://sepolia.etherscan.io/address/0x73AdC5e46839A91EE8D28d64d3DE91D421e64475) · [Sourcify (`exact_match`, `#61104596`)](https://repo.sourcify.dev/11155111/0x73AdC5e46839A91EE8D28d64d3DE91D421e64475) |
+| **`StarkPool` `100 ETH`** (`v0.2`) | `100000000000000000000` wei | `0x1C99098c7de2E7d9fDCf0B8BB65f18Afe43B7918` | `12289795` | [`0x33e3dc48...8e820`](https://sepolia.etherscan.io/tx/0x33e3dc482fd9a1f64e08a3e60ec9af39f4394002f86af8233a2c87c403f8e820) | [Etherscan](https://sepolia.etherscan.io/address/0x1C99098c7de2E7d9fDCf0B8BB65f18Afe43B7918) · [Sourcify (`exact_match`, `#61104617`)](https://repo.sourcify.dev/11155111/0x1C99098c7de2E7d9fDCf0B8BB65f18Afe43B7918) |
+
+- **Web Client Default Wiring (`web/src/config/deployments.ts`, `zerocurve.deployments.v5`):**
+  - `verifierAddress`: `0x4fb874ad87106da26A9504bE0fF2408744357623`
+  - `pools`: `'0.01': 0x6e1E85704Aea9c11ef6A9a7F908aF12fC7835587`, `'0.1': 0x7373FA9630f67d56C45663dA8db31cC9c008A6cb`, `'1': 0x1C11793231E6B2d25F51087c07dBbd1c62b57663`, `'10': 0x73AdC5e46839A91EE8D28d64d3DE91D421e64475`, `'100': 0x1C99098c7de2E7d9fDCf0B8BB65f18Afe43B7918`
+  - `deployBlock`: `12289788n`
+- **Live Zero-Log Sepolia Relayer (`v0.2`):** `https://relay-sepolia.zerocurve.org` (`GET /status`, `POST /relay`, dedicated burner EOA `0xC92dCFE401CCD2888EEA5a8aC643B334524fbc14`, local `< 2 ms` Node WASM `verify_proof_bytes` enabled).
+
+---
+
+## Historical Superseded Baseline: ZeroCurve `v0.1` (`Ext4` `5/7/34/20`, Blocks `12285790`–`12285794` & `12288954`)
+
+> **Superseded Notice:** Sections 1–9 below record the complete historical on-chain verification ledger of the prior **`v0.1` (`Ext4` `5/7/34/20`, `120,756 B`, `ROOT_HISTORY_SIZE = 30`)** Sepolia deployment (deployer `0xBea8aA329C10de11eDecB8967A547425a38C8AF0`, blocks `12285790`–`12285794` and `12288954`), preserved verbatim as audit evidence. Those `v0.1` addresses are **superseded** by the active `v0.2` (`Ext6` `5/7/33/20`) contracts in Section 0 above.
+
+## 1. Critical Live L1 Discovery (v0.1): Ethereum 128 KiB (`131,072 B`) P2P Mempool Limit & Fix
 
 ### Finding
 During the initial live Sepolia deployment using the prior `4/8/40/20` profile (`140,516 B` proof):
@@ -43,7 +70,7 @@ During the initial live Sepolia deployment using the prior `4/8/40/20` profile (
 
 ---
 
-## 2. Canonical Deployed Sepolia Contracts (`5/7/34/20` Alpha L1-P2P Suite)
+## 2. Historical Superseded `v0.1` Sepolia Contracts (`5/7/34/20` Alpha L1-P2P Suite — Superseded by `v0.2` in Section 0)
 
 - **Deployment Block (`fromBlock`):** **`12285790`** (blocks `12285790`–`12285794`; `100 ETH` pool added at block `12288954`)
 - **Initial Depth-20 Poseidon2 Merkle Root (all 5 pools):** `0x2612446c621ea39f594b1db8096010342e5949594f7cfc1978fc5f8f1a1dacf0`
@@ -134,7 +161,7 @@ Audited programmatically across all **14 live Sepolia transaction receipts** (7 
 
 ---
 
-## 7. Web Interface Wiring & Static IPFS Build Verification
+## 7. Historical `v0.1` Web Interface Wiring (Superseded by `v0.2` `zerocurve.deployments.v5` in Section 0)
 
 - Updated `web/src/config/deployments.ts` (`sepolia`, `zerocurve.deployments.v3`) with:
   - `verifierAddress`: `0x6C23E6510753DcFa91b56e2b2bA83DB443E4450b`

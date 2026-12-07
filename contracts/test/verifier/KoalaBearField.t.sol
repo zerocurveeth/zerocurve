@@ -3,7 +3,7 @@ pragma solidity ^0.8.28;
 
 import { Test } from "forge-std/Test.sol";
 import { KoalaBear } from "../../src/verifier/KoalaBear.sol";
-import { KoalaBearExt4 } from "../../src/verifier/KoalaBearExt4.sol";
+import { Ext6, KoalaBearExt6 } from "../../src/verifier/KoalaBearExt6.sol";
 
 contract KoalaBearFieldHarness {
     function baseValidate(uint256 a) external pure returns (uint256) {
@@ -14,12 +14,12 @@ contract KoalaBearFieldHarness {
         return KoalaBear.inv(a);
     }
 
-    function ext4Validate(uint256 packed) external pure returns (uint256) {
-        return KoalaBearExt4.validate(packed);
+    function ext6Validate(Ext6 packed) external pure returns (Ext6) {
+        return KoalaBearExt6.validate(packed);
     }
 
-    function ext4Inv(uint256 a) external pure returns (uint256) {
-        return KoalaBearExt4.inv(a);
+    function ext6Inv(Ext6 a) external pure returns (Ext6) {
+        return KoalaBearExt6.inv(a);
     }
 }
 
@@ -83,125 +83,95 @@ contract KoalaBearFieldTest is Test {
         harness.baseValidate(KoalaBear.MODULUS);
     }
 
-    function testExt4ReferenceVectors() public pure {
-        uint256 a = KoalaBearExt4.pack4(605_061_430, 867_831_285, 498_902_190, 1_861_564_007);
-        uint256 b = KoalaBearExt4.pack4(4_171_209, 1_075_038_272, 650_772_432, 828_348_463);
+    function testExt6GeneratorModulusAndFrobeniusIdentities() public pure {
+        // X = (0, 1, 0, 0, 0, 0) satisfies X^6 - X^3 + 1 == 0 and X^9 == -1, X^18 == 1
+        Ext6 x = KoalaBearExt6.pack6(0, 1, 0, 0, 0, 0);
+        Ext6 x3 = KoalaBearExt6.cube(x);
+        Ext6 x6 = KoalaBearExt6.square(x3);
+        Ext6 x9 = KoalaBearExt6.mul(x6, x3);
 
-        assertEq(a, 0x2410813633ba0df51dbca4ae6ef5366700000000000000000000000000000000);
-        assertEq(b, 0x003fa5c94013c84026c9ffd0315f982f00000000000000000000000000000000);
+        assertEq(Ext6.unwrap(x3), uint256(1) << 96);
+        assertEq(
+            Ext6.unwrap(KoalaBearExt6.add(KoalaBearExt6.sub(x6, x3), KoalaBearExt6.ONE)),
+            0,
+            "X^6 - X^3 + 1 must be 0"
+        );
+        assertEq(
+            Ext6.unwrap(KoalaBearExt6.add(x9, KoalaBearExt6.ONE)),
+            0,
+            "X^9 must be -1"
+        );
+        assertEq(Ext6.unwrap(KoalaBearExt6.square(x9)), Ext6.unwrap(KoalaBearExt6.ONE));
 
-        assertEq(
-            KoalaBearExt4.add(a, b),
-            0x245026ff73cdd6354486a47e2154ce9500000000000000000000000000000000
+        // Arbitrary Ext6 element: Fermat a^p == frob(a), frob^3 == frob3, frob3^2 == id, a * inv(a) == 1
+        Ext6 a = KoalaBearExt6.pack6(
+            605_061_430, 867_831_285, 498_902_190, 1_861_564_007, 4_171_209, 1_075_038_272
         );
+        Ext6 frobA = KoalaBearExt6.frob(a);
+        assertEq(Ext6.unwrap(KoalaBearExt6.pow(a, KoalaBear.MODULUS)), Ext6.unwrap(frobA));
+        Ext6 frob3A = KoalaBearExt6.frob3(a);
         assertEq(
-            KoalaBearExt4.sub(a, b),
-            0x23d0db6d72a645b675f2a4df3d959e3800000000000000000000000000000000
+            Ext6.unwrap(KoalaBearExt6.frob(KoalaBearExt6.frob(frobA))),
+            Ext6.unwrap(frob3A)
         );
+        assertEq(Ext6.unwrap(KoalaBearExt6.frob3(frob3A)), Ext6.unwrap(a));
         assertEq(
-            KoalaBearExt4.mul(a, b),
-            0x16262c6308a393f9263d8d066adb163b00000000000000000000000000000000
+            Ext6.unwrap(KoalaBearExt6.mul(a, KoalaBearExt6.inv(a))),
+            Ext6.unwrap(KoalaBearExt6.ONE)
         );
-        assertEq(
-            KoalaBearExt4.inv(a),
-            0x4ef54394576fd92e592c73d2268369a400000000000000000000000000000000
-        );
-        assertEq(KoalaBearExt4.mul(a, KoalaBearExt4.inv(a)), KoalaBearExt4.ONE);
-        assertEq(KoalaBearExt4.square(a), KoalaBearExt4.mul(a, a));
-
-        // Second vector
-        uint256 a2 = KoalaBearExt4.pack4(408_997_087, 469_031_557, 213_996_211, 1_752_571_093);
-        uint256 b2 = KoalaBearExt4.pack4(997_918_062, 1_110_001_829, 2_114_163_571, 148_359_506);
-        assertEq(
-            KoalaBearExt4.mul(a2, b2),
-            0x58b1d88523977fb045869f46545ad60d00000000000000000000000000000000
-        );
-        assertEq(
-            KoalaBearExt4.inv(a2),
-            0x212138dc319bba971a6db4664968abe900000000000000000000000000000000
-        );
+        assertEq(Ext6.unwrap(KoalaBearExt6.square(a)), Ext6.unwrap(KoalaBearExt6.mul(a, a)));
     }
 
-    function testExt4ExtrapolateEqPolyAndHypercubeVectors() public pure {
-        // extrapolate_012 vector
-        uint256 e0 = 0x260ad6eb5faaf84031439df17c6c468900000000000000000000000000000000;
-        uint256 e1 = 0x20547c8717e715be069074152c78f1bc00000000000000000000000000000000;
-        uint256 e2 = 0x0219cf1e3e8dfaff030420f65e7ad53700000000000000000000000000000000;
-        uint256 r = 0x246f8d5d6161a5061172c78c3d96614200000000000000000000000000000000;
-        assertEq(
-            KoalaBearExt4.extrapolate012(e0, e1, e2, r),
-            0x4a64279931d162c10a6528112afcb87200000000000000000000000000000000
-        );
-        assertEq(KoalaBearExt4.extrapolate012(e0, e1, e2, KoalaBearExt4.ZERO), e0);
-        assertEq(KoalaBearExt4.extrapolate012(e0, e1, e2, KoalaBearExt4.ONE), e1);
-        assertEq(KoalaBearExt4.extrapolate012(e0, e1, e2, KoalaBearExt4.TWO), e2);
-
-        // eq_poly_eval vector
-        uint256[] memory p = new uint256[](2);
-        p[0] = 0x2a01af94695ac9ca0e316e972729aa4500000000000000000000000000000000;
-        p[1] = 0x31e7c850667c338120800ba629d5223100000000000000000000000000000000;
-        uint256[] memory q = new uint256[](2);
-        q[0] = 0x13e224342fb24d3d7d17c6e75394b0aa00000000000000000000000000000000;
-        q[1] = 0x589cf34b66a2786c264087dd23f2519200000000000000000000000000000000;
-        assertEq(
-            KoalaBearExt4.eqPolyEval(p, q),
-            0x4716ddf303b13a3b639d53466670007300000000000000000000000000000000
-        );
-
-        // evaluate_hypercube vector
-        uint256[] memory evals = new uint256[](4);
-        evals[0] = 0x5be670ed4d48274b5434e40128bfcd4900000000000000000000000000000000;
-        evals[1] = 0x700aa0505368a10f05623452681ba4ba00000000000000000000000000000000;
-        evals[2] = 0x5653fd736b3c664936b0acc454d05cdc00000000000000000000000000000000;
-        evals[3] = 0x1d3f4b652edd4cb37291bae94b7f631f00000000000000000000000000000000;
-        uint256[] memory pt = new uint256[](2);
-        pt[0] = 0x0060ba1718abdd2d566661d70ac038d400000000000000000000000000000000;
-        pt[1] = 0x248b0da53e49d2fe46a83eda4c3bb86500000000000000000000000000000000;
-        assertEq(
-            KoalaBearExt4.evaluateHypercube(evals, pt),
-            0x621f3a3a0acc34e21ed241141e2dce9b00000000000000000000000000000000
-        );
-    }
-
-    function testExt4ValidationRevertsOnNonCanonical() public {
-        uint256 badLowBits = KoalaBearExt4.ONE | 1;
+    function testExt6ValidationRevertsOnNonCanonical() public {
+        uint256 badHighBits = Ext6.unwrap(KoalaBearExt6.ONE) | (uint256(1) << 192);
         vm.expectRevert(
-            abi.encodeWithSelector(KoalaBearExt4.PackedExt4OutOfRange.selector, badLowBits)
+            abi.encodeWithSelector(KoalaBearExt6.PackedExt6OutOfRange.selector, badHighBits)
         );
-        harness.ext4Validate(badLowBits);
+        harness.ext6Validate(Ext6.wrap(badHighBits));
 
-        uint256 badLane = uint256(KoalaBear.MODULUS) << 192;
+        uint256 badLane = uint256(KoalaBear.MODULUS) << 160;
         vm.expectRevert(
-            abi.encodeWithSelector(KoalaBearExt4.PackedExt4OutOfRange.selector, badLane)
+            abi.encodeWithSelector(KoalaBearExt6.PackedExt6OutOfRange.selector, badLane)
         );
-        harness.ext4Validate(badLane);
+        harness.ext6Validate(Ext6.wrap(badLane));
 
-        vm.expectRevert(KoalaBearExt4.ZeroExt4Inverse.selector);
-        harness.ext4Inv(0);
+        vm.expectRevert(KoalaBearExt6.ZeroExt6Inverse.selector);
+        harness.ext6Inv(KoalaBearExt6.ZERO);
     }
 
-    function testFuzzExt4FieldAxioms(
-        uint32 a0,
-        uint32 a1,
-        uint32 a2,
-        uint32 a3,
-        uint32 b0,
-        uint32 b1,
-        uint32 b2,
-        uint32 b3
+    function testFuzzExt6FieldAxioms(
+        uint256 rA,
+        uint256 rB
     ) public pure {
         uint256 m = KoalaBear.MODULUS;
-        uint256 a = KoalaBearExt4.pack4(a0 % m, a1 % m, a2 % m, a3 % m);
-        uint256 b = KoalaBearExt4.pack4(b0 % m, b1 % m, b2 % m, b3 % m);
+        Ext6 a = KoalaBearExt6.pack6(
+            (rA & 0xffffffff) % m,
+            ((rA >> 32) & 0xffffffff) % m,
+            ((rA >> 64) & 0xffffffff) % m,
+            ((rA >> 96) & 0xffffffff) % m,
+            ((rA >> 128) & 0xffffffff) % m,
+            ((rA >> 160) & 0xffffffff) % m
+        );
+        Ext6 b = KoalaBearExt6.pack6(
+            (rB & 0xffffffff) % m,
+            ((rB >> 32) & 0xffffffff) % m,
+            ((rB >> 64) & 0xffffffff) % m,
+            ((rB >> 96) & 0xffffffff) % m,
+            ((rB >> 128) & 0xffffffff) % m,
+            ((rB >> 160) & 0xffffffff) % m
+        );
 
-        assertEq(KoalaBearExt4.add(a, b), KoalaBearExt4.add(b, a));
-        assertEq(KoalaBearExt4.sub(KoalaBearExt4.add(a, b), b), a);
-        assertEq(KoalaBearExt4.mul(a, b), KoalaBearExt4.mul(b, a));
-        assertEq(KoalaBearExt4.square(a), KoalaBearExt4.mul(a, a));
+        assertEq(Ext6.unwrap(KoalaBearExt6.add(a, b)), Ext6.unwrap(KoalaBearExt6.add(b, a)));
+        assertEq(
+            Ext6.unwrap(KoalaBearExt6.sub(KoalaBearExt6.add(a, b), b)),
+            Ext6.unwrap(a)
+        );
+        assertEq(Ext6.unwrap(KoalaBearExt6.mul(a, b)), Ext6.unwrap(KoalaBearExt6.mul(b, a)));
+        assertEq(Ext6.unwrap(KoalaBearExt6.square(a)), Ext6.unwrap(KoalaBearExt6.mul(a, a)));
 
-        if (a != 0) {
-            uint256 invA = KoalaBearExt4.inv(a);
-            assertEq(KoalaBearExt4.mul(a, invA), KoalaBearExt4.ONE);
+        if (Ext6.unwrap(a) != 0) {
+            Ext6 invA = KoalaBearExt6.inv(a);
+            assertEq(Ext6.unwrap(KoalaBearExt6.mul(a, invA)), Ext6.unwrap(KoalaBearExt6.ONE));
         }
     }
 }

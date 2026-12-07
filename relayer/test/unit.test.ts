@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import http from 'node:http';
+import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { encodeFunctionData, parseEther, type Address, type Hex } from 'viem';
+import { fileURLToPath } from 'node:url';
+import { encodeFunctionData, getAddress, parseEther, type Address, type Hex } from 'viem';
 import {
   DEFAULT_PROOF_BYTES,
+  EIP7825_MAX_TX_GAS,
   MAX_L1_P2P_TX_BYTES,
   PROTOCOL_VERSION,
   STARK_POOL_ABI,
@@ -17,6 +21,7 @@ import {
   type RelayerChainClient,
 } from '../src/chain.js';
 import { parseConfigFromEnv, type RelayerConfig } from '../src/config.js';
+import { createWasmLocalVerifier } from '../src/localVerifier.js';
 import { createPrivacyLogger, redactSensitiveMessage } from '../src/logger.js';
 import {
   EphemeralNullifierGuard,
@@ -39,10 +44,16 @@ const TEST_VERIFIER: Address = '0x5FbDB2315678afecb367f032d93F642f64180aa3';
 const TEST_RECIPIENT: Address = '0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC';
 const WRONG_RELAYER: Address = '0x90F79bf6EB2c4f870365E785982E1f101E93b906';
 
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
+const E2E_VECTOR_PATH = path.join(REPO_ROOT, 'test-vectors', 'e2e_withdraw.json');
+
 const SAMPLE_ROOT: Hex = `0x${'11'.repeat(32)}`;
 const SAMPLE_NULLIFIER: Hex = `0x${'22'.repeat(32)}`;
-const SAMPLE_PROOF_120756: Hex = `0x${'ab'.repeat(DEFAULT_PROOF_BYTES)}`;
+const SAMPLE_PROOF_124124: Hex = `0x${'ab'.repeat(DEFAULT_PROOF_BYTES)}`;
 const SAMPLE_TX_HASH: Hex = `0x${'ef'.repeat(32)}`;
+const ALLOW_SYNTHETIC_PROOF = () => true;
 
 const TEST_POOL_META: PoolMetadata = {
   address: TEST_POOL,
@@ -66,7 +77,7 @@ function makePayload(overrides?: {
   calldata?: Hex;
   omitCalldata?: boolean;
 }) {
-  const proof = overrides?.proof ?? SAMPLE_PROOF_120756;
+  const proof = overrides?.proof ?? SAMPLE_PROOF_124124;
   const root = overrides?.root ?? SAMPLE_ROOT;
   const nullifierHash = overrides?.nullifierHash ?? SAMPLE_NULLIFIER;
   const recipient = overrides?.recipient ?? TEST_RECIPIENT;
@@ -118,7 +129,8 @@ function makeMockConfig(overrides?: Partial<RelayerConfig>): RelayerConfig {
     minPriorityFeeWei: 100_000_000n,
     gasPriceMultiplierBps: 11_000,
     estimatedWithdrawGasOverride: null,
-    maxWithdrawGas: 10_500_000n,
+    maxWithdrawGas: 14_500_000n,
+    localProofVerify: true,
     allowContractRecipients: false,
     minRootFreshnessMargin: 5,
     failedNullifierTtlMs: 3_600_000,
@@ -174,7 +186,7 @@ function makeMockChain(overrides?: Partial<RelayerChainClient>): RelayerChainCli
       return { ok: true };
     },
     async estimateWithdrawGas() {
-      return 7_900_000n;
+      return 11_220_000n;
     },
     async getPendingNonce() {
       return nextNonce;
@@ -203,12 +215,12 @@ describe('Schema & Protocol Validation', () => {
     allowedPools: new Map([[TEST_POOL.toLowerCase(), TEST_POOL_META]]),
   };
 
-  it('accepts a valid 5/7/34/20 WithdrawalCalldataPayload under the 128 KiB L1 P2P cap', () => {
+  it('accepts a valid v0.2 Ext6 5/7/33/20 WithdrawalCalldataPayload under the 128 KiB L1 P2P cap', () => {
     const res = validateRelayPayload(makePayload(), ctx);
     assert.equal(res.ok, true);
     if (res.ok) {
       assert.equal(res.data.poolAddress, TEST_POOL);
-      assert.equal(res.data.proofBytes, 120_756);
+      assert.equal(res.data.proofBytes, 124_124);
       assert.ok(
         res.data.estimatedRlpTxBytes <= MAX_L1_P2P_TX_BYTES,
         `Expected RLP tx size (${res.data.estimatedRlpTxBytes}) <= ${MAX_L1_P2P_TX_BYTES}`,
@@ -308,7 +320,7 @@ describe('Schema & Protocol Validation', () => {
       abi: STARK_POOL_ABI,
       functionName: 'withdraw',
       args: [
-        SAMPLE_PROOF_120756,
+        SAMPLE_PROOF_124124,
         SAMPLE_ROOT,
         SAMPLE_NULLIFIER,
         WRONG_RELAYER, // differs from args.recipient
@@ -409,6 +421,7 @@ describe('HTTP Server Security, Fee Floor & Zero-IP Logging', () => {
       config: makeMockConfig(),
       chain: mockChain,
       logger,
+      localProofVerifier: ALLOW_SYNTHETIC_PROOF,
     });
     const started = await handle.start();
     baseUrl = started.url;
@@ -605,6 +618,7 @@ describe('Hardening Regression Suite (R2-01, R2-05, R2-06, R2-08, B-01, B-02, B-
       config: makeMockConfig({ allowContractRecipients: false }),
       chain,
       logger: createPrivacyLogger(() => {}),
+      localProofVerifier: ALLOW_SYNTHETIC_PROOF,
     });
     const { url } = await srv.start();
     try {
@@ -646,7 +660,7 @@ describe('Hardening Regression Suite (R2-01, R2-05, R2-06, R2-08, B-01, B-02, B-
         return { ok: true };
       },
       async estimateWithdrawGas() {
-        return 8_000_000n; // gasLimit (+15%) = 9,200,000
+        return 11_200_000n; // gasLimit (+15%) = 12,880,000
       },
       async broadcastWithdraw() {
         txCalls += 1;
@@ -658,12 +672,13 @@ describe('Hardening Regression Suite (R2-01, R2-05, R2-06, R2-08, B-01, B-02, B-
       config: makeMockConfig({ relayerFeeBps: 50, gasPriceMultiplierBps: 11_000, minFeeWei: 0n }),
       chain,
       logger: createPrivacyLogger(() => {}),
+      localProofVerifier: ALLOW_SYNTHETIC_PROOF,
     });
     const { url } = await srv.start();
     try {
-      // Pre-sim baseline (8.2M * 11 gwei + 0.005) = 0.0952 ETH; unmargined exact (8M) = 0.093 ETH.
-      // 0.100 ETH passes BOTH pre-sim and old unmargined exact, but MUST fail margined gasLimit (9.2M -> 0.1062 ETH)!
-      const underMarginedFee = parseEther('0.100').toString();
+      // Pre-sim baseline (11.5M * 11 gwei + 0.005) = 0.1315 ETH; unmargined exact (11.2M) = 0.1282 ETH.
+      // 0.135 ETH passes BOTH pre-sim and old unmargined exact, but MUST fail margined gasLimit (12.88M -> 0.14668 ETH)!
+      const underMarginedFee = parseEther('0.135').toString();
       const r1 = await fetch(`${url}/relay`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -674,17 +689,17 @@ describe('Hardening Regression Suite (R2-01, R2-05, R2-06, R2-08, B-01, B-02, B-
       assert.equal(r1.status, 400);
       const b1 = (await r1.json()) as { error: string; minFeeWei?: string };
       assert.match(b1.error, /margined gas limit/i);
-      assert.equal(b1.minFeeWei, parseEther('0.1062').toString());
+      assert.equal(b1.minFeeWei, parseEther('0.14668').toString());
       assert.equal(simCalls, 1);
       assert.equal(txCalls, 0);
 
-      // Exact margined fee (0.1062 ETH) succeeds
+      // Exact margined fee (0.14668 ETH) succeeds
       const r2 = await fetch(`${url}/relay`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(
           makePayload({
-            fee: parseEther('0.1062').toString(),
+            fee: parseEther('0.14668').toString(),
             nullifierHash: `0x${'b2'.repeat(32)}`,
           }),
         ),
@@ -722,6 +737,7 @@ describe('Hardening Regression Suite (R2-01, R2-05, R2-06, R2-08, B-01, B-02, B-
       config: makeMockConfig({ failedNullifierTtlMs: 3_600_000 }),
       chain,
       logger: createPrivacyLogger(() => {}),
+      localProofVerifier: ALLOW_SYNTHETIC_PROOF,
     });
     const { url } = await srv.start();
     try {
@@ -792,6 +808,7 @@ describe('Hardening Regression Suite (R2-01, R2-05, R2-06, R2-08, B-01, B-02, B-
       config: makeMockConfig(),
       chain,
       logger: createPrivacyLogger(() => {}),
+      localProofVerifier: ALLOW_SYNTHETIC_PROOF,
     });
     const { url } = await srv.start();
     try {
@@ -862,6 +879,7 @@ describe('Hardening Regression Suite (R2-01, R2-05, R2-06, R2-08, B-01, B-02, B-
       config: makeMockConfig(),
       chain,
       logger: createPrivacyLogger(() => {}),
+      localProofVerifier: ALLOW_SYNTHETIC_PROOF,
     });
     const { url } = await srv.start();
     try {
@@ -934,6 +952,7 @@ describe('Hardening Regression Suite (R2-01, R2-05, R2-06, R2-08, B-01, B-02, B-
       }),
       chain,
       logger: createPrivacyLogger(() => {}),
+      localProofVerifier: ALLOW_SYNTHETIC_PROOF,
       now: () => fakeNow,
     });
     const { url } = await srv.start();
@@ -956,7 +975,7 @@ describe('Hardening Regression Suite (R2-01, R2-05, R2-06, R2-08, B-01, B-02, B-
       };
       assert.equal(statusBody.allowContractRecipients, false);
       assert.equal(statusBody.pools[0]?.relayable, false, 'R2-08: unrelayable pool must report relayable=false');
-      assert.ok(BigInt(statusBody.pools[0]?.gasLimit ?? '0') > 8_200_000n);
+      assert.ok(BigInt(statusBody.pools[0]?.gasLimit ?? '0') > 11_500_000n);
 
       // 4th request exceeds per-client limit (3) even with a spoofed X-Forwarded-For because TRUST_PROXY=false
       const s4 = await fetch(`${url}/status`, { headers: { 'X-Forwarded-For': '198.51.100.4' } });
@@ -982,6 +1001,7 @@ describe('Hardening Regression Suite (R2-01, R2-05, R2-06, R2-08, B-01, B-02, B-
       }),
       chain: makeMockChain(),
       logger: createPrivacyLogger((line) => proxyLogs.push(line)),
+      localProofVerifier: ALLOW_SYNTHETIC_PROOF,
     });
     const proxyStarted = await proxySrv.start();
     try {
@@ -1016,7 +1036,7 @@ describe('Round 3 Adversarial Relayer Hardening (100 ETH Pool, Concurrency & Amb
     denominationWei: parseEther('100'),
     verifierAddress: TEST_VERIFIER,
     expectedProofBytes: DEFAULT_PROOF_BYTES,
-    rootHistorySize: 30,
+    rootHistorySize: 100,
   };
 
   it('R3: handles 100 ETH pool economics cleanly across 10..1000 gwei and 99.99 / 100 ETH fee boundaries', async () => {
@@ -1040,6 +1060,7 @@ describe('Round 3 Adversarial Relayer Hardening (100 ETH Pool, Concurrency & Amb
       }),
       chain,
       logger: createPrivacyLogger(() => {}),
+      localProofVerifier: ALLOW_SYNTHETIC_PROOF,
     });
     const { url } = await srv.start();
     try {
@@ -1111,6 +1132,7 @@ describe('Round 3 Adversarial Relayer Hardening (100 ETH Pool, Concurrency & Amb
       config: makeMockConfig({ rateLimitGlobalMax: 100, rateLimitPerClientMax: 100 }),
       chain,
       logger: createPrivacyLogger(() => {}),
+      localProofVerifier: ALLOW_SYNTHETIC_PROOF,
     });
     const { url } = await srv.start();
     try {
@@ -1159,6 +1181,7 @@ describe('Round 3 Adversarial Relayer Hardening (100 ETH Pool, Concurrency & Amb
       config: makeMockConfig(),
       chain,
       logger: createPrivacyLogger(() => {}),
+      localProofVerifier: ALLOW_SYNTHETIC_PROOF,
     });
     const { url } = await srv.start();
     try {
@@ -1309,6 +1332,7 @@ describe('OPUS Security Hardening Suite (OPUS-01, OPUS-02, OPUS-03, OPUS-05, OPU
       config: makeMockConfig({ allowContractRecipients: false }),
       chain,
       logger: createPrivacyLogger(() => {}),
+      localProofVerifier: ALLOW_SYNTHETIC_PROOF,
     });
     const { url } = await srv.start();
     try {
@@ -1407,6 +1431,7 @@ describe('OPUS Security Hardening Suite (OPUS-01, OPUS-02, OPUS-03, OPUS-05, OPU
       config: makeMockConfig({ failedNullifierTtlMs: 3_600_000 }),
       chain,
       logger: createPrivacyLogger((line) => logs.push(line)),
+      localProofVerifier: ALLOW_SYNTHETIC_PROOF,
     });
     const { url } = await srv.start();
     try {
@@ -1559,6 +1584,7 @@ describe('OPUS Security Hardening Suite (OPUS-01, OPUS-02, OPUS-03, OPUS-05, OPU
       }),
       chain: makeMockChain(),
       logger: createPrivacyLogger(() => {}),
+      localProofVerifier: ALLOW_SYNTHETIC_PROOF,
     });
     const { url } = await srv.start();
     try {
@@ -1690,6 +1716,7 @@ describe('OPUS Security Hardening Suite (OPUS-01, OPUS-02, OPUS-03, OPUS-05, OPU
       config: makeMockConfig(),
       chain,
       logger: createPrivacyLogger((line) => logs.push(line)),
+      localProofVerifier: ALLOW_SYNTHETIC_PROOF,
       now: () => fakeNow,
     });
     const { url } = await srv.start();
@@ -1797,7 +1824,7 @@ describe('OPUS Security Hardening Suite (OPUS-01, OPUS-02, OPUS-03, OPUS-05, OPU
           denominationWei: parseEther('10'),
           verifierAddress: TEST_VERIFIER,
           expectedProofBytes: DEFAULT_PROOF_BYTES,
-          rootHistorySize: 30,
+          rootHistorySize: 100,
         },
       ],
     ]);
@@ -1814,6 +1841,7 @@ describe('OPUS Security Hardening Suite (OPUS-01, OPUS-02, OPUS-03, OPUS-05, OPU
       config: makeMockConfig({ allowedPools: [poolA, poolB], statusCacheTtlMs: 10_000 }),
       chain,
       logger: createPrivacyLogger(() => {}),
+      localProofVerifier: ALLOW_SYNTHETIC_PROOF,
     });
     const { url } = await srv.start();
     try {
@@ -1915,6 +1943,7 @@ describe('OPUS Security Hardening Suite (OPUS-01, OPUS-02, OPUS-03, OPUS-05, OPU
       config: makeMockConfig({ nonceStaleMs: 10_000, txConfirmTimeoutMs: 600_000 }),
       chain,
       logger: createPrivacyLogger(() => {}),
+      localProofVerifier: ALLOW_SYNTHETIC_PROOF,
       now: () => serverNow,
     });
     const { url } = await srv.start();
@@ -2003,6 +2032,7 @@ describe('OPUS Security Hardening Suite (OPUS-01, OPUS-02, OPUS-03, OPUS-05, OPU
       }),
       chain: makeMockChain(),
       logger: createPrivacyLogger(() => {}),
+      localProofVerifier: ALLOW_SYNTHETIC_PROOF,
     });
     const { url } = await srv.start();
     try {
@@ -2050,6 +2080,7 @@ describe('OPUS Security Hardening Suite (OPUS-01, OPUS-02, OPUS-03, OPUS-05, OPU
         },
       }),
       logger: createPrivacyLogger(() => {}),
+      localProofVerifier: ALLOW_SYNTHETIC_PROOF,
     });
     const { url } = await srv.start();
     try {
@@ -2073,6 +2104,301 @@ describe('OPUS Security Hardening Suite (OPUS-01, OPUS-02, OPUS-03, OPUS-05, OPU
         ),
       });
       assert.equal(r2.status, 200);
+    } finally {
+      await srv.close();
+    }
+  });
+});
+
+interface E2eVectorFile {
+  proof_size_bytes: number;
+  root: Hex;
+  nullifier_hash: Hex;
+  recipient: Address;
+  relayer: Address;
+  fee: string;
+  chain_id: number;
+  pool_address: Address;
+  proof: Hex;
+}
+
+function flipHexByte(hex: Hex, byteOffset: number): Hex {
+  const buf = Buffer.from(hex.slice(2), 'hex');
+  buf[byteOffset] = (buf[byteOffset] ?? 0) ^ 0x01;
+  return `0x${buf.toString('hex')}`;
+}
+
+describe('ZeroCurve v0.2 & R3-04 / G4-01: Local <2ms WASM STARK Proof Pre-Verification', () => {
+  it('parses v0.2 defaults (LOCAL_PROOF_VERIFY=true, MAX_WITHDRAW_GAS=14.5M <= EIP-7825, 100-root margin)', () => {
+    const baseEnv = {
+      RPC_URL: 'http://127.0.0.1:8545',
+      RELAYER_PRIVATE_KEY: `0x${'1'.repeat(64)}`,
+      ALLOWED_POOLS: TEST_POOL,
+    };
+    const cfg = parseConfigFromEnv(baseEnv);
+    assert.equal(cfg.localProofVerify, true);
+    assert.equal(cfg.maxWithdrawGas, 14_500_000n);
+    assert.ok(cfg.maxWithdrawGas <= EIP7825_MAX_TX_GAS);
+    assert.equal(cfg.minRootFreshnessMargin, 5);
+
+    assert.equal(parseConfigFromEnv({ ...baseEnv, LOCAL_PROOF_VERIFY: 'false' }).localProofVerify, false);
+    assert.throws(
+      () => parseConfigFromEnv({ ...baseEnv, LOCAL_PROOF_VERIFY: 'maybe' }),
+      /LOCAL_PROOF_VERIFY/,
+    );
+    assert.equal(
+      parseConfigFromEnv({ ...baseEnv, MAX_WITHDRAW_GAS: EIP7825_MAX_TX_GAS.toString() }).maxWithdrawGas,
+      EIP7825_MAX_TX_GAS,
+    );
+    assert.throws(
+      () => parseConfigFromEnv({ ...baseEnv, MAX_WITHDRAW_GAS: (EIP7825_MAX_TX_GAS + 1n).toString() }),
+      /EIP-7825/,
+    );
+    assert.equal(
+      parseConfigFromEnv({ ...baseEnv, MIN_ROOT_FRESHNESS_MARGIN: '99' }).minRootFreshnessMargin,
+      99,
+    );
+    assert.throws(
+      () => parseConfigFromEnv({ ...baseEnv, MIN_ROOT_FRESHNESS_MARGIN: '100' }),
+      /MIN_ROOT_FRESHNESS_MARGIN/,
+    );
+  });
+
+  it('R3-04 / G4-01: rejects mutated/fake 124,124 B v0.2 proofs locally in <20 ms with 0 RPC calls and 0 global /relay quota consumed', async () => {
+    assert.ok(fs.existsSync(E2E_VECTOR_PATH), `Expected v0.2 vector at ${E2E_VECTOR_PATH}`);
+    const vec = JSON.parse(fs.readFileSync(E2E_VECTOR_PATH, 'utf8')) as E2eVectorFile;
+    assert.equal(vec.proof_size_bytes, DEFAULT_PROOF_BYTES);
+    assert.equal((vec.proof.length - 2) / 2, 124_124);
+
+    const poolAddr = getAddress(vec.pool_address);
+    const relayerAddr = getAddress(vec.relayer);
+    const recipientAddr = getAddress(vec.recipient);
+
+    // 1. Direct WASM verifier sanity & timing check
+    const wasmVerify = createWasmLocalVerifier();
+    const validInput = {
+      proof: vec.proof,
+      root: vec.root,
+      nullifierHash: vec.nullifier_hash,
+      recipient: recipientAddr,
+      relayer: relayerAddr,
+      feeWei: BigInt(vec.fee),
+      chainId: vec.chain_id,
+      poolAddress: poolAddr,
+    };
+    assert.equal(wasmVerify(validInput), true, 'Real v0.2 124,124 B proof must verify locally');
+
+    const mutatedProof = flipHexByte(vec.proof, 64);
+    const tMut0 = performance.now();
+    const mutatedOk = wasmVerify({ ...validInput, proof: mutatedProof });
+    const tMutMs = performance.now() - tMut0;
+    assert.equal(mutatedOk, false, 'Mutated 124,124 B proof must fail local verification');
+    assert.ok(
+      tMutMs < 20,
+      `Local mutated proof rejection took ${tMutMs.toFixed(2)} ms; expected < 20 ms`,
+    );
+
+    const fakeZeroProof = `0x${'00'.repeat(DEFAULT_PROOF_BYTES)}` as Hex;
+    const tZero0 = performance.now();
+    const zeroOk = wasmVerify({ ...validInput, proof: fakeZeroProof });
+    const tZeroMs = performance.now() - tZero0;
+    assert.equal(zeroOk, false, 'All-zero 124,124 B proof must fail local verification');
+    assert.ok(
+      tZeroMs < 20,
+      `Local fake proof rejection took ${tZeroMs.toFixed(2)} ms; expected < 20 ms`,
+    );
+
+    // 2. Full HTTP /relay server using REAL WASM pre-verifier (no mock override!) with strict global quota = 1
+    let gasRpcCalls = 0;
+    let codeRpcCalls = 0;
+    let spentRpcCalls = 0;
+    let simCalls = 0;
+    let broadcastCalls = 0;
+
+    const poolMeta: PoolMetadata = {
+      address: poolAddr,
+      denominationWei: parseEther('1'),
+      verifierAddress: TEST_VERIFIER,
+      expectedProofBytes: DEFAULT_PROOF_BYTES,
+      rootHistorySize: 100,
+    };
+
+    const chain = makeMockChain({
+      chainId: vec.chain_id,
+      relayerAddress: relayerAddr,
+      allowedPools: new Map([[poolAddr.toLowerCase(), poolMeta]]),
+      async getGasPrices() {
+        gasRpcCalls += 1;
+        // Keep dynamic fee well below vec.fee (0.01 ETH): 0.2 gwei * 13.225M * 1.1 = ~0.00291 ETH + 0.005 = ~0.00791 ETH <= 0.01 ETH
+        return { maxFeePerGas: 200_000_000n, maxPriorityFeePerGas: 100_000_000n };
+      },
+      async getAddressCode() {
+        codeRpcCalls += 1;
+        return '0x';
+      },
+      async isNullifierSpent() {
+        spentRpcCalls += 1;
+        return false;
+      },
+      async simulateWithdraw() {
+        simCalls += 1;
+        return { ok: true };
+      },
+      async broadcastWithdraw() {
+        broadcastCalls += 1;
+        return SAMPLE_TX_HASH;
+      },
+    });
+
+    const srv = createRelayerServer({
+      config: makeMockConfig({
+        allowedPools: [poolAddr],
+        expectedChainId: vec.chain_id,
+        relayerFeeBps: 50,
+        minFeeWei: 0n,
+        localProofVerify: true,
+        trustProxy: true,
+        trustProxyHops: 1,
+        rateLimitGlobalMax: 1,
+        rateLimitPerClientMax: 1,
+      }),
+      chain,
+      logger: createPrivacyLogger(() => {}),
+      // Intentionally omit `localProofVerifier` so the server uses the REAL bundled WASM verifier!
+    });
+    const { url } = await srv.start();
+    try {
+      const statusBody = (await (await fetch(`${url}/status`)).json()) as {
+        localProofVerify: boolean;
+        pools: Array<{ expectedProofBytes: number }>;
+      };
+      assert.equal(statusBody.localProofVerify, true);
+      assert.equal(statusBody.pools[0]?.expectedProofBytes, DEFAULT_PROOF_BYTES);
+      gasRpcCalls = 0;
+
+      const buildVecPayload = (overrides?: Partial<{
+        proof: Hex;
+        root: Hex;
+        nullifierHash: Hex;
+        recipient: Address;
+        fee: string;
+      }>) =>
+        makePayload({
+          chainId: vec.chain_id,
+          poolAddress: poolAddr,
+          to: poolAddr,
+          proof: overrides?.proof ?? vec.proof,
+          root: overrides?.root ?? vec.root,
+          nullifierHash: overrides?.nullifierHash ?? vec.nullifier_hash,
+          recipient: overrides?.recipient ?? recipientAddr,
+          relayer: relayerAddr,
+          fee: overrides?.fee ?? vec.fee,
+        });
+
+      // Flood 5 distinct invalid 124,124 B proofs from rotating attacker IPs -> ALL must reject locally
+      // with HTTP 400, 0 RPC calls, and 0 impact on the strict global /relay quota (globalMax = 1)!
+      const invalidBodies = [
+        JSON.stringify(buildVecPayload({ proof: mutatedProof })),
+        JSON.stringify(buildVecPayload({ proof: fakeZeroProof })),
+        JSON.stringify(buildVecPayload({ proof: `0x${'ff'.repeat(DEFAULT_PROOF_BYTES)}` as Hex })),
+        JSON.stringify(buildVecPayload({ recipient: TEST_RECIPIENT })),
+        JSON.stringify(buildVecPayload({ fee: (BigInt(vec.fee) + 1n).toString() })),
+      ];
+
+      const httpTimingsMs: number[] = [];
+      for (let i = 0; i < invalidBodies.length; i++) {
+        const bodyStr = invalidBodies[i]!;
+        const t0 = performance.now();
+        const res = await fetch(`${url}/relay`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Forwarded-For': `203.0.113.${10 + i}`,
+          },
+          body: bodyStr,
+        });
+        httpTimingsMs.push(performance.now() - t0);
+        assert.equal(res.status, 400);
+        const body = (await res.json()) as { error: string };
+        assert.match(body.error, /invalid stark proof.*local pre-verification/i);
+      }
+
+      // Median steady-state HTTP local rejection (including 500 KB JSON parse + ABI check + WASM verify) must be < 20 ms
+      const sortedHttpMs = [...httpTimingsMs].sort((a, b) => a - b);
+      const medianHttpMs = sortedHttpMs[Math.floor(sortedHttpMs.length / 2)]!;
+      assert.ok(
+        medianHttpMs < 20,
+        `Median HTTP local invalid-proof rejection took ${medianHttpMs.toFixed(2)} ms (all: ${httpTimingsMs.map((n) => n.toFixed(1)).join(', ')} ms); expected < 20 ms`,
+      );
+
+      assert.equal(simCalls, 0, 'Invalid proofs must trigger 0 simulateWithdraw RPC calls');
+      assert.equal(gasRpcCalls, 0, 'Invalid proofs must trigger 0 getGasPrices RPC calls');
+      assert.equal(codeRpcCalls, 0, 'Invalid proofs must trigger 0 getAddressCode RPC calls');
+      assert.equal(spentRpcCalls, 0, 'Invalid proofs must trigger 0 isNullifierSpent RPC calls');
+      assert.equal(broadcastCalls, 0, 'Invalid proofs must trigger 0 broadcasts');
+
+      // Now submit the REAL valid 124,124 B proof from an honest user -> MUST return 200 (proving global quota=1 was untouched!)
+      const validRes = await fetch(`${url}/relay`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Forwarded-For': '203.0.113.200',
+        },
+        body: JSON.stringify(buildVecPayload()),
+      });
+      assert.equal(validRes.status, 200);
+      assert.equal(simCalls, 1);
+      assert.equal(broadcastCalls, 1);
+
+      // A second valid proof now hits strict global quota=1 (HTTP 429)
+      const rateLimitedRes = await fetch(`${url}/relay`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Forwarded-For': '203.0.113.201',
+        },
+        body: JSON.stringify(buildVecPayload()),
+      });
+      assert.equal(rateLimitedRes.status, 429);
+    } finally {
+      await srv.close();
+    }
+  });
+
+  it('R3-04: custom injected localProofVerifier fails closed on false or thrown error with 0 RPC calls', async () => {
+    let simCalls = 0;
+    let shouldThrow = false;
+    const srv = createRelayerServer({
+      config: makeMockConfig({ rateLimitGlobalMax: 1, rateLimitPerClientMax: 1 }),
+      chain: makeMockChain({
+        async simulateWithdraw() {
+          simCalls += 1;
+          return { ok: true };
+        },
+      }),
+      logger: createPrivacyLogger(() => {}),
+      localProofVerifier: () => {
+        if (shouldThrow) throw new Error('simulated verifier panic');
+        return false;
+      },
+    });
+    const { url } = await srv.start();
+    try {
+      const r1 = await fetch(`${url}/relay`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(makePayload({ nullifierHash: `0x${'8a'.repeat(32)}` })),
+      });
+      assert.equal(r1.status, 400);
+
+      shouldThrow = true;
+      const r2 = await fetch(`${url}/relay`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(makePayload({ nullifierHash: `0x${'8b'.repeat(32)}` })),
+      });
+      assert.equal(r2.status, 400);
+      assert.equal(simCalls, 0);
     } finally {
       await srv.close();
     }

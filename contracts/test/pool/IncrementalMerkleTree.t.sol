@@ -102,34 +102,47 @@ contract IncrementalMerkleTreeTest is Test {
         tree.insert(_makeLeaf(500));
     }
 
-    /// @notice Verify 30-root ring buffer retains exactly the 30 most recent roots across rollover.
+    /// @notice Verify 100-root ring buffer retains exactly the 100 most recent roots across rollover (105+ deposits).
     function test_RingBufferHistoryRollover() public {
         IncrementalMerkleTreeHarness tree = new IncrementalMerkleTreeHarness(8);
-        uint256 totalInserts = 65;
+        assertEq(tree.ROOT_HISTORY_SIZE(), 100);
+        uint256 totalInserts = 115;
         bytes32[] memory history = new bytes32[](totalInserts + 1);
         history[0] = tree.getLastRoot();
 
-        // Fill up to 29 inserts (30 roots total including initial root): all 30 must remain known.
-        for (uint32 i = 0; i < 29; ++i) {
+        // Fill up to 99 inserts (100 roots total including initial root): all 100 must remain known.
+        for (uint32 i = 0; i < 99; ++i) {
             tree.insert(_makeLeaf(i + 1));
             history[i + 1] = tree.getLastRoot();
         }
-        assertEq(tree.currentRootIndex(), 29);
-        for (uint256 k = 0; k <= 29; ++k) {
+        assertEq(tree.currentRootIndex(), 99);
+        for (uint256 k = 0; k <= 99; ++k) {
             assertTrue(tree.isKnownRoot(history[k]), "root should still be in buffer before rollover");
         }
 
-        // 30th insert wraps currentRootIndex back to 0 and evicts history[0].
-        tree.insert(_makeLeaf(30));
-        history[30] = tree.getLastRoot();
+        // 100th insert wraps currentRootIndex back to 0 and evicts history[0].
+        tree.insert(_makeLeaf(100));
+        history[100] = tree.getLastRoot();
         assertEq(tree.currentRootIndex(), 0);
-        assertFalse(tree.isKnownRoot(history[0]), "initial root should be evicted on 30th insert");
-        for (uint256 k = 1; k <= 30; ++k) {
-            assertTrue(tree.isKnownRoot(history[k]), "recent 30 roots should be known");
+        assertFalse(tree.isKnownRoot(history[0]), "initial root should be evicted on 100th insert");
+        for (uint256 k = 1; k <= 100; ++k) {
+            assertTrue(tree.isKnownRoot(history[k]), "recent 100 roots should be known");
         }
 
-        // Continue through multiple full wrap-arounds.
-        for (uint32 i = 30; i < totalInserts; ++i) {
+        // Push to 104 inserts (105 roots total: 0..4 evicted, 5..104 retained)
+        for (uint32 i = 100; i < 104; ++i) {
+            tree.insert(_makeLeaf(i + 1));
+            history[i + 1] = tree.getLastRoot();
+        }
+        for (uint256 k = 0; k <= 4; ++k) {
+            assertFalse(tree.isKnownRoot(history[k]), "roots 0..4 must be evicted after 104 inserts");
+        }
+        for (uint256 k = 5; k <= 104; ++k) {
+            assertTrue(tree.isKnownRoot(history[k]), "roots 5..104 must be retained after 104 inserts");
+        }
+
+        // Continue past 105 deposits to 115 deposits
+        for (uint32 i = 104; i < totalInserts; ++i) {
             tree.insert(_makeLeaf(i + 1));
             history[i + 1] = tree.getLastRoot();
         }

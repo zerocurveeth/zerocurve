@@ -32,6 +32,7 @@ export interface NetworkDeployment {
  *   nonce 2 -> Pool 0.1 ETH   : 0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0
  *   nonce 3 -> Pool 1 ETH     : 0xCf7Ed3AccA5a467e9e704C703E8D87F634fB0Fc9
  *   nonce 4 -> Pool 10 ETH    : 0xDc64a140Aa3E981100a9becA4E685f962f0cF6C9
+ *   nonce 5 -> Pool 100 ETH   : 0x5FC8d32690cc91D4c39d9d3abcBD16989F875707
  * All addresses can be overridden live in the Settings drawer (Audit UI-08).
  */
 export const DEFAULT_DEPLOYMENTS: Record<NetworkKey, NetworkDeployment> = {
@@ -51,7 +52,7 @@ export const DEFAULT_DEPLOYMENTS: Record<NetworkKey, NetworkDeployment> = {
       '0.1': '0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0',
       '1': '0xCf7Ed3AccA5a467e9e704C703E8D87F634fB0Fc9',
       '10': '0xDc64a140Aa3E981100a9becA4E685f962f0cF6C9',
-      '100': '',
+      '100': '0x5FC8d32690cc91D4c39d9d3abcBD16989F875707',
     },
     deployBlock: 0n,
     relayerUrl: '',
@@ -67,16 +68,17 @@ export const DEFAULT_DEPLOYMENTS: Record<NetworkKey, NetworkDeployment> = {
     isTestnet: true,
     alphaLocked: false,
     defaultSecurityProfile: 'alpha_default',
-    verifierAddress: '0x6C23E6510753DcFa91b56e2b2bA83DB443E4450b',
+    verifierAddress: '0x4fb874ad87106da26A9504bE0fF2408744357623',
     pools: {
-      '0.01': '0x0B8D13DDC194Fdd5C176757860532d219Ba0A92a',
-      '0.1': '0xB9390846713517c6AEc49F22F744470E02178412',
-      '1': '0x8275c14D54eaEa0Dd584e42E4f94c5D2De72b14E',
-      '10': '0xE25B21BA34BeFEd23Df965C80D291a861F9d3577',
-      // Sourcify exact_match (matchId 61093942), deployed at Sepolia block 12288954
-      '100': '0x83943C91feD7c404227A4Af17451F9Cb22d93041',
+      // ZeroCurve v0.2 (Ext6 5/7/33/20, 124,124 B, ROOT_HISTORY_SIZE = 100, pull-payment StarkPool)
+      // All 6/6 Sourcify exact_match on Sepolia blocks 12289788..12289795
+      '0.01': '0x6e1E85704Aea9c11ef6A9a7F908aF12fC7835587',
+      '0.1': '0x7373FA9630f67d56C45663dA8db31cC9c008A6cb',
+      '1': '0x1C11793231E6B2d25F51087c07dBbd1c62b57663',
+      '10': '0x73AdC5e46839A91EE8D28d64d3DE91D421e64475',
+      '100': '0x1C99098c7de2E7d9fDCf0B8BB65f18Afe43B7918',
     },
-    deployBlock: 12285790n,
+    deployBlock: 12289788n,
     relayerUrl: '',
     enableExplorerLinks: false,
   },
@@ -218,7 +220,7 @@ export interface UserNetworkOverride {
 
 export type DeploymentOverrides = Partial<Record<NetworkKey, UserNetworkOverride>>;
 
-export const DEPLOYMENTS_STORAGE_KEY = 'zerocurve.deployments.v4';
+export const DEPLOYMENTS_STORAGE_KEY = 'zerocurve.deployments.v5';
 const VALID_NETWORK_KEYS: readonly NetworkKey[] = ['anvil', 'sepolia', 'mainnet'] as const;
 const VALID_DENOM_KEYS: readonly DenominationKey[] = ['0.01', '0.1', '1', '10', '100'] as const;
 const STRICT_ETH_ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;

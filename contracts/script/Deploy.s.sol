@@ -36,7 +36,7 @@ import { StarkVerifier } from "../src/verifier/StarkVerifier.sol";
 ///        VERIFIER_LOG_TRACE_LEN  log2(trace height), >= 2 (default: 10 => 1024 rows)
 ///        VERIFIER_LOG_BLOWUP     log2(LDE blowup factor) (default: 5 => rate 1/32)
 ///        VERIFIER_FRI_ROUNDS     Number of FRI folding rounds (default: 7)
-///        VERIFIER_FRI_QUERIES    Number of FRI query openings (default: 34)
+///        VERIFIER_FRI_QUERIES    Number of FRI query openings (default: 33)
 ///        VERIFIER_FRI_POW_BITS   PoW grinding bits before FRI queries (default: 20)
 ///        VERIFIER_DIGEST_BYTES   Keccak Merkle digest width in bytes, 1..32 (default: 32)
 ///        VERIFIER_DOMAIN_SHIFT   KoalaBear LDE coset shift (default: 3)
@@ -44,14 +44,14 @@ contract Deploy is Script {
     uint256 public constant DEFAULT_DENOMINATION = 1 ether;
     uint256 public constant DEFAULT_MERKLE_LEVELS = 20;
 
-    // Default Alpha hardened StarkVerifier parameters targeting a depth-20 Poseidon2 withdrawal trace:
-    // 2^10 = 1024 rows, blowup 32x (rate 1/32), 7 FRI rounds (finalPoly len=8), 34 queries + 20-bit PoW grinding,
-    // 32-byte Keccak digests => 120,756 B proof (~121,130 B EIP-1559 RLP tx, strictly under Ethereum L1's
-    // 131,072 B / 128 KiB P2P txpool cap) with 105.0-bit proven Johnson query+PoW / 69.5-bit BCIKS20 / 111.6-bit conj.
+    // Default ZeroCurve v0.2 Mainnet/L1-P2P hardened StarkVerifier parameters over F_{p^6} (X^6 - X^3 + 1):
+    // 2^10 = 1024 rows, blowup 32x (rate 1/32), 7 FRI rounds (finalPoly len=8), 33 queries + 20-bit PoW grinding,
+    // 32-byte Keccak digests => 124,124 B proof (~124,524 B EIP-1559 RLP tx, strictly under Ethereum L1's
+    // 131,072 B / 128 KiB DevP2P cap) with 101.87-bit strict proven BCIKS20 / 102.50-bit Johnson / 173.55-bit conj.
     uint256 public constant DEFAULT_LOG_TRACE_LEN = 10;
     uint256 public constant DEFAULT_LOG_BLOWUP = 5;
     uint256 public constant DEFAULT_FRI_ROUNDS = 7;
-    uint256 public constant DEFAULT_FRI_QUERIES = 34;
+    uint256 public constant DEFAULT_FRI_QUERIES = 33;
     uint256 public constant DEFAULT_FRI_POW_BITS = 20;
     uint256 public constant DEFAULT_DIGEST_BYTES = 32;
     uint256 public constant DEFAULT_DOMAIN_SHIFT = KoalaBear.W;
@@ -154,7 +154,7 @@ contract Deploy is Script {
         console2.log("Merkle Levels:   ", uint256(cfg.merkleTreeLevels));
     }
 
-    /// @notice Deploy one shared immutable StarkVerifier (5/7/34/20 Alpha L1-P2P profile) and the full
+    /// @notice Deploy one shared immutable StarkVerifier (5/7/33/20 v0.2 Ext6 L1-P2P profile) and the full
     ///         5-denomination ZeroCurve suite (0.01 ETH, 0.1 ETH, 1 ETH, 10 ETH, 100 ETH) with zero admin keys.
     /// @dev Invoke with `--sig "deploySepoliaSuite()"`.
     function deploySepoliaSuite()
@@ -202,7 +202,7 @@ contract Deploy is Script {
 
         vm.stopBroadcast();
 
-        console2.log("=== ZeroCurve v0.1.0-alpha Sepolia Suite Deployed (Immutable / Zero Admin Keys) ===");
+        console2.log("=== ZeroCurve v0.2 Sepolia/Mainnet Suite Deployed (Immutable / Zero Admin Keys) ===");
         console2.log("Chain ID:         ", block.chainid);
         console2.log("Block Number:     ", block.number);
         console2.log("StarkVerifier:    ", address(verifier));

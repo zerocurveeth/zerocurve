@@ -4,7 +4,7 @@ pragma solidity ^0.8.28;
 import {Poseidon2KoalaBear16} from "./Poseidon2KoalaBear16.sol";
 
 /// @title IncrementalMerkleTree
-/// @notice Tornado-style append-only binary Merkle tree with a 30-root ring buffer history
+/// @notice Tornado-style append-only binary Merkle tree with a 100-root ring buffer history
 ///         and precomputed zero-subtree hashes using Plonky3's Poseidon2KoalaBear16 compression.
 /// @dev Zero elliptic curves. Leaves and internal nodes are 8-element KoalaBear digests packed
 ///      big-endian into `bytes32` (each 32-bit lane strictly less than `0x7f000001`).
@@ -15,8 +15,8 @@ abstract contract IncrementalMerkleTree {
     /// @notice Maximum supported Merkle tree depth (prevents 32-bit index overflow).
     uint32 public constant MAX_LEVELS = 31;
 
-    /// @notice Number of recent Merkle roots retained in the ring buffer.
-    uint32 public constant ROOT_HISTORY_SIZE = 30;
+    /// @notice Number of recent Merkle roots retained in the ring buffer (ZeroCurve v0.2: 100 roots).
+    uint32 public constant ROOT_HISTORY_SIZE = 100;
 
     /// @notice Nothing-up-my-sleeve canonical empty-leaf digest derived from
     ///         `keccak256("STARK-ETH-POOL-ZERO-LEAF-V0.1")` with 30-bit masked big-endian limbs (Audit C-01).
@@ -26,7 +26,7 @@ abstract contract IncrementalMerkleTree {
     uint32 public immutable LEVELS;
 
     /// @notice Ring buffer of the most recent `ROOT_HISTORY_SIZE` Merkle roots.
-    bytes32[30] public roots;
+    bytes32[100] public roots;
 
     /// @notice Cached leftmost filled subtree hash at each level `0 .. LEVELS - 1`.
     bytes32[31] public filledSubtrees;
@@ -62,7 +62,7 @@ abstract contract IncrementalMerkleTree {
         return roots[currentRootIndex];
     }
 
-    /// @notice Check whether `_root` exists in the 30-root ring buffer history.
+    /// @notice Check whether `_root` exists in the 100-root ring buffer history.
     /// @dev Explicitly rejects `bytes32(0)` so uninitialized ring-buffer slots never match.
     function isKnownRoot(bytes32 _root) public view returns (bool) {
         if (_root == bytes32(0)) {

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { getAddress, isAddress, type Address, type Hex } from 'viem';
-import { ZERO_ADDRESS } from './abi.js';
+import { EIP7825_MAX_TX_GAS, ZERO_ADDRESS } from './abi.js';
 
 export interface RelayerConfig {
   rpcUrl: string;
@@ -16,6 +16,7 @@ export interface RelayerConfig {
   gasPriceMultiplierBps: number;
   estimatedWithdrawGasOverride: bigint | null;
   maxWithdrawGas: bigint;
+  localProofVerify: boolean;
   allowContractRecipients: boolean;
   minRootFreshnessMargin: number;
   failedNullifierTtlMs: number;
@@ -194,17 +195,29 @@ export function parseConfigFromEnv(
 
   const estimatedWithdrawGasOverride =
     env.ESTIMATED_WITHDRAW_GAS && env.ESTIMATED_WITHDRAW_GAS.trim() !== ''
-      ? parseBigIntNonNegative(env.ESTIMATED_WITHDRAW_GAS, 'ESTIMATED_WITHDRAW_GAS', 9_500_000n)
+      ? parseBigIntNonNegative(env.ESTIMATED_WITHDRAW_GAS, 'ESTIMATED_WITHDRAW_GAS', 11_500_000n)
       : null;
 
   const maxWithdrawGas = parseBigIntNonNegative(
     env.MAX_WITHDRAW_GAS,
     'MAX_WITHDRAW_GAS',
-    10_500_000n,
+    14_500_000n,
   );
   if (maxWithdrawGas < 1_000_000n) {
     throw new Error('MAX_WITHDRAW_GAS must be at least 1,000,000');
   }
+  if (maxWithdrawGas > EIP7825_MAX_TX_GAS) {
+    throw new Error(
+      `MAX_WITHDRAW_GAS must not exceed EIP-7825 per-transaction gas cap (${EIP7825_MAX_TX_GAS.toString()})`,
+    );
+  }
+
+  // R3-04 / G4-01: Local <2ms WASM STARK proof pre-verification before strict quota & eth_call (default: true)
+  const localProofVerify = parseBooleanFlag(
+    env.LOCAL_PROOF_VERIFY,
+    'LOCAL_PROOF_VERIFY',
+    true,
+  );
 
   // R2-01: Reject contract recipients & EIP-7702 delegated EOAs by default
   const allowContractRecipients = parseBooleanFlag(
@@ -213,13 +226,13 @@ export function parseConfigFromEnv(
     false,
   );
 
-  // R2-01: Reject proofs referencing the oldest N slots of the 30-root ring buffer (default: 5)
+  // R2-01: Reject proofs referencing the oldest N slots of the 100-root ring buffer (default: 5)
   const minRootFreshnessMargin = parseIntInRange(
     env.MIN_ROOT_FRESHNESS_MARGIN,
     'MIN_ROOT_FRESHNESS_MARGIN',
     5,
     0,
-    29,
+    99,
   );
 
   // R2-01: Quarantine reverted/failed nullifiers in memory (default: 1 hour)
@@ -305,8 +318,8 @@ export function parseConfigFromEnv(
   );
 
   const corsOrigins = parseCorsOrigins(env.CORS_ORIGINS);
-  // Default 768 KiB: comfortably accommodates a full 5/7/34/20 WithdrawalCalldataPayload
-  // (~485 KB including both args.proof and ABI calldata) while capping memory DoS strictly under 1 MB.
+  // Default 768 KiB: comfortably accommodates a full 5/7/33/20 WithdrawalCalldataPayload
+  // (~498 KB including both args.proof and ABI calldata) while capping memory DoS strictly under 1 MB.
   const maxBodyBytes = parseIntInRange(
     env.MAX_BODY_BYTES,
     'MAX_BODY_BYTES',
@@ -350,6 +363,7 @@ export function parseConfigFromEnv(
     gasPriceMultiplierBps,
     estimatedWithdrawGasOverride,
     maxWithdrawGas,
+    localProofVerify,
     allowContractRecipients,
     minRootFreshnessMargin,
     failedNullifierTtlMs,

@@ -1,17 +1,19 @@
-//! ZeroCurve Browser WASM ZK-STARK Prover (`prover-wasm`)
+//! ZeroCurve Browser & Node WASM ZK-STARK Prover/Verifier (`prover-wasm` v0.2)
 //!
-//! Wraps the audit-hardened Wave 2A `stark-eth-pool-prover` (`../prover-zk`) for
-//! zero-backend client-side curve-free KoalaBear/Ext4 ZK-STARK withdrawal proof
-//! generation and local verification in the browser.
+//! Wraps the ZeroCurve v0.2 `stark-eth-pool-prover` (`../prover-zk`) for
+//! zero-backend client-side curve-free KoalaBear/Ext6 ZK-STARK withdrawal proof
+//! generation and local verification in the browser and Node.js relayer.
 //!
-//! Cryptographic primitives (Wave 2A lockstep parity with `SPEC-ZK.md`):
+//! Cryptographic primitives (ZeroCurve v0.2 lockstep parity with `StarkVerifier.sol`):
+//! - Challenge field F_{p^6} = F_p[X]/(X^6 - X^3 + 1) over KoalaBear
+//! - Full config transcript binding (R2-04) + pole-free DEEP-ALI `(1 + lambdaDeg * X) * D(X)` (R2-03)
 //! - Davies-Meyer feed-forward Merkle & nullifier compression: `(P(L || R) + L + R)[0..8]`
 //! - Domain-separated 2-permutation Poseidon2 commitment sponge with `IV_COMMIT`
 //! - 27-column AIR with 3-layer perfect ZK blinding (288 trace rows + 5 overlapping
 //!   quotient chunks + full-degree FRI/DEEP masking polynomial `M(X)`)
-//! - Hardened Alpha profiles:
-//!   - `alpha_default` (`security_bits = 100 | 105`): rate 1/32 (`5/7/34/20`), 120,756 B (fits under Ethereum 128 KiB P2P txpool cap)
-//!   - `alpha_rate8`   (`security_bits = 95 | 115`): rate 1/8 (`3/8/50/20`), 160,916 B (local/L2 research profile)
+//! - Hardened v0.2 profiles:
+//!   - `alpha_default` / `v0_2_default` (`security_bits = 100 | 102 | 105`): rate 1/32 (`5/7/33/20`), 124,124 B, 101.87b proven BCIKS20 / 173.55b conj (strictly under Ethereum 128 KiB DevP2P cap)
+//!   - `alpha_rate8` (`security_bits = 95 | 115`): rate 1/8 (`3/8/54/20`), 185,428 B, 100.53b proven BCIKS20 / 173.55b conj (local/L2 profile)
 
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
@@ -23,7 +25,8 @@ use stark_eth_pool_prover::poseidon2::{
     unpack_digest, zero_leaf, MERKLE_DEPTH,
 };
 use stark_eth_pool_prover::prover::{
-    prove_withdraw as zk_prove_withdraw, verify_proof_bytes, ProverConfig, PublicInputs,
+    prove_withdraw as zk_prove_withdraw, verify_proof_bytes as zk_verify_proof_bytes, ProverConfig,
+    PublicInputs,
 };
 use wasm_bindgen::prelude::*;
 
@@ -175,31 +178,32 @@ fn parse_fee_wei(fee_wei: &str) -> Result<u128, String> {
 }
 
 /// Resolve numeric profile selector:
-/// - `100` | `105` -> `alpha_default` (`logBlowup=5`, `friRounds=7`, `friQueries=34`, `friPowBits=20`;
-///   105.0b Johnson query+PoW / 111.57b conjectured / 69.47b BCIKS20; `Deploy.s.sol` default, 120,756 B)
-/// - `95` | `115` -> `alpha_rate8` (`logBlowup=3`, `friRounds=8`, `friQueries=50`, `friPowBits=20`;
-///   95.0b Johnson query+PoW / 111.57b conjectured / 76.46b BCIKS20)
+/// - `100` | `102` | `105` -> `alpha_default` (`5/7/33/20` over Ext6;
+///   101.87b proven BCIKS20 / 102.50b Johnson / 173.55b conj; `Deploy.s.sol` default, 124,124 B)
+/// - `95` | `115` -> `alpha_rate8` (`3/8/54/20` over Ext6;
+///   100.53b proven BCIKS20 / 101.00b Johnson / 173.55b conj; 185,428 B)
 fn config_for_security_bits(security_bits: u32) -> Result<(&'static str, ProverConfig), String> {
     match security_bits {
-        100 | 105 => Ok(("alpha_default", ProverConfig::alpha_default())),
+        100 | 102 | 105 => Ok(("alpha_default", ProverConfig::v0_2_default())),
         95 | 115 => Ok(("alpha_rate8", ProverConfig::alpha_rate8())),
         other => Err(format!(
-            "unsupported security_bits {other}: expected 100/105 (alpha_default 5/7/34/20) or 95/115 (alpha_rate8 3/8/50/20)"
+            "unsupported security_bits {other}: expected 100/102/105 (alpha_default 5/7/33/20) or 95/115 (alpha_rate8 3/8/54/20)"
         )),
     }
 }
 
-/// Resolve named profile selector (`alpha_default` / `alpha_rate8`).
+/// Resolve named profile selector (`alpha_default` / `v0_2_default` / `alpha_rate8`).
 fn config_for_profile(profile: &str) -> Result<(&'static str, ProverConfig), String> {
     match profile.trim().to_ascii_lowercase().as_str() {
-        "alpha_default" | "alpha-default" | "rate32" | "rate16" | "default" | "100" | "100bit" | "105" | "105bit" => {
-            Ok(("alpha_default", ProverConfig::alpha_default()))
+        "alpha_default" | "alpha-default" | "v0_2_default" | "v0.2" | "mainnet" | "rate32"
+        | "rate16" | "default" | "100" | "100bit" | "102" | "105" | "105bit" => {
+            Ok(("alpha_default", ProverConfig::v0_2_default()))
         }
         "alpha_rate8" | "alpha-rate8" | "rate8" | "95" | "115" | "115bit" => {
             Ok(("alpha_rate8", ProverConfig::alpha_rate8()))
         }
         other => Err(format!(
-            "unsupported profile '{other}': expected 'alpha_default' (5/7/34/20) or 'alpha_rate8' (3/8/50/20)"
+            "unsupported profile '{other}': expected 'alpha_default' (5/7/33/20) or 'alpha_rate8' (3/8/54/20)"
         )),
     }
 }
@@ -483,8 +487,8 @@ pub fn prove_withdraw_profile_with_rng(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn verify_proof_with_config(
-    proof_hex: &str,
+fn verify_raw_bytes_with_config(
+    proof_bytes: &[u8],
     root_hex: &str,
     nullifier_hash_hex: &str,
     recipient: &str,
@@ -494,8 +498,6 @@ fn verify_proof_with_config(
     pool_address: &str,
     cfg: &ProverConfig,
 ) -> Result<bool, String> {
-    let proof_bytes = hex::decode(strip_hex_prefix(proof_hex))
-        .map_err(|e| format!("invalid proof_hex: {e}"))?;
     let root = pack_digest(parse_field8_hex(root_hex, "root_hex")?);
     let nullifier_hash = pack_digest(parse_field8_hex(nullifier_hash_hex, "nullifier_hash_hex")?);
     let recipient_addr = parse_address(recipient, "recipient")?;
@@ -513,7 +515,59 @@ fn verify_proof_with_config(
         pool_address: pool_addr,
     };
 
-    Ok(verify_proof_bytes(cfg, &proof_bytes, &pub_in).is_ok())
+    Ok(zk_verify_proof_bytes(cfg, proof_bytes, &pub_in).is_ok())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn verify_proof_with_config(
+    proof_hex: &str,
+    root_hex: &str,
+    nullifier_hash_hex: &str,
+    recipient: &str,
+    relayer: &str,
+    fee_wei: &str,
+    chain_id: u64,
+    pool_address: &str,
+    cfg: &ProverConfig,
+) -> Result<bool, String> {
+    let proof_bytes = hex::decode(strip_hex_prefix(proof_hex))
+        .map_err(|e| format!("invalid proof_hex: {e}"))?;
+    verify_raw_bytes_with_config(
+        &proof_bytes,
+        root_hex,
+        nullifier_hash_hex,
+        recipient,
+        relayer,
+        fee_wei,
+        chain_id,
+        pool_address,
+        cfg,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn verify_proof_bytes_inner(
+    proof_bytes: &[u8],
+    root_hex: &str,
+    nullifier_hash_hex: &str,
+    recipient: &str,
+    relayer: &str,
+    fee_wei: &str,
+    chain_id: u64,
+    pool_address: &str,
+) -> Result<bool, String> {
+    let cfg = ProverConfig::v0_2_default();
+    verify_raw_bytes_with_config(
+        proof_bytes,
+        root_hex,
+        nullifier_hash_hex,
+        recipient,
+        relayer,
+        fee_wei,
+        chain_id,
+        pool_address,
+        &cfg,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -638,7 +692,7 @@ pub fn build_merkle_root(commitments_hex: Vec<String>) -> Result<String, JsValue
     build_merkle_root_inner(&commitments_hex).map_err(to_js_err)
 }
 
-/// Generate a curve-free KoalaBear/Ext4 ZK-STARK withdrawal proof (27-col AIR, 3-layer ZK blinding).
+/// Generate a curve-free KoalaBear/Ext6 ZK-STARK withdrawal proof (27-col AIR, 3-layer ZK blinding).
 ///
 /// Supports:
 /// - `security_bits = 100 | 105`: `alpha_default` (`Deploy.s.sol` default: `5/7/34/20`, 120,756 B)
@@ -734,6 +788,35 @@ pub fn verify_proof(
         chain_id,
         pool_address,
         security_bits,
+    )
+    .map_err(to_js_err)
+}
+
+/// Verify a raw `124,124 B` ZeroCurve v0.2 (`5/7/33/20`, Ext6) binary proof directly from
+/// a `Uint8Array` against `(root, nullifierHash, recipient, relayer, fee, chainId, poolAddress)`.
+/// Designed for sub-2ms local pre-verification in the Node.js relayer before `eth_call` (R3-04).
+#[wasm_bindgen]
+#[allow(clippy::too_many_arguments)]
+pub fn verify_proof_bytes(
+    proof_bytes: &[u8],
+    root_hex: &str,
+    nullifier_hash_hex: &str,
+    recipient: &str,
+    relayer: &str,
+    fee_wei: &str,
+    chain_id: u64,
+    pool_address: &str,
+) -> Result<bool, JsValue> {
+    console_error_panic_hook::set_once();
+    verify_proof_bytes_inner(
+        proof_bytes,
+        root_hex,
+        nullifier_hash_hex,
+        recipient,
+        relayer,
+        fee_wei,
+        chain_id,
+        pool_address,
     )
     .map_err(to_js_err)
 }
@@ -855,13 +938,13 @@ mod tests {
             "0x2612446c621ea39f594b1db8096010342e5949594f7cfc1978fc5f8f1a1dacf0"
         );
 
-        // Single-leaf root & full STARK verification parity against Wave 2A CLI test vectors!
+        // Single-leaf root & full STARK verification parity against ZeroCurve v0.2 CLI test vectors!
         for (path, profile, expected_size) in [
-            ("../test-vectors/e2e_withdraw.json", "alpha_default", 120_756u32),
+            ("../test-vectors/e2e_withdraw.json", "alpha_default", 124_124u32),
             (
                 "../test-vectors/e2e_withdraw_115bit.json",
                 "alpha_rate8",
-                160_916u32,
+                185_428u32,
             ),
         ] {
             let raw = std::fs::read_to_string(path).expect("read test vector");
@@ -869,20 +952,18 @@ mod tests {
             assert_eq!(v.proof_size_bytes, expected_size, "size mismatch for {path}");
             assert_eq!(v.fri_pow_bits, 20, "expected 20-bit PoW in {path}");
             if profile == "alpha_default" {
-                assert_eq!((v.log_blowup, v.fri_num_queries), (5, 34));
+                assert_eq!((v.log_blowup, v.fri_num_queries), (5, 33));
                 // Hard regression check: Ethereum L1/Sepolia 128 KiB (131,072 B) P2P txpool cap
                 assert!(v.proof_size_bytes + 512 <= 131_072);
             } else {
-                assert_eq!((v.log_blowup, v.fri_num_queries), (3, 50));
+                assert_eq!((v.log_blowup, v.fri_num_queries), (3, 54));
             }
 
             let root = build_merkle_root_inner(&[v.commitment.clone()]).expect("single-leaf root");
             assert_eq!(root, v.root, "Merkle root mismatch for {path}");
 
-            assert_eq!(
-                hex::decode(strip_hex_prefix(&v.proof)).unwrap().len() as u32,
-                v.proof_size_bytes
-            );
+            let raw_proof_bytes = hex::decode(strip_hex_prefix(&v.proof)).unwrap();
+            assert_eq!(raw_proof_bytes.len() as u32, v.proof_size_bytes);
             let ok = verify_proof_profile_inner(
                 &v.proof,
                 &v.root,
@@ -895,7 +976,37 @@ mod tests {
                 profile,
             )
             .expect("verify_proof_profile_inner");
-            assert!(ok, "Wave 2A CLI proof verification failed for {path}");
+            assert!(ok, "ZeroCurve v0.2 CLI proof verification failed for {path}");
+
+            if profile == "alpha_default" {
+                let ok_raw = verify_proof_bytes_inner(
+                    &raw_proof_bytes,
+                    &v.root,
+                    &v.nullifier_hash,
+                    &v.recipient,
+                    &v.relayer,
+                    &v.fee,
+                    v.chain_id,
+                    &v.pool_address,
+                )
+                .expect("verify_proof_bytes_inner");
+                assert!(ok_raw, "verify_proof_bytes_inner failed for v0.2 default vector");
+
+                let mut tampered_raw = raw_proof_bytes.clone();
+                tampered_raw[100] ^= 0x01;
+                let bad_raw = verify_proof_bytes_inner(
+                    &tampered_raw,
+                    &v.root,
+                    &v.nullifier_hash,
+                    &v.recipient,
+                    &v.relayer,
+                    &v.fee,
+                    v.chain_id,
+                    &v.pool_address,
+                )
+                .expect("verify tampered raw");
+                assert!(!bad_raw, "tampered raw proof unexpectedly verified");
+            }
 
             // Tampering 1 byte of the proof MUST fail verification
             let mut tampered = hex::decode(strip_hex_prefix(&v.proof)).unwrap();
@@ -1004,7 +1115,7 @@ mod tests {
         let chain_id = 31337u64;
         let pool_address = "0x5FbDB2315678afecb367f032d93F642f64180aa3";
 
-        // Alpha Default profile (`5/7/34/20`, 120,756 bytes) — verify byte-for-byte parity with direct prover-zk!
+        // v0.2 Default profile (`5/7/33/20`, 124,124 bytes, 101.87b BCIKS20) — verify byte-for-byte parity with direct prover-zk!
         let mut rng_wrapper_def = StdRng::seed_from_u64(777);
         let res_def = prove_withdraw_with_rng(
             &gen.note,
@@ -1020,9 +1131,10 @@ mod tests {
         )
         .expect("alpha_default proof");
         assert_eq!(res_def.profile, "alpha_default");
-        assert_eq!(res_def.security_bits, 111);
-        assert_eq!(res_def.johnson_security_bits, 105.0);
-        assert_eq!(res_def.proof_bytes, 120_756);
+        assert_eq!(res_def.security_bits, 173);
+        assert_eq!(res_def.johnson_security_bits, 102.5);
+        assert!(res_def.bciks20_security_bits >= 101.8);
+        assert_eq!(res_def.proof_bytes, 124_124);
         assert!(res_def.proof_bytes + 512 <= 131_072);
         assert_eq!(
             res_def.root_hex,
@@ -1074,7 +1186,7 @@ mod tests {
         )
         .unwrap());
 
-        // Alpha Rate-8 profile (`3/8/50/20`, 160,916 bytes)
+        // v0.2 Rate-8 profile (`3/8/54/20`, 185,428 bytes, 100.53b BCIKS20)
         let mut rng_wrapper_r8 = StdRng::seed_from_u64(888);
         let res_r8 = prove_withdraw_profile_with_rng(
             &gen.note,
@@ -1090,9 +1202,10 @@ mod tests {
         )
         .expect("alpha_rate8 proof");
         assert_eq!(res_r8.profile, "alpha_rate8");
-        assert_eq!(res_r8.security_bits, 111);
-        assert_eq!(res_r8.johnson_security_bits, 95.0);
-        assert_eq!(res_r8.proof_bytes, 160_916);
+        assert_eq!(res_r8.security_bits, 173);
+        assert_eq!(res_r8.johnson_security_bits, 101.0);
+        assert!(res_r8.bciks20_security_bits >= 100.5);
+        assert_eq!(res_r8.proof_bytes, 185_428);
         assert!(verify_proof_profile_inner(
             &res_r8.proof_hex,
             &res_r8.root_hex,

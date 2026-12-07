@@ -3,7 +3,7 @@ pragma solidity ^0.8.28;
 
 import { Test } from "forge-std/Test.sol";
 import { KoalaBear } from "../../src/verifier/KoalaBear.sol";
-import { KoalaBearExt4 } from "../../src/verifier/KoalaBearExt4.sol";
+import { Ext6, KoalaBearExt6 } from "../../src/verifier/KoalaBearExt6.sol";
 import { KeccakTranscript } from "../../src/verifier/KeccakTranscript.sol";
 import { KeccakMerkleVerifier } from "../../src/verifier/KeccakMerkleVerifier.sol";
 
@@ -34,16 +34,16 @@ contract TranscriptAndMerkleTest is Test {
         s1.observeBytes32(bytes32(uint256(0x1111)));
         s1.observeAddress(address(0xdead));
         s1.observeUint256(1 ether);
-        uint256 c1 = s1.sampleExt4();
+        Ext6 c1 = s1.sampleExt6();
 
         // Flip 1 bit in fee
         KeccakTranscript.State memory s2 = KeccakTranscript.init("stark-eth-pool-v1");
         s2.observeBytes32(bytes32(uint256(0x1111)));
         s2.observeAddress(address(0xdead));
         s2.observeUint256(1 ether + 1);
-        uint256 c2 = s2.sampleExt4();
+        Ext6 c2 = s2.sampleExt6();
 
-        assertTrue(c1 != c2);
+        assertTrue(Ext6.unwrap(c1) != Ext6.unwrap(c2));
     }
 
     function testTranscriptPowGrinding() public pure {

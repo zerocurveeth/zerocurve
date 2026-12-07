@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { AlphaBanner } from './components/AlphaBanner';
 import { DepositTab } from './components/DepositTab';
 import { Header } from './components/Header';
+import { PendingWithdrawalBanner } from './components/PendingWithdrawalBanner';
 import { SecurityPanel } from './components/SecurityPanel';
 import { SettingsDrawer } from './components/SettingsDrawer';
 import { WithdrawTab } from './components/WithdrawTab';
@@ -261,6 +262,12 @@ export function App() {
                 />
               </div>
             </div>
+
+            <PendingWithdrawalBanner
+              deployment={deployment}
+              poolState={poolState}
+              wallet={wallet}
+            />
           </section>
 
           {/* Collapsible Technical Verification Details */}

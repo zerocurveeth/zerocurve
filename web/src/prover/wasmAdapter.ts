@@ -207,7 +207,7 @@ export async function tryGenerateNoteViaWasm(
 }
 
 /**
- * Execute full Wave 2A KoalaBear/Ext4 ZK-STARK withdrawal proof generation inside
+ * Execute full ZeroCurve v0.2 KoalaBear/Ext6 ZK-STARK withdrawal proof generation inside
  * `prover-wasm/pkg`, followed by local verification via `verify_proof_profile` / `verify_proof`.
  */
 export async function proveWithdrawalViaWasm(req: WasmProveRequest): Promise<WasmProveResult> {

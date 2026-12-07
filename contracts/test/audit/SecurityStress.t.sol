@@ -8,10 +8,9 @@ import { IncrementalMerkleTree } from "../../src/pool/IncrementalMerkleTree.sol"
 import { Poseidon2KoalaBear16 } from "../../src/pool/Poseidon2KoalaBear16.sol";
 import { StarkPool } from "../../src/pool/StarkPool.sol";
 import { KoalaBear } from "../../src/verifier/KoalaBear.sol";
-import { KoalaBearExt4 } from "../../src/verifier/KoalaBearExt4.sol";
+import { Ext6, KoalaBearExt6 } from "../../src/verifier/KoalaBearExt6.sol";
 import { KeccakTranscript } from "../../src/verifier/KeccakTranscript.sol";
 import { KeccakMerkleVerifier } from "../../src/verifier/KeccakMerkleVerifier.sol";
-import { FriWhirCore } from "../../src/verifier/FriWhirCore.sol";
 import { StarkVerifier } from "../../src/verifier/StarkVerifier.sol";
 
 /// @notice External harness exposing internal library functions so revert selectors can be asserted cleanly.
@@ -26,20 +25,23 @@ contract AuditLibraryHarness {
         return KoalaBear.inv(a);
     }
 
-    function ext4Validate(uint256 packed) external pure returns (uint256) {
-        return KoalaBearExt4.validate(packed);
+    function ext6Validate(Ext6 packed) external pure returns (Ext6) {
+        return KoalaBearExt6.validate(packed);
     }
 
-    function ext4Pack4(uint256 c0, uint256 c1, uint256 c2, uint256 c3)
-        external
-        pure
-        returns (uint256)
-    {
-        return KoalaBearExt4.pack4(c0, c1, c2, c3);
+    function ext6Pack6(
+        uint256 c0,
+        uint256 c1,
+        uint256 c2,
+        uint256 c3,
+        uint256 c4,
+        uint256 c5
+    ) external pure returns (Ext6) {
+        return KoalaBearExt6.pack6(c0, c1, c2, c3, c4, c5);
     }
 
-    function ext4Inv(uint256 packed) external pure returns (uint256) {
-        return KoalaBearExt4.inv(packed);
+    function ext6Inv(Ext6 packed) external pure returns (Ext6) {
+        return KoalaBearExt6.inv(packed);
     }
 
     function hashLeafBase(uint256[] memory values, uint256 effectiveDigestBytes)
@@ -327,124 +329,135 @@ contract SecurityStressTest is Test {
     }
 
     // =========================================================================
-    // 2. KoalaBearExt4 Extension Field Fuzz & Edge Tests
+    // 2. KoalaBearExt6 Extension Field Fuzz & Edge Tests
     // =========================================================================
 
-    function testFuzz_KoalaBearExt4_AllOps(
-        uint32 a0,
-        uint32 a1,
-        uint32 a2,
-        uint32 a3,
-        uint32 b0,
-        uint32 b1,
-        uint32 b2,
-        uint32 b3,
+    function testFuzz_KoalaBearExt6_AllOps(
+        uint256 rawA,
+        uint256 rawB,
         uint32 rawScalar,
         uint8 rawExp
     ) public pure {
-        uint256[4] memory ca = [uint256(a0) % P, uint256(a1) % P, uint256(a2) % P, uint256(a3) % P];
-        uint256[4] memory cb = [uint256(b0) % P, uint256(b1) % P, uint256(b2) % P, uint256(b3) % P];
+        uint256[6] memory ca = [
+            (rawA & 0xffffffff) % P,
+            ((rawA >> 32) & 0xffffffff) % P,
+            ((rawA >> 64) & 0xffffffff) % P,
+            ((rawA >> 96) & 0xffffffff) % P,
+            ((rawA >> 128) & 0xffffffff) % P,
+            ((rawA >> 160) & 0xffffffff) % P
+        ];
+        uint256[6] memory cb = [
+            (rawB & 0xffffffff) % P,
+            ((rawB >> 32) & 0xffffffff) % P,
+            ((rawB >> 64) & 0xffffffff) % P,
+            ((rawB >> 96) & 0xffffffff) % P,
+            ((rawB >> 128) & 0xffffffff) % P,
+            ((rawB >> 160) & 0xffffffff) % P
+        ];
         uint256 scalar = uint256(rawScalar) % P;
         uint256 exp = uint256(rawExp) % 12;
 
-        uint256 pa = KoalaBearExt4.pack(ca);
-        uint256 pb = KoalaBearExt4.pack4(cb[0], cb[1], cb[2], cb[3]);
-        assertEq(KoalaBearExt4.validate(pa), pa);
-        assertEq(KoalaBearExt4.validate(pb), pb);
+        Ext6 pa = KoalaBearExt6.pack(ca);
+        Ext6 pb = KoalaBearExt6.pack6(cb[0], cb[1], cb[2], cb[3], cb[4], cb[5]);
+        assertEq(Ext6.unwrap(KoalaBearExt6.validate(pa)), Ext6.unwrap(pa));
+        assertEq(Ext6.unwrap(KoalaBearExt6.validate(pb)), Ext6.unwrap(pb));
 
         // Pack / unpack roundtrip
-        uint256[4] memory ua = KoalaBearExt4.unpack(pa);
-        for (uint256 i = 0; i < 4; ++i) {
+        uint256[6] memory ua = KoalaBearExt6.unpack(pa);
+        for (uint256 i = 0; i < 6; ++i) {
             assertEq(ua[i], ca[i]);
         }
 
         // add / sub / neg
-        uint256 sum = KoalaBearExt4.add(pa, pb);
-        uint256 diff = KoalaBearExt4.sub(pa, pb);
-        KoalaBearExt4.validate(sum);
-        KoalaBearExt4.validate(diff);
-        assertEq(KoalaBearExt4.add(diff, pb), pa);
-        assertEq(KoalaBearExt4.sub(sum, pb), pa);
-        assertEq(KoalaBearExt4.add(pa, KoalaBearExt4.neg(pa)), KoalaBearExt4.ZERO);
+        Ext6 sum = KoalaBearExt6.add(pa, pb);
+        Ext6 diff = KoalaBearExt6.sub(pa, pb);
+        KoalaBearExt6.validate(sum);
+        KoalaBearExt6.validate(diff);
+        assertEq(Ext6.unwrap(KoalaBearExt6.add(diff, pb)), Ext6.unwrap(pa));
+        assertEq(Ext6.unwrap(KoalaBearExt6.sub(sum, pb)), Ext6.unwrap(pa));
+        assertEq(
+            Ext6.unwrap(KoalaBearExt6.add(pa, KoalaBearExt6.neg(pa))),
+            Ext6.unwrap(KoalaBearExt6.ZERO)
+        );
 
         // mul / square / mulBase
-        uint256 prod = KoalaBearExt4.mul(pa, pb);
-        KoalaBearExt4.validate(prod);
-        assertEq(prod, KoalaBearExt4.mul(pb, pa));
-        assertEq(KoalaBearExt4.square(pa), KoalaBearExt4.mul(pa, pa));
+        Ext6 prod = KoalaBearExt6.mul(pa, pb);
+        KoalaBearExt6.validate(prod);
+        assertEq(Ext6.unwrap(prod), Ext6.unwrap(KoalaBearExt6.mul(pb, pa)));
         assertEq(
-            KoalaBearExt4.mulBase(pa, scalar), KoalaBearExt4.mul(pa, KoalaBearExt4.fromBase(scalar))
+            Ext6.unwrap(KoalaBearExt6.square(pa)),
+            Ext6.unwrap(KoalaBearExt6.mul(pa, pa))
+        );
+        assertEq(
+            Ext6.unwrap(KoalaBearExt6.mulBase(pa, scalar)),
+            Ext6.unwrap(KoalaBearExt6.mul(pa, KoalaBearExt6.fromBase(scalar)))
         );
 
         // Distributivity: (a + b) * a == a^2 + b*a
         assertEq(
-            KoalaBearExt4.mul(sum, pa),
-            KoalaBearExt4.add(KoalaBearExt4.square(pa), KoalaBearExt4.mul(pb, pa))
+            Ext6.unwrap(KoalaBearExt6.mul(sum, pa)),
+            Ext6.unwrap(KoalaBearExt6.add(KoalaBearExt6.square(pa), KoalaBearExt6.mul(pb, pa)))
         );
 
         // pow matches repeated mul
-        uint256 refPow = KoalaBearExt4.ONE;
+        Ext6 refPow = KoalaBearExt6.ONE;
         for (uint256 i = 0; i < exp; ++i) {
-            refPow = KoalaBearExt4.mul(refPow, pa);
+            refPow = KoalaBearExt6.mul(refPow, pa);
         }
-        assertEq(KoalaBearExt4.pow(pa, exp), refPow);
+        assertEq(Ext6.unwrap(KoalaBearExt6.pow(pa, exp)), Ext6.unwrap(refPow));
 
         // inv / div
-        if (pb != 0) {
-            uint256 invB = KoalaBearExt4.inv(pb);
-            KoalaBearExt4.validate(invB);
-            assertEq(KoalaBearExt4.mul(pb, invB), KoalaBearExt4.ONE);
-            assertEq(KoalaBearExt4.mul(KoalaBearExt4.div(pa, pb), pb), pa);
+        if (Ext6.unwrap(pb) != 0) {
+            Ext6 invB = KoalaBearExt6.inv(pb);
+            KoalaBearExt6.validate(invB);
+            assertEq(
+                Ext6.unwrap(KoalaBearExt6.mul(pb, invB)),
+                Ext6.unwrap(KoalaBearExt6.ONE)
+            );
+            assertEq(
+                Ext6.unwrap(KoalaBearExt6.mul(KoalaBearExt6.div(pa, pb), pb)),
+                Ext6.unwrap(pa)
+            );
         }
-
-        // extrapolate012 matches quadratic Q(x) = q0 + q1*x + q2*x^2
-        uint256 q0 = pa;
-        uint256 q1 = pb;
-        uint256 q2 = KoalaBearExt4.mulBase(sum, scalar);
-        uint256 e0 = q0;
-        uint256 e1 = KoalaBearExt4.add(q0, KoalaBearExt4.add(q1, q2));
-        uint256 e2 = KoalaBearExt4.add(
-            q0, KoalaBearExt4.add(KoalaBearExt4.mulBase(q1, 2), KoalaBearExt4.mulBase(q2, 4))
-        );
-        uint256 r = diff;
-        uint256 expectedAtR =
-            KoalaBearExt4.add(q0, KoalaBearExt4.mul(r, KoalaBearExt4.add(q1, KoalaBearExt4.mul(r, q2))));
-        assertEq(KoalaBearExt4.extrapolate012(e0, e1, e2, r), expectedAtR);
     }
 
-    function test_KoalaBearExt4_EdgesAndNonCanonicalHazards() public {
-        // Edge canonical max element [P-1, P-1, P-1, P-1]
-        uint256 maxCanonical = KoalaBearExt4.pack4(P - 1, P - 1, P - 1, P - 1);
-        assertEq(KoalaBearExt4.add(maxCanonical, KoalaBearExt4.ONE), KoalaBearExt4.pack4(0, P - 1, P - 1, P - 1));
-        assertEq(KoalaBearExt4.mul(maxCanonical, KoalaBearExt4.inv(maxCanonical)), KoalaBearExt4.ONE);
-        assertEq(KoalaBearExt4.pow(0, 0), KoalaBearExt4.ONE);
-
-        // inv(0) -> ZeroExt4Inverse
-        vm.expectRevert(KoalaBearExt4.ZeroExt4Inverse.selector);
-        harness.ext4Inv(0);
-
-        // Non-canonical inputs rejected by pack4 / validate
-        vm.expectRevert(abi.encodeWithSelector(KoalaBearExt4.BaseScalarOutOfRange.selector, P));
-        harness.ext4Pack4(P, 0, 0, 0);
-        vm.expectRevert(
-            abi.encodeWithSelector(KoalaBearExt4.BaseScalarOutOfRange.selector, type(uint32).max)
+    function test_KoalaBearExt6_EdgesAndNonCanonicalHazards() public {
+        // Edge canonical max element [P-1, P-1, P-1, P-1, P-1, P-1]
+        Ext6 maxCanonical = KoalaBearExt6.pack6(P - 1, P - 1, P - 1, P - 1, P - 1, P - 1);
+        assertEq(
+            Ext6.unwrap(KoalaBearExt6.add(maxCanonical, KoalaBearExt6.ONE)),
+            Ext6.unwrap(KoalaBearExt6.pack6(0, P - 1, P - 1, P - 1, P - 1, P - 1))
         );
-        harness.ext4Pack4(0, 0, 0, type(uint32).max);
-
-        uint256 dirtyLow = KoalaBearExt4.ONE | 1;
-        vm.expectRevert(
-            abi.encodeWithSelector(KoalaBearExt4.PackedExt4OutOfRange.selector, dirtyLow)
+        assertEq(
+            Ext6.unwrap(KoalaBearExt6.mul(maxCanonical, KoalaBearExt6.inv(maxCanonical))),
+            Ext6.unwrap(KoalaBearExt6.ONE)
         );
-        harness.ext4Validate(dirtyLow);
+        assertEq(
+            Ext6.unwrap(KoalaBearExt6.pow(KoalaBearExt6.ZERO, 0)),
+            Ext6.unwrap(KoalaBearExt6.ONE)
+        );
 
-        // Audit S-07 PoC: SIMD add() overflows across 32-bit lane boundary on non-canonical limbs >= 0x80000000
-        uint256 badLane1 = uint256(0x80000000) << 192;
-        uint256 corrupted = KoalaBearExt4.add(badLane1, badLane1);
-        assertEq(corrupted >> 224, 1, "S-07: lane-1 carry corrupted lane-0");
+        // inv(0) -> ZeroExt6Inverse
+        vm.expectRevert(KoalaBearExt6.ZeroExt6Inverse.selector);
+        harness.ext6Inv(KoalaBearExt6.ZERO);
 
-        // Audit S-07 FIXED: inv(PACKED_MODULUS) now cleanly reverts with ZeroExt4Inverse!
-        vm.expectRevert(KoalaBearExt4.ZeroExt4Inverse.selector);
-        harness.ext4Inv(KoalaBearExt4.PACKED_MODULUS);
+        // Non-canonical inputs rejected by pack6 / validate
+        vm.expectRevert(abi.encodeWithSelector(KoalaBearExt6.BaseScalarOutOfRange.selector, P));
+        harness.ext6Pack6(P, 0, 0, 0, 0, 0);
+        vm.expectRevert(
+            abi.encodeWithSelector(KoalaBearExt6.BaseScalarOutOfRange.selector, type(uint32).max)
+        );
+        harness.ext6Pack6(0, 0, 0, 0, 0, type(uint32).max);
+
+        uint256 dirtyHigh = Ext6.unwrap(KoalaBearExt6.ONE) | (uint256(1) << 192);
+        vm.expectRevert(
+            abi.encodeWithSelector(KoalaBearExt6.PackedExt6OutOfRange.selector, dirtyHigh)
+        );
+        harness.ext6Validate(Ext6.wrap(dirtyHigh));
+
+        // inv(PACKED_MODULUS) cleanly reverts with ZeroExt6Inverse
+        vm.expectRevert(KoalaBearExt6.ZeroExt6Inverse.selector);
+        harness.ext6Inv(Ext6.wrap(KoalaBearExt6.PACKED_MODULUS));
     }
 
     // =========================================================================
@@ -542,9 +555,9 @@ contract SecurityStressTest is Test {
         assertEq(bytes4(err1), expectedSel, "S-01 FIXED: KeccakMerkleVerifier must emit 0xaf036cfb");
 
         // 2. StarkVerifier._hashCalldataLimbsLeaf emits exact selector 0xaf036cfb
-        // Header len for Alpha default L1-P2P profile (W=27, QCols=6, R=7, finalLen=8):
-        // 64 + (27*2 + 6)*16 + 6*32 + 8*16 + 4 = 64 + 960 + 192 + 128 + 4 = 1348 bytes
-        uint256 firstQueryTraceOffset = 1348;
+        // Header len for v0.2 default L1-P2P profile (Ext6, W=27, QCols=6, R=7, finalLen=8):
+        // 64 + (27*2 + 6)*24 + 6*32 + 8*24 + 4 = 64 + 1440 + 192 + 192 + 4 = 1892 bytes
+        uint256 firstQueryTraceOffset = 1892;
         bytes memory badProof = realProof;
         badProof[firstQueryTraceOffset] = 0x7f;
         badProof[firstQueryTraceOffset + 1] = 0x00;
@@ -556,41 +569,6 @@ contract SecurityStressTest is Test {
         );
         assertFalse(ok2, "StarkVerifier must revert on non-canonical trace limb");
         assertEq(bytes4(err2), expectedSel, "S-01 FIXED: StarkVerifier must emit 0xaf036cfb");
-    }
-
-    function test_AuditFix_S02_FriWhirCoreEnforcesExactMerklePathDepth() public {
-        // Verify FriWhirCore.verifyFri rejects mismatched Merkle path length (depth equivocation blocked!)
-        FriWhirCore.FriConfig memory cfg = FriWhirCore.FriConfig({
-            logDomainSize: 4,
-            logBlowup: 2,
-            numRounds: 2,
-            numQueries: 1,
-            powBits: 0,
-            effectiveDigestBytes: 32,
-            domainShift: 3
-        });
-        FriWhirCore.FriProof memory fp;
-        fp.layerRoots = new bytes32[](1);
-        fp.finalPolyCoeffs = new uint256[](1);
-        fp.queries = new FriWhirCore.FriQueryProof[](1);
-        fp.queries[0].evalsLo = new uint256[](2);
-        fp.queries[0].evalsHi = new uint256[](2);
-        fp.queries[0].merklePaths = new bytes32[][](2);
-        // Supply wrong depth 4 instead of expected depth 3 (curLogSize - 1 = 3)
-        fp.queries[0].merklePaths[0] = new bytes32[](4);
-        fp.queries[0].merklePaths[1] = new bytes32[](2);
-
-        vm.expectRevert(abi.encodeWithSelector(FriWhirCore.InvalidMerklePathLength.selector, 3, 4));
-        this.callVerifyFri(cfg, bytes32(0), fp);
-    }
-
-    function callVerifyFri(
-        FriWhirCore.FriConfig memory cfg,
-        bytes32 initialRoot,
-        FriWhirCore.FriProof memory fp
-    ) external pure {
-        KeccakTranscript.State memory tr = KeccakTranscript.init("s02-test");
-        FriWhirCore.verifyFri(tr, cfg, initialRoot, fp);
     }
 
     function test_AuditFix_S03_MismatchedDepthAndNoCodeVerifierRejected() public {
@@ -641,11 +619,11 @@ contract SecurityStressTest is Test {
         emit log_named_uint("S-04 fixed baseline withdraw gas", baselineGas);
         emit log_named_uint("S-04 fixed 200KB bomb withdraw gas", bombGas);
 
-        // Recipient itself pays for allocating its own 200KB return buffer (~85k gas),
-        // while StarkPool pays ZERO returndatacopy/memory-expansion overhead (down ~100k+ gas vs before)!
-        assertLt(bombGas, baselineGas + 100_000, "S-04 FIXED: StarkPool no longer copies returndata");
+        // Recipient is gas-bounded to RECIPIENT_TRANSFER_GAS_LIMIT (100k gas, OPUS-01) with ZERO returndata copy!
+        assertLt(bombGas, baselineGas + 120_000, "S-04/OPUS-01 FIXED: StarkPool bounds recipient gas & never copies returndata");
 
-        // Verify 500KB bomb does NOT OOG StarkPool under a 350k gas cap (previously OOG'd!)
+        // Verify 500KB bomb OOGs cleanly inside the 100k recipient cap under a 350k outer gas cap,
+        // settles without reverting, spends nullifier, and credits pendingWithdrawals[hugeBomb]!
         vm.prank(depositor);
         pool.deposit{ value: 0.1 ether }(_commitment(3));
         bytes32 root3 = pool.getLastRoot();
@@ -656,10 +634,7 @@ contract SecurityStressTest is Test {
                 root3, nf3, address(hugeBomb), address(0), 0, block.chainid, address(pool)
             )
         );
-        // Verify 500KB bomb succeeds under a 700k gas cap: recipient itself pays ~524k EVM memory gas to
-        // allocate its 500KB return buffer, whereas StarkPool pays ZERO returndatacopy overhead (previously
-        // StarkPool paid an additional ~524k+ gas in extract_returndata(), needing >1.15M gas and OOGing at 700k!).
-        (bool ok,) = address(pool).call{ gas: 700_000 }(
+        (bool ok,) = address(pool).call{ gas: 350_000 }(
             abi.encodeWithSelector(
                 StarkPool.withdraw.selector,
                 p3,
@@ -670,22 +645,23 @@ contract SecurityStressTest is Test {
                 0
             )
         );
-        assertTrue(ok, "S-04 FIXED: 500KB returndata bomb succeeds cleanly without StarkPool memory expansion");
+        assertTrue(ok, "S-04/OPUS-01 FIXED: 500KB bomb settles cleanly under 350k gas via bounded pull-payment");
         assertTrue(pool.isSpent(nf3));
+        assertEq(pool.pendingWithdrawals(address(hugeBomb)), 0.1 ether);
     }
 
     function test_AuditFix_S05_DomainShiftInSubgroupAndZeroPowConfigRejected() public {
         // domainShift == 1 lies inside trace subgroup H -> MUST revert!
         vm.expectRevert(StarkVerifier.InvalidConfig.selector);
-        new StarkVerifier(10, 4, 8, 40, 20, 32, 1);
+        new StarkVerifier(10, 5, 7, 33, 20, 32, 1);
 
         // Zero PoW bits -> MUST revert!
         vm.expectRevert(StarkVerifier.InvalidConfig.selector);
-        new StarkVerifier(10, 4, 8, 40, 0, 32, 3);
+        new StarkVerifier(10, 5, 7, 40, 0, 32, 3);
 
-        // Weak security floor (< 80 bits conjectured) -> MUST revert!
+        // Weak security floor (< 200 Johnson query*blowup + 2*powBits, OPUS-07) -> MUST revert!
         vm.expectRevert(StarkVerifier.InvalidConfig.selector);
-        new StarkVerifier(10, 1, 2, 1, 1, 32, 3);
+        new StarkVerifier(10, 5, 7, 31, 20, 32, 3);
     }
 
     function test_AuditFix_S06_TranscriptObserveBytesCalldataOutOfBoundsReverts() public {
@@ -705,47 +681,47 @@ contract SecurityStressTest is Test {
     // 5. StarkPool & IncrementalMerkleTree Stress Suite
     // =========================================================================
 
-    function test_StarkPool_35SequentialDepositsRingBufferRolloverAndZeroRoot() public {
+    function test_StarkPool_105SequentialDepositsRingBufferRolloverAndZeroRoot() public {
         AuditStubVerifier stub = new AuditStubVerifier();
         stub.setMerkleTreeLevels(8);
         StarkPool pool = new StarkPool(stub, 0.1 ether, 8);
         address depositor = makeAddr("stressDepositor");
-        vm.deal(depositor, 10 ether);
+        vm.deal(depositor, 20 ether);
 
-        bytes32[] memory roots = new bytes32[](36);
+        bytes32[] memory roots = new bytes32[](106);
         roots[0] = pool.getLastRoot();
         assertTrue(pool.isKnownRoot(roots[0]));
         assertFalse(pool.isKnownRoot(bytes32(0)), "zero root must NEVER be known");
 
         vm.startPrank(depositor);
-        for (uint32 i = 1; i <= 35; ++i) {
+        for (uint32 i = 1; i <= 105; ++i) {
             pool.deposit{ value: 0.1 ether }(_commitment(1000 + i));
             roots[i] = pool.getLastRoot();
             assertEq(pool.nextIndex(), i);
             assertFalse(pool.isKnownRoot(bytes32(0)), "zero root must NEVER be known after deposit");
             assertTrue(pool.isKnownRoot(roots[i]));
 
-            if (i == 29) {
-                // Buffer has 30 entries: roots[0..29] all valid
-                for (uint32 k = 0; k <= 29; ++k) {
-                    assertTrue(pool.isKnownRoot(roots[k]), "roots[0..29] must all be valid at deposit 29");
+            if (i == 99) {
+                // Buffer has 100 entries: roots[0..99] all valid
+                for (uint32 k = 0; k <= 99; ++k) {
+                    assertTrue(pool.isKnownRoot(roots[k]), "roots[0..99] must all be valid at deposit 99");
                 }
-            } else if (i == 30) {
-                // Deposit 30 overwrites slot 0 -> roots[0] MUST expire, roots[1..30] remain valid
-                assertFalse(pool.isKnownRoot(roots[0]), "root #0 must expire at deposit 30");
-                for (uint32 k = 1; k <= 30; ++k) {
-                    assertTrue(pool.isKnownRoot(roots[k]), "roots[1..30] must remain valid at deposit 30");
+            } else if (i == 100) {
+                // Deposit 100 overwrites slot 0 -> roots[0] MUST expire, roots[1..100] remain valid
+                assertFalse(pool.isKnownRoot(roots[0]), "root #0 must expire at deposit 100");
+                for (uint32 k = 1; k <= 100; ++k) {
+                    assertTrue(pool.isKnownRoot(roots[k]), "roots[1..100] must remain valid at deposit 100");
                 }
             }
         }
         vm.stopPrank();
 
-        // After 35 deposits: roots[0..5] expired, roots[6..35] valid
+        // After 105 deposits: roots[0..5] expired, roots[6..105] valid
         for (uint32 k = 0; k <= 5; ++k) {
             assertFalse(pool.isKnownRoot(roots[k]), "expired root must be rejected");
         }
-        for (uint32 k = 6; k <= 35; ++k) {
-            assertTrue(pool.isKnownRoot(roots[k]), "recent 30 roots must remain valid");
+        for (uint32 k = 6; k <= 105; ++k) {
+            assertTrue(pool.isKnownRoot(roots[k]), "recent 100 roots must remain valid");
         }
 
         // Withdrawal against expired roots[0] and roots[5] MUST revert
@@ -757,7 +733,7 @@ contract SecurityStressTest is Test {
         vm.expectRevert(abi.encodeWithSelector(StarkPool.UnknownMerkleRoot.selector, roots[5]));
         pool.withdraw(pExpired, roots[5], nfExpired, bob, payable(address(0)), 0);
 
-        // Withdrawal against oldest retained root roots[6] and latest roots[35] MUST succeed
+        // Withdrawal against oldest retained root roots[6] and latest roots[105] MUST succeed
         bytes32 nfOldest = _nullifier(501);
         bytes memory pOldest = stub.makeProof(
             IStarkVerifier.PublicInputs(roots[6], nfOldest, bob, address(0), 0, block.chainid, address(pool))
@@ -767,9 +743,9 @@ contract SecurityStressTest is Test {
 
         bytes32 nfLatest = _nullifier(502);
         bytes memory pLatest = stub.makeProof(
-            IStarkVerifier.PublicInputs(roots[35], nfLatest, bob, address(0), 0, block.chainid, address(pool))
+            IStarkVerifier.PublicInputs(roots[105], nfLatest, bob, address(0), 0, block.chainid, address(pool))
         );
-        pool.withdraw(pLatest, roots[35], nfLatest, bob, payable(address(0)), 0);
+        pool.withdraw(pLatest, roots[105], nfLatest, bob, payable(address(0)), 0);
         assertTrue(pool.isSpent(nfLatest));
         assertEq(bob.balance, 0.2 ether);
     }
@@ -791,12 +767,12 @@ contract SecurityStressTest is Test {
         pool2.deposit{ value: 0.1 ether }(_commitment(2004));
         vm.stopPrank();
 
-        // 2. Depth-20 tree boundary (2^20 = 1,048,576) via storage slot 61 (currentRootIndex|nextIndex)
+        // 2. Depth-20 tree boundary (2^20 = 1,048,576) via storage slot 131 (100 roots + 31 filledSubtrees -> currentRootIndex|nextIndex)
         stub.setMerkleTreeLevels(20);
         StarkPool pool20 = new StarkPool(stub, 0.1 ether, 20);
         uint32 lastIndex = uint32((uint256(1) << 20) - 1);
-        // Slot 61 layout: bits [0..31] = currentRootIndex (0), bits [32..63] = nextIndex (lastIndex)
-        vm.store(address(pool20), bytes32(uint256(61)), bytes32(uint256(lastIndex) << 32));
+        // Slot 131 layout: bits [0..31] = currentRootIndex (0), bits [32..63] = nextIndex (lastIndex)
+        vm.store(address(pool20), bytes32(uint256(131)), bytes32(uint256(lastIndex) << 32));
         assertEq(pool20.nextIndex(), lastIndex);
 
         // Final valid deposit at index 1,048,575 succeeds

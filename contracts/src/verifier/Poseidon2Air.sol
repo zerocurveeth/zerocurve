@@ -2,10 +2,10 @@
 pragma solidity ^0.8.28;
 
 import { KoalaBear } from "./KoalaBear.sol";
-import { KoalaBearExt4 } from "./KoalaBearExt4.sol";
+import { Ext6, KoalaBearExt6 } from "./KoalaBearExt6.sol";
 
 /// @title Poseidon2Air
-/// @notice Audit-hardened curve-free AIR constraint evaluator over KoalaBearExt4 for StarkPool v0.1's
+/// @notice Audit-hardened curve-free AIR constraint evaluator over KoalaBearExt6 for ZeroCurve v0.2's
 ///         Depth-20 Poseidon2-KoalaBear16 Privacy Pool withdrawal circuit.
 /// @dev Trace layout: N = 1024 rows (32 blocks x 32 rows/block), width W = 27 columns:
 ///      - cols 0..15:  Poseidon2-KoalaBear16 width-16 state (Plonky3 default_koalabear_poseidon2_16)
@@ -90,26 +90,26 @@ library Poseidon2Air {
     }
 
     struct _Basis {
-        uint256[32] p; // Periodic Lagrange selectors P_0(z) .. P_31(z)
-        uint256 l0;
-        uint256 l29;
-        uint256 l32;
-        uint256 l61;
-        uint256 l62;
-        uint256 l63;
-        uint256 l96;
-        uint256 l734;
-        uint256 l736;
-        uint256 zPowStride; // z^896
-        uint256 zH; // z^1024 - 1
+        Ext6[32] p; // Periodic Lagrange selectors P_0(z) .. P_31(z)
+        Ext6 l0;
+        Ext6 l29;
+        Ext6 l32;
+        Ext6 l61;
+        Ext6 l62;
+        Ext6 l63;
+        Ext6 l96;
+        Ext6 l734;
+        Ext6 l736;
+        Ext6 zPowStride; // z^896
+        Ext6 zH; // z^1024 - 1
     }
 
     /// @notice Derive the canonical 8-element KoalaBear domain tag for nullifier binding.
     /// @dev 240-bit collision resistant (8 x 30-bit limbs < 2^30 < MODULUS).
-    function domainTagExt4(uint256 chainId, address poolAddress)
+    function domainTagExt6(uint256 chainId, address poolAddress)
         internal
         pure
-        returns (uint256[8] memory tag)
+        returns (Ext6[8] memory tag)
     {
         bytes32 raw = keccak256(
             abi.encodePacked("STARK-ETH-POOL-NULLIFIER-V0.1", chainId, poolAddress)
@@ -118,16 +118,16 @@ library Poseidon2Air {
         unchecked {
             for (uint256 i = 0; i < 8; ++i) {
                 uint256 lane = (v >> (224 - (i << 5))) & 0x3fffffff;
-                tag[i] = lane << 224;
+                tag[i] = Ext6.wrap(lane);
             }
         }
     }
 
-    /// @notice Unpack a canonical 8-element KoalaBear digest (big-endian 8 x uint32) into Ext4 elements.
-    function unpackCanonicalDigestToExt4(bytes32 digest)
+    /// @notice Unpack a canonical 8-element KoalaBear digest (big-endian 8 x uint32) into Ext6 elements.
+    function unpackCanonicalDigestToExt6(bytes32 digest)
         internal
         pure
-        returns (uint256[8] memory lanes)
+        returns (Ext6[8] memory lanes)
     {
         uint256 raw = uint256(digest);
         unchecked {
@@ -136,33 +136,33 @@ library Poseidon2Air {
                 if (el >= KoalaBear.MODULUS) {
                     revert NonCanonicalDigest(digest);
                 }
-                lanes[i] = el << 224;
+                lanes[i] = Ext6.wrap(el);
             }
         }
     }
 
-    /// @notice Evaluate all Depth-20 Privacy Pool AIR constraints at OOD point `z` in F_{p^4}
+    /// @notice Evaluate all Depth-20 Privacy Pool AIR constraints at OOD point `z` in F_{p^6}
     ///         and compare against Z_H(z) * sum_{k=0..4} z^(896*k) * Q_k(z).
     function evaluateConstraintsAtOod(
-        uint256[27] memory traceCurr,
-        uint256[27] memory traceNext,
-        uint256[6] memory qCols,
+        Ext6[27] memory traceCurr,
+        Ext6[27] memory traceNext,
+        Ext6[6] memory qCols,
         PublicContext memory ctx,
-        uint256 z,
-        uint256 alpha
-    ) internal pure returns (uint256 constraintEval, uint256 quotientCheck) {
+        Ext6 z,
+        Ext6 alpha
+    ) internal pure returns (Ext6 constraintEval, Ext6 quotientCheck) {
         _Basis memory basis = _computeBasis(z);
 
         // Quotient reconstruction across 5 overlapping chunks Q_0..Q_4 (stride = 896);
         // qCols[5] is the dedicated FRI/DEEP masking polynomial M(z) (excluded from AIR identity).
-        uint256 qEval = qCols[4];
-        qEval = KoalaBearExt4.add(KoalaBearExt4.mul(qEval, basis.zPowStride), qCols[3]);
-        qEval = KoalaBearExt4.add(KoalaBearExt4.mul(qEval, basis.zPowStride), qCols[2]);
-        qEval = KoalaBearExt4.add(KoalaBearExt4.mul(qEval, basis.zPowStride), qCols[1]);
-        qEval = KoalaBearExt4.add(KoalaBearExt4.mul(qEval, basis.zPowStride), qCols[0]);
-        quotientCheck = KoalaBearExt4.mul(basis.zH, qEval);
+        Ext6 qEval = qCols[4];
+        qEval = KoalaBearExt6.add(KoalaBearExt6.mul(qEval, basis.zPowStride), qCols[3]);
+        qEval = KoalaBearExt6.add(KoalaBearExt6.mul(qEval, basis.zPowStride), qCols[2]);
+        qEval = KoalaBearExt6.add(KoalaBearExt6.mul(qEval, basis.zPowStride), qCols[1]);
+        qEval = KoalaBearExt6.add(KoalaBearExt6.mul(qEval, basis.zPowStride), qCols[0]);
+        quotientCheck = KoalaBearExt6.mul(basis.zH, qEval);
 
-        uint256 acc = _evalControlAndBoundary(traceCurr, traceNext, ctx, basis, z, alpha);
+        Ext6 acc = _evalControlAndBoundary(traceCurr, traceNext, ctx, basis, z, alpha);
         acc = _evalSpongeAndMerkleAux(traceCurr, traceNext, basis, alpha, acc);
         acc = _evalPoseidon2Transitions(traceCurr, traceNext, basis, alpha, acc);
         acc = _evalCarryAndMerkleChain(traceCurr, traceNext, ctx, basis, z, alpha, acc);
@@ -171,85 +171,85 @@ library Poseidon2Air {
     }
 
     function _evalControlAndBoundary(
-        uint256[27] memory tc,
-        uint256[27] memory tn,
+        Ext6[27] memory tc,
+        Ext6[27] memory tn,
         PublicContext memory ctx,
         _Basis memory basis,
-        uint256 z,
-        uint256 alpha
-    ) private pure returns (uint256 acc) {
-        uint256 active = tc[COL_ACTIVE];
-        uint256 isMerkle = tc[COL_IS_MERKLE];
-        uint256 oneMinusMerkle = KoalaBearExt4.sub(KoalaBearExt4.ONE, isMerkle);
-        uint256 pathBit = tc[COL_PATH_BIT];
+        Ext6 z,
+        Ext6 alpha
+    ) private pure returns (Ext6 acc) {
+        Ext6 active = tc[COL_ACTIVE];
+        Ext6 isMerkle = tc[COL_IS_MERKLE];
+        Ext6 oneMinusMerkle = KoalaBearExt6.sub(KoalaBearExt6.ONE, isMerkle);
+        Ext6 pathBit = tc[COL_PATH_BIT];
 
         // 1. Control booleanity: active, is_merkle, active * path_bit
-        acc = _fold(acc, alpha, KoalaBearExt4.mul(active, KoalaBearExt4.sub(KoalaBearExt4.ONE, active)));
-        acc = _fold(acc, alpha, KoalaBearExt4.mul(isMerkle, oneMinusMerkle));
+        acc = _fold(acc, alpha, KoalaBearExt6.mul(active, KoalaBearExt6.sub(KoalaBearExt6.ONE, active)));
+        acc = _fold(acc, alpha, KoalaBearExt6.mul(isMerkle, oneMinusMerkle));
         acc = _fold(
             acc,
             alpha,
-            KoalaBearExt4.mul(
-                active, KoalaBearExt4.mul(pathBit, KoalaBearExt4.sub(KoalaBearExt4.ONE, pathBit))
+            KoalaBearExt6.mul(
+                active, KoalaBearExt6.mul(pathBit, KoalaBearExt6.sub(KoalaBearExt6.ONE, pathBit))
             )
         );
 
         // 2. active schedule: 1 on rows 0..735, 0 on rows 736..1023
-        acc = _fold(acc, alpha, KoalaBearExt4.mul(basis.l0, KoalaBearExt4.sub(active, KoalaBearExt4.ONE)));
-        acc = _fold(acc, alpha, KoalaBearExt4.mul(basis.l736, active));
-        uint256 zMinusG735 = KoalaBearExt4.sub(z, KoalaBearExt4.fromBase(G_735));
-        uint256 zMinusG1023 = KoalaBearExt4.sub(z, KoalaBearExt4.fromBase(G_1023));
+        acc = _fold(acc, alpha, KoalaBearExt6.mul(basis.l0, KoalaBearExt6.sub(active, KoalaBearExt6.ONE)));
+        acc = _fold(acc, alpha, KoalaBearExt6.mul(basis.l736, active));
+        Ext6 zMinusG735 = KoalaBearExt6.sub(z, Ext6.wrap(G_735));
+        Ext6 zMinusG1023 = KoalaBearExt6.sub(z, Ext6.wrap(G_1023));
         acc = _fold(
             acc,
             alpha,
-            KoalaBearExt4.mul(
-                KoalaBearExt4.mul(zMinusG735, zMinusG1023), KoalaBearExt4.sub(tn[COL_ACTIVE], active)
+            KoalaBearExt6.mul(
+                KoalaBearExt6.mul(zMinusG735, zMinusG1023), KoalaBearExt6.sub(tn[COL_ACTIVE], active)
             )
         );
 
         // 3. is_merkle schedule: 0 on rows 0..95 & 736..1023, 1 on rows 96..735
-        acc = _fold(acc, alpha, KoalaBearExt4.mul(basis.l0, isMerkle));
-        acc = _fold(acc, alpha, KoalaBearExt4.mul(basis.l96, KoalaBearExt4.sub(isMerkle, KoalaBearExt4.ONE)));
-        acc = _fold(acc, alpha, KoalaBearExt4.mul(basis.l736, isMerkle));
-        uint256 zMinusG95 = KoalaBearExt4.sub(z, KoalaBearExt4.fromBase(G_95));
+        acc = _fold(acc, alpha, KoalaBearExt6.mul(basis.l0, isMerkle));
+        acc = _fold(acc, alpha, KoalaBearExt6.mul(basis.l96, KoalaBearExt6.sub(isMerkle, KoalaBearExt6.ONE)));
+        acc = _fold(acc, alpha, KoalaBearExt6.mul(basis.l736, isMerkle));
+        Ext6 zMinusG95 = KoalaBearExt6.sub(z, Ext6.wrap(G_95));
         acc = _fold(
             acc,
             alpha,
-            KoalaBearExt4.mul(
-                KoalaBearExt4.mul(zMinusG95, zMinusG735), KoalaBearExt4.sub(tn[COL_IS_MERKLE], isMerkle)
+            KoalaBearExt6.mul(
+                KoalaBearExt6.mul(zMinusG95, zMinusG735), KoalaBearExt6.sub(tn[COL_IS_MERKLE], isMerkle)
             )
         );
 
         // 4. Block 0: Nullifier hash with Davies-Meyer feed-forward
-        uint256[8] memory tag = domainTagExt4(ctx.chainId, ctx.poolAddress);
-        uint256[8] memory nulLanes = unpackCanonicalDigestToExt4(ctx.nullifierHash);
+        Ext6[8] memory tag = domainTagExt6(ctx.chainId, ctx.poolAddress);
+        Ext6[8] memory nulLanes = unpackCanonicalDigestToExt6(ctx.nullifierHash);
         unchecked {
             for (uint256 i = 0; i < 8; ++i) {
-                acc = _fold(acc, alpha, KoalaBearExt4.mul(basis.l0, KoalaBearExt4.sub(tc[8 + i], tag[i])));
+                acc = _fold(acc, alpha, KoalaBearExt6.mul(basis.l0, KoalaBearExt6.sub(tc[8 + i], tag[i])));
             }
             for (uint256 i = 0; i < 8; ++i) {
                 acc = _fold(
                     acc,
                     alpha,
-                    KoalaBearExt4.mul(basis.l0, KoalaBearExt4.sub(tc[COL_AUX_START + i], tc[i]))
+                    KoalaBearExt6.mul(basis.l0, KoalaBearExt6.sub(tc[COL_AUX_START + i], tc[i]))
                 );
             }
             for (uint256 i = 0; i < 8; ++i) {
-                uint256 ffOut = KoalaBearExt4.add(KoalaBearExt4.add(tc[i], tc[COL_AUX_START + i]), tag[i]);
-                acc = _fold(acc, alpha, KoalaBearExt4.mul(basis.l29, KoalaBearExt4.sub(ffOut, nulLanes[i])));
+                Ext6 ffOut = KoalaBearExt6.add(KoalaBearExt6.add(tc[i], tc[COL_AUX_START + i]), tag[i]);
+                acc = _fold(acc, alpha, KoalaBearExt6.mul(basis.l29, KoalaBearExt6.sub(ffOut, nulLanes[i])));
             }
 
             // 5. Aux carry on non-Merkle active rows (0..62 and 64..94)
-            uint256 zMinusG63 = KoalaBearExt4.sub(z, KoalaBearExt4.fromBase(G_63));
-            uint256 nulCarrySel = KoalaBearExt4.mul(
-                KoalaBearExt4.mul(active, oneMinusMerkle), KoalaBearExt4.mul(zMinusG63, zMinusG95)
+            Ext6 zMinusG63 = KoalaBearExt6.sub(z, Ext6.wrap(G_63));
+            Ext6 nulCarrySel = KoalaBearExt6.mul(
+                KoalaBearExt6.mul(active, oneMinusMerkle), KoalaBearExt6.mul(zMinusG63, zMinusG95)
             );
             for (uint256 i = 0; i < 8; ++i) {
                 acc = _fold(
                     acc,
                     alpha,
-                    KoalaBearExt4.mul(
-                        nulCarrySel, KoalaBearExt4.sub(tn[COL_AUX_START + i], tc[COL_AUX_START + i])
+                    KoalaBearExt6.mul(
+                        nulCarrySel, KoalaBearExt6.sub(tn[COL_AUX_START + i], tc[COL_AUX_START + i])
                     )
                 );
             }
@@ -257,52 +257,52 @@ library Poseidon2Air {
     }
 
     function _evalSpongeAndMerkleAux(
-        uint256[27] memory tc,
-        uint256[27] memory tn,
+        Ext6[27] memory tc,
+        Ext6[27] memory tn,
         _Basis memory basis,
-        uint256 alpha,
-        uint256 acc
-    ) private pure returns (uint256) {
+        Ext6 alpha,
+        Ext6 acc
+    ) private pure returns (Ext6) {
         // 6. Commitment Sponge Block 1 -> Block 2
-        uint256[8] memory ivCommit = unpackCanonicalDigestToExt4(IV_COMMIT_PACKED);
-        uint256 capCarrySel = KoalaBearExt4.add(basis.l61, basis.l62);
+        Ext6[8] memory ivCommit = unpackCanonicalDigestToExt6(IV_COMMIT_PACKED);
+        Ext6 capCarrySel = KoalaBearExt6.add(basis.l61, basis.l62);
         unchecked {
             for (uint256 i = 0; i < 8; ++i) {
-                acc = _fold(acc, alpha, KoalaBearExt4.mul(basis.l32, KoalaBearExt4.sub(tc[8 + i], ivCommit[i])));
+                acc = _fold(acc, alpha, KoalaBearExt6.mul(basis.l32, KoalaBearExt6.sub(tc[8 + i], ivCommit[i])));
             }
             for (uint256 i = 0; i < 8; ++i) {
-                acc = _fold(acc, alpha, KoalaBearExt4.mul(capCarrySel, KoalaBearExt4.sub(tn[8 + i], tc[8 + i])));
+                acc = _fold(acc, alpha, KoalaBearExt6.mul(capCarrySel, KoalaBearExt6.sub(tn[8 + i], tc[8 + i])));
             }
             for (uint256 i = 0; i < 8; ++i) {
-                uint256 absorbed = KoalaBearExt4.add(tc[i], tc[COL_AUX_START + i]);
-                acc = _fold(acc, alpha, KoalaBearExt4.mul(basis.l63, KoalaBearExt4.sub(tn[i], absorbed)));
+                Ext6 absorbed = KoalaBearExt6.add(tc[i], tc[COL_AUX_START + i]);
+                acc = _fold(acc, alpha, KoalaBearExt6.mul(basis.l63, KoalaBearExt6.sub(tn[i], absorbed)));
             }
             for (uint256 i = 0; i < 8; ++i) {
-                acc = _fold(acc, alpha, KoalaBearExt4.mul(basis.l63, KoalaBearExt4.sub(tn[8 + i], tc[8 + i])));
+                acc = _fold(acc, alpha, KoalaBearExt6.mul(basis.l63, KoalaBearExt6.sub(tn[8 + i], tc[8 + i])));
             }
 
             // 7. Merkle Davies-Meyer feed-forward aux capture (Step 0) & carry (Steps 0..28)
-            uint256 isMerkle = tc[COL_IS_MERKLE];
-            uint256 merkleCapSel = KoalaBearExt4.mul(isMerkle, basis.p[0]);
+            Ext6 isMerkle = tc[COL_IS_MERKLE];
+            Ext6 merkleCapSel = KoalaBearExt6.mul(isMerkle, basis.p[0]);
             for (uint256 i = 0; i < 8; ++i) {
-                uint256 lrSum = KoalaBearExt4.add(tc[i], tc[8 + i]);
+                Ext6 lrSum = KoalaBearExt6.add(tc[i], tc[8 + i]);
                 acc = _fold(
                     acc,
                     alpha,
-                    KoalaBearExt4.mul(merkleCapSel, KoalaBearExt4.sub(tc[COL_AUX_START + i], lrSum))
+                    KoalaBearExt6.mul(merkleCapSel, KoalaBearExt6.sub(tc[COL_AUX_START + i], lrSum))
                 );
             }
-            uint256 notTail = KoalaBearExt4.sub(
-                KoalaBearExt4.ONE,
-                KoalaBearExt4.add(KoalaBearExt4.add(basis.p[29], basis.p[30]), basis.p[31])
+            Ext6 notTail = KoalaBearExt6.sub(
+                KoalaBearExt6.ONE,
+                KoalaBearExt6.add(KoalaBearExt6.add(basis.p[29], basis.p[30]), basis.p[31])
             );
-            uint256 merkleAuxCarrySel = KoalaBearExt4.mul(isMerkle, notTail);
+            Ext6 merkleAuxCarrySel = KoalaBearExt6.mul(isMerkle, notTail);
             for (uint256 i = 0; i < 8; ++i) {
                 acc = _fold(
                     acc,
                     alpha,
-                    KoalaBearExt4.mul(
-                        merkleAuxCarrySel, KoalaBearExt4.sub(tn[COL_AUX_START + i], tc[COL_AUX_START + i])
+                    KoalaBearExt6.mul(
+                        merkleAuxCarrySel, KoalaBearExt6.sub(tn[COL_AUX_START + i], tc[COL_AUX_START + i])
                     )
                 );
             }
@@ -311,28 +311,28 @@ library Poseidon2Air {
     }
 
     function _evalPoseidon2Transitions(
-        uint256[27] memory tc,
-        uint256[27] memory tn,
+        Ext6[27] memory tc,
+        Ext6[27] memory tn,
         _Basis memory basis,
-        uint256 alpha,
-        uint256 acc
-    ) private pure returns (uint256) {
-        uint256 active = tc[COL_ACTIVE];
+        Ext6 alpha,
+        Ext6 acc
+    ) private pure returns (Ext6) {
+        Ext6 active = tc[COL_ACTIVE];
 
         // 8. Step 0: Initial External MDS light layer (NO S-box, NO RC)
         {
-            uint256[16] memory initState;
+            Ext6[16] memory initState;
             unchecked {
                 for (uint256 j = 0; j < 16; ++j) {
                     initState[j] = tc[j];
                 }
             }
-            uint256[16] memory initOut = _mdsLight16(initState);
-            uint256 initSel = KoalaBearExt4.mul(active, basis.p[0]);
+            Ext6[16] memory initOut = _mdsLight16(initState);
+            Ext6 initSel = KoalaBearExt6.mul(active, basis.p[0]);
             unchecked {
                 for (uint256 j = 0; j < 16; ++j) {
                     acc = _fold(
-                        acc, alpha, KoalaBearExt4.mul(initSel, KoalaBearExt4.sub(tn[j], initOut[j]))
+                        acc, alpha, KoalaBearExt6.mul(initSel, KoalaBearExt6.sub(tn[j], initOut[j]))
                     );
                 }
             }
@@ -340,29 +340,29 @@ library Poseidon2Air {
 
         // 9. External rounds (steps 1..4 and 25..28)
         {
-            uint256 isExt = KoalaBearExt4.add(
-                KoalaBearExt4.add(
-                    KoalaBearExt4.add(basis.p[1], basis.p[2]),
-                    KoalaBearExt4.add(basis.p[3], basis.p[4])
+            Ext6 isExt = KoalaBearExt6.add(
+                KoalaBearExt6.add(
+                    KoalaBearExt6.add(basis.p[1], basis.p[2]),
+                    KoalaBearExt6.add(basis.p[3], basis.p[4])
                 ),
-                KoalaBearExt4.add(
-                    KoalaBearExt4.add(basis.p[25], basis.p[26]),
-                    KoalaBearExt4.add(basis.p[27], basis.p[28])
+                KoalaBearExt6.add(
+                    KoalaBearExt6.add(basis.p[25], basis.p[26]),
+                    KoalaBearExt6.add(basis.p[27], basis.p[28])
                 )
             );
-            uint256[16] memory extRc = _evalExternalRoundConstants(basis.p);
-            uint256[16] memory sboxOut;
+            Ext6[16] memory extRc = _evalExternalRoundConstants(basis.p);
+            Ext6[16] memory sboxOut;
             unchecked {
                 for (uint256 j = 0; j < 16; ++j) {
-                    sboxOut[j] = _cubeExt4(KoalaBearExt4.add(tc[j], extRc[j]));
+                    sboxOut[j] = KoalaBearExt6.cube(KoalaBearExt6.add(tc[j], extRc[j]));
                 }
             }
-            uint256[16] memory extOut = _mdsLight16(sboxOut);
-            uint256 extSel = KoalaBearExt4.mul(active, isExt);
+            Ext6[16] memory extOut = _mdsLight16(sboxOut);
+            Ext6 extSel = KoalaBearExt6.mul(active, isExt);
             unchecked {
                 for (uint256 j = 0; j < 16; ++j) {
                     acc = _fold(
-                        acc, alpha, KoalaBearExt4.mul(extSel, KoalaBearExt4.sub(tn[j], extOut[j]))
+                        acc, alpha, KoalaBearExt6.mul(extSel, KoalaBearExt6.sub(tn[j], extOut[j]))
                     );
                 }
             }
@@ -370,21 +370,21 @@ library Poseidon2Air {
 
         // 10. Internal rounds (steps 5..24)
         {
-            uint256 isInt = 0;
-            uint256 rcInt0 = 0;
+            Ext6 isInt = KoalaBearExt6.ZERO;
+            Ext6 rcInt0 = KoalaBearExt6.ZERO;
             unchecked {
                 for (uint256 r = 0; r < 20; ++r) {
-                    uint256 ps = basis.p[5 + r];
-                    isInt = KoalaBearExt4.add(isInt, ps);
-                    rcInt0 = KoalaBearExt4.add(rcInt0, KoalaBearExt4.mulBase(ps, _getInternalRc(r)));
+                    Ext6 ps = basis.p[5 + r];
+                    isInt = KoalaBearExt6.add(isInt, ps);
+                    rcInt0 = KoalaBearExt6.add(rcInt0, KoalaBearExt6.mulBase(ps, _getInternalRc(r)));
                 }
             }
-            uint256[16] memory intOut = _internalRoundStep(tc, rcInt0);
-            uint256 intSel = KoalaBearExt4.mul(active, isInt);
+            Ext6[16] memory intOut = _internalRoundStep(tc, rcInt0);
+            Ext6 intSel = KoalaBearExt6.mul(active, isInt);
             unchecked {
                 for (uint256 j = 0; j < 16; ++j) {
                     acc = _fold(
-                        acc, alpha, KoalaBearExt4.mul(intSel, KoalaBearExt4.sub(tn[j], intOut[j]))
+                        acc, alpha, KoalaBearExt6.mul(intSel, KoalaBearExt6.sub(tn[j], intOut[j]))
                     );
                 }
             }
@@ -394,60 +394,60 @@ library Poseidon2Air {
     }
 
     function _evalCarryAndMerkleChain(
-        uint256[27] memory tc,
-        uint256[27] memory tn,
+        Ext6[27] memory tc,
+        Ext6[27] memory tn,
         PublicContext memory ctx,
         _Basis memory basis,
-        uint256 z,
-        uint256 alpha,
-        uint256 acc
-    ) private pure returns (uint256) {
-        uint256 active = tc[COL_ACTIVE];
-        uint256 isMerkle = tc[COL_IS_MERKLE];
-        uint256 oneMinusMerkle = KoalaBearExt4.sub(KoalaBearExt4.ONE, isMerkle);
+        Ext6 z,
+        Ext6 alpha,
+        Ext6 acc
+    ) private pure returns (Ext6) {
+        Ext6 active = tc[COL_ACTIVE];
+        Ext6 isMerkle = tc[COL_IS_MERKLE];
+        Ext6 oneMinusMerkle = KoalaBearExt6.sub(KoalaBearExt6.ONE, isMerkle);
 
         // 11. Step 29 -> 30 -> 31 digest finalization & carry
-        uint256 nonMerkle29 = KoalaBearExt4.mul(KoalaBearExt4.mul(active, oneMinusMerkle), basis.p[29]);
-        uint256 merkle29 = KoalaBearExt4.mul(isMerkle, basis.p[29]);
-        uint256 carry30 = KoalaBearExt4.mul(active, basis.p[30]);
+        Ext6 nonMerkle29 = KoalaBearExt6.mul(KoalaBearExt6.mul(active, oneMinusMerkle), basis.p[29]);
+        Ext6 merkle29 = KoalaBearExt6.mul(isMerkle, basis.p[29]);
+        Ext6 carry30 = KoalaBearExt6.mul(active, basis.p[30]);
         unchecked {
             for (uint256 i = 0; i < 8; ++i) {
-                acc = _fold(acc, alpha, KoalaBearExt4.mul(nonMerkle29, KoalaBearExt4.sub(tn[i], tc[i])));
+                acc = _fold(acc, alpha, KoalaBearExt6.mul(nonMerkle29, KoalaBearExt6.sub(tn[i], tc[i])));
                 acc = _fold(
                     acc,
                     alpha,
-                    KoalaBearExt4.mul(
-                        merkle29, KoalaBearExt4.sub(tn[i], KoalaBearExt4.add(tc[i], tc[COL_AUX_START + i]))
+                    KoalaBearExt6.mul(
+                        merkle29, KoalaBearExt6.sub(tn[i], KoalaBearExt6.add(tc[i], tc[COL_AUX_START + i]))
                     )
                 );
-                acc = _fold(acc, alpha, KoalaBearExt4.mul(carry30, KoalaBearExt4.sub(tn[i], tc[i])));
+                acc = _fold(acc, alpha, KoalaBearExt6.mul(carry30, KoalaBearExt6.sub(tn[i], tc[i])));
             }
         }
 
         // 12. Inter-block Merkle chaining at Step 31 of Blocks 2..21 (rows 95..703)
-        uint256 zMinusG31 = KoalaBearExt4.sub(z, KoalaBearExt4.fromBase(G_31));
-        uint256 zMinusG63 = KoalaBearExt4.sub(z, KoalaBearExt4.fromBase(G_63));
-        uint256 zMinusG735 = KoalaBearExt4.sub(z, KoalaBearExt4.fromBase(G_735));
-        uint256 chainSel = KoalaBearExt4.mul(
-            KoalaBearExt4.mul(active, basis.p[31]),
-            KoalaBearExt4.mul(KoalaBearExt4.mul(zMinusG31, zMinusG63), zMinusG735)
+        Ext6 zMinusG31 = KoalaBearExt6.sub(z, Ext6.wrap(G_31));
+        Ext6 zMinusG63 = KoalaBearExt6.sub(z, Ext6.wrap(G_63));
+        Ext6 zMinusG735 = KoalaBearExt6.sub(z, Ext6.wrap(G_735));
+        Ext6 chainSel = KoalaBearExt6.mul(
+            KoalaBearExt6.mul(active, basis.p[31]),
+            KoalaBearExt6.mul(KoalaBearExt6.mul(zMinusG31, zMinusG63), zMinusG735)
         );
-        uint256 pathBit = tc[COL_PATH_BIT];
-        uint256 selLeft = KoalaBearExt4.mul(chainSel, KoalaBearExt4.sub(KoalaBearExt4.ONE, pathBit));
-        uint256 selRight = KoalaBearExt4.mul(chainSel, pathBit);
+        Ext6 pathBit = tc[COL_PATH_BIT];
+        Ext6 selLeft = KoalaBearExt6.mul(chainSel, KoalaBearExt6.sub(KoalaBearExt6.ONE, pathBit));
+        Ext6 selRight = KoalaBearExt6.mul(chainSel, pathBit);
 
         unchecked {
             for (uint256 i = 0; i < 8; ++i) {
-                acc = _fold(acc, alpha, KoalaBearExt4.mul(selLeft, KoalaBearExt4.sub(tn[i], tc[i])));
+                acc = _fold(acc, alpha, KoalaBearExt6.mul(selLeft, KoalaBearExt6.sub(tn[i], tc[i])));
             }
             for (uint256 i = 0; i < 8; ++i) {
-                acc = _fold(acc, alpha, KoalaBearExt4.mul(selRight, KoalaBearExt4.sub(tn[8 + i], tc[i])));
+                acc = _fold(acc, alpha, KoalaBearExt6.mul(selRight, KoalaBearExt6.sub(tn[8 + i], tc[i])));
             }
 
             // 13. Row 734 (Block 22 Step 30): state[0..7] == publicInputs.root
-            uint256[8] memory rootLanes = unpackCanonicalDigestToExt4(ctx.root);
+            Ext6[8] memory rootLanes = unpackCanonicalDigestToExt6(ctx.root);
             for (uint256 i = 0; i < 8; ++i) {
-                acc = _fold(acc, alpha, KoalaBearExt4.mul(basis.l734, KoalaBearExt4.sub(tc[i], rootLanes[i])));
+                acc = _fold(acc, alpha, KoalaBearExt6.mul(basis.l734, KoalaBearExt6.sub(tc[i], rootLanes[i])));
             }
         }
 
@@ -455,87 +455,87 @@ library Poseidon2Air {
     }
 
     /// @notice Compute all 32 periodic Lagrange selectors P_0(z)..P_31(z) and 9 boundary
-    ///         Lagrange selectors using ONE Ext4 batch inversion.
-    function _computeBasis(uint256 z) private pure returns (_Basis memory b) {
+    ///         Lagrange selectors using ONE Ext6 batch inversion.
+    function _computeBasis(Ext6 z) private pure returns (_Basis memory b) {
         // zeta = z^32 (5 squarings), z128 = zeta^4, z256 = z128^2, z512 = z256^2,
         // zPowStride = z^896 = z512 * z256 * z128, zPowN = z^1024 = z512^2
-        uint256 zeta = z;
+        Ext6 zeta = z;
         unchecked {
             for (uint256 i = 0; i < 5; ++i) {
-                zeta = KoalaBearExt4.square(zeta);
+                zeta = KoalaBearExt6.square(zeta);
             }
         }
-        uint256 z128 = KoalaBearExt4.square(KoalaBearExt4.square(zeta));
-        uint256 z256 = KoalaBearExt4.square(z128);
-        uint256 z512 = KoalaBearExt4.square(z256);
-        b.zPowStride = KoalaBearExt4.mul(KoalaBearExt4.mul(z512, z256), z128);
-        uint256 zPowN = KoalaBearExt4.square(z512);
-        b.zH = KoalaBearExt4.sub(zPowN, KoalaBearExt4.ONE);
+        Ext6 z128 = KoalaBearExt6.square(KoalaBearExt6.square(zeta));
+        Ext6 z256 = KoalaBearExt6.square(z128);
+        Ext6 z512 = KoalaBearExt6.square(z256);
+        b.zPowStride = KoalaBearExt6.mul(KoalaBearExt6.mul(z512, z256), z128);
+        Ext6 zPowN = KoalaBearExt6.square(z512);
+        b.zH = KoalaBearExt6.sub(zPowN, KoalaBearExt6.ONE);
 
         // Collect 41 denominators for single Montgomery batch inversion
-        uint256[41] memory denoms;
-        uint256[41] memory prefix;
+        Ext6[41] memory denoms;
+        Ext6[41] memory prefix;
         uint256[32] memory omegaPows;
 
         uint256 wPow = 1;
         unchecked {
             for (uint256 s = 0; s < 32; ++s) {
                 omegaPows[s] = wPow;
-                denoms[s] = KoalaBearExt4.sub(zeta, wPow << 224);
+                denoms[s] = KoalaBearExt6.sub(zeta, Ext6.wrap(wPow));
                 wPow = KoalaBear.mul(wPow, OMEGA_32);
             }
         }
-        denoms[32] = KoalaBearExt4.sub(z, KoalaBearExt4.ONE);
-        denoms[33] = KoalaBearExt4.sub(z, G_29 << 224);
-        denoms[34] = KoalaBearExt4.sub(z, G_32 << 224);
-        denoms[35] = KoalaBearExt4.sub(z, G_61 << 224);
-        denoms[36] = KoalaBearExt4.sub(z, G_62 << 224);
-        denoms[37] = KoalaBearExt4.sub(z, G_63 << 224);
-        denoms[38] = KoalaBearExt4.sub(z, G_96 << 224);
-        denoms[39] = KoalaBearExt4.sub(z, G_734 << 224);
-        denoms[40] = KoalaBearExt4.sub(z, G_736 << 224);
+        denoms[32] = KoalaBearExt6.sub(z, KoalaBearExt6.ONE);
+        denoms[33] = KoalaBearExt6.sub(z, Ext6.wrap(G_29));
+        denoms[34] = KoalaBearExt6.sub(z, Ext6.wrap(G_32));
+        denoms[35] = KoalaBearExt6.sub(z, Ext6.wrap(G_61));
+        denoms[36] = KoalaBearExt6.sub(z, Ext6.wrap(G_62));
+        denoms[37] = KoalaBearExt6.sub(z, Ext6.wrap(G_63));
+        denoms[38] = KoalaBearExt6.sub(z, Ext6.wrap(G_96));
+        denoms[39] = KoalaBearExt6.sub(z, Ext6.wrap(G_734));
+        denoms[40] = KoalaBearExt6.sub(z, Ext6.wrap(G_736));
 
         prefix[0] = denoms[0];
         unchecked {
             for (uint256 i = 1; i < 41; ++i) {
-                prefix[i] = KoalaBearExt4.mul(prefix[i - 1], denoms[i]);
+                prefix[i] = KoalaBearExt6.mul(prefix[i - 1], denoms[i]);
             }
         }
 
-        // Single Ext4 inversion for all 41 denominators!
-        uint256 invAll = KoalaBearExt4.inv(prefix[40]);
-        uint256[41] memory invs;
+        // Single Ext6 inversion for all 41 denominators!
+        Ext6 invAll = KoalaBearExt6.inv(prefix[40]);
+        Ext6[41] memory invs;
         unchecked {
             for (uint256 i = 40; i > 0; --i) {
-                invs[i] = KoalaBearExt4.mul(invAll, prefix[i - 1]);
-                invAll = KoalaBearExt4.mul(invAll, denoms[i]);
+                invs[i] = KoalaBearExt6.mul(invAll, prefix[i - 1]);
+                invAll = KoalaBearExt6.mul(invAll, denoms[i]);
             }
         }
         invs[0] = invAll;
 
-        uint256 zHInv32 = KoalaBearExt4.mulBase(b.zH, INV_32);
+        Ext6 zHInv32 = KoalaBearExt6.mulBase(b.zH, INV_32);
         unchecked {
             for (uint256 s = 0; s < 32; ++s) {
-                b.p[s] = KoalaBearExt4.mul(KoalaBearExt4.mulBase(invs[s], omegaPows[s]), zHInv32);
+                b.p[s] = KoalaBearExt6.mul(KoalaBearExt6.mulBase(invs[s], omegaPows[s]), zHInv32);
             }
         }
 
-        uint256 zHInvN = KoalaBearExt4.mulBase(b.zH, INV_1024);
-        b.l0 = KoalaBearExt4.mul(invs[32], zHInvN);
-        b.l29 = KoalaBearExt4.mul(KoalaBearExt4.mulBase(invs[33], G_29), zHInvN);
-        b.l32 = KoalaBearExt4.mul(KoalaBearExt4.mulBase(invs[34], G_32), zHInvN);
-        b.l61 = KoalaBearExt4.mul(KoalaBearExt4.mulBase(invs[35], G_61), zHInvN);
-        b.l62 = KoalaBearExt4.mul(KoalaBearExt4.mulBase(invs[36], G_62), zHInvN);
-        b.l63 = KoalaBearExt4.mul(KoalaBearExt4.mulBase(invs[37], G_63), zHInvN);
-        b.l96 = KoalaBearExt4.mul(KoalaBearExt4.mulBase(invs[38], G_96), zHInvN);
-        b.l734 = KoalaBearExt4.mul(KoalaBearExt4.mulBase(invs[39], G_734), zHInvN);
-        b.l736 = KoalaBearExt4.mul(KoalaBearExt4.mulBase(invs[40], G_736), zHInvN);
+        Ext6 zHInvN = KoalaBearExt6.mulBase(b.zH, INV_1024);
+        b.l0 = KoalaBearExt6.mul(invs[32], zHInvN);
+        b.l29 = KoalaBearExt6.mul(KoalaBearExt6.mulBase(invs[33], G_29), zHInvN);
+        b.l32 = KoalaBearExt6.mul(KoalaBearExt6.mulBase(invs[34], G_32), zHInvN);
+        b.l61 = KoalaBearExt6.mul(KoalaBearExt6.mulBase(invs[35], G_61), zHInvN);
+        b.l62 = KoalaBearExt6.mul(KoalaBearExt6.mulBase(invs[36], G_62), zHInvN);
+        b.l63 = KoalaBearExt6.mul(KoalaBearExt6.mulBase(invs[37], G_63), zHInvN);
+        b.l96 = KoalaBearExt6.mul(KoalaBearExt6.mulBase(invs[38], G_96), zHInvN);
+        b.l734 = KoalaBearExt6.mul(KoalaBearExt6.mulBase(invs[39], G_734), zHInvN);
+        b.l736 = KoalaBearExt6.mul(KoalaBearExt6.mulBase(invs[40], G_736), zHInvN);
     }
 
-    function _evalExternalRoundConstants(uint256[32] memory p)
+    function _evalExternalRoundConstants(Ext6[32] memory p)
         private
         pure
-        returns (uint256[16] memory rc)
+        returns (Ext6[16] memory rc)
     {
         _accumPackedRc8(rc, 0, RC_INIT_0_LO, p[1]);
         _accumPackedRc8(rc, 8, RC_INIT_0_HI, p[1]);
@@ -557,16 +557,16 @@ library Poseidon2Air {
     }
 
     function _accumPackedRc8(
-        uint256[16] memory rc,
+        Ext6[16] memory rc,
         uint256 baseOffset,
         uint256 packedWord,
-        uint256 weight
+        Ext6 weight
     ) private pure {
         unchecked {
             for (uint256 i = 0; i < 8; ++i) {
                 uint256 c = (packedWord >> (i << 5)) & 0xffffffff;
-                rc[baseOffset + i] = KoalaBearExt4.add(
-                    rc[baseOffset + i], KoalaBearExt4.mulBase(weight, c)
+                rc[baseOffset + i] = KoalaBearExt6.add(
+                    rc[baseOffset + i], KoalaBearExt6.mulBase(weight, c)
                 );
             }
         }
@@ -584,44 +584,44 @@ library Poseidon2Air {
         }
     }
 
-    function _mdsLight16(uint256[16] memory s) private pure returns (uint256[16] memory out) {
-        uint256[4] memory colSums;
+    function _mdsLight16(Ext6[16] memory s) private pure returns (Ext6[16] memory out) {
+        Ext6[4] memory colSums;
         unchecked {
             for (uint256 chunk = 0; chunk < 4; ++chunk) {
                 uint256 b = chunk * 4;
-                (uint256 y0, uint256 y1, uint256 y2, uint256 y3) =
+                (Ext6 y0, Ext6 y1, Ext6 y2, Ext6 y3) =
                     _mds4(s[b], s[b + 1], s[b + 2], s[b + 3]);
                 out[b] = y0;
                 out[b + 1] = y1;
                 out[b + 2] = y2;
                 out[b + 3] = y3;
-                colSums[0] = KoalaBearExt4.add(colSums[0], y0);
-                colSums[1] = KoalaBearExt4.add(colSums[1], y1);
-                colSums[2] = KoalaBearExt4.add(colSums[2], y2);
-                colSums[3] = KoalaBearExt4.add(colSums[3], y3);
+                colSums[0] = KoalaBearExt6.add(colSums[0], y0);
+                colSums[1] = KoalaBearExt6.add(colSums[1], y1);
+                colSums[2] = KoalaBearExt6.add(colSums[2], y2);
+                colSums[3] = KoalaBearExt6.add(colSums[3], y3);
             }
             for (uint256 chunk = 0; chunk < 4; ++chunk) {
                 uint256 b = chunk * 4;
-                out[b] = KoalaBearExt4.add(out[b], colSums[0]);
-                out[b + 1] = KoalaBearExt4.add(out[b + 1], colSums[1]);
-                out[b + 2] = KoalaBearExt4.add(out[b + 2], colSums[2]);
-                out[b + 3] = KoalaBearExt4.add(out[b + 3], colSums[3]);
+                out[b] = KoalaBearExt6.add(out[b], colSums[0]);
+                out[b + 1] = KoalaBearExt6.add(out[b + 1], colSums[1]);
+                out[b + 2] = KoalaBearExt6.add(out[b + 2], colSums[2]);
+                out[b + 3] = KoalaBearExt6.add(out[b + 3], colSums[3]);
             }
         }
     }
 
-    function _internalRoundStep(uint256[27] memory tc, uint256 rcInt0)
+    function _internalRoundStep(Ext6[27] memory tc, Ext6 rcInt0)
         private
         pure
-        returns (uint256[16] memory out)
+        returns (Ext6[16] memory out)
     {
-        uint256[16] memory s;
-        s[0] = _cubeExt4(KoalaBearExt4.add(tc[0], rcInt0));
-        uint256 sum = s[0];
+        Ext6[16] memory s;
+        s[0] = KoalaBearExt6.cube(KoalaBearExt6.add(tc[0], rcInt0));
+        Ext6 sum = s[0];
         unchecked {
             for (uint256 i = 1; i < 16; ++i) {
                 s[i] = tc[i];
-                sum = KoalaBearExt4.add(sum, s[i]);
+                sum = KoalaBearExt6.add(sum, s[i]);
             }
         }
 
@@ -646,33 +646,29 @@ library Poseidon2Air {
 
         unchecked {
             for (uint256 i = 0; i < 16; ++i) {
-                out[i] = KoalaBearExt4.add(sum, KoalaBearExt4.mulBase(s[i], diag[i]));
+                out[i] = KoalaBearExt6.add(sum, KoalaBearExt6.mulBase(s[i], diag[i]));
             }
         }
     }
 
-    function _mds4(uint256 x0, uint256 x1, uint256 x2, uint256 x3)
+    function _mds4(Ext6 x0, Ext6 x1, Ext6 x2, Ext6 x3)
         private
         pure
-        returns (uint256 y0, uint256 y1, uint256 y2, uint256 y3)
+        returns (Ext6 y0, Ext6 y1, Ext6 y2, Ext6 y3)
     {
-        uint256 t01 = KoalaBearExt4.add(x0, x1);
-        uint256 t23 = KoalaBearExt4.add(x2, x3);
-        uint256 t0123 = KoalaBearExt4.add(t01, t23);
-        uint256 t01123 = KoalaBearExt4.add(t0123, x1);
-        uint256 t01233 = KoalaBearExt4.add(t0123, x3);
+        Ext6 t01 = KoalaBearExt6.add(x0, x1);
+        Ext6 t23 = KoalaBearExt6.add(x2, x3);
+        Ext6 t0123 = KoalaBearExt6.add(t01, t23);
+        Ext6 t01123 = KoalaBearExt6.add(t0123, x1);
+        Ext6 t01233 = KoalaBearExt6.add(t0123, x3);
 
-        y0 = KoalaBearExt4.add(t01123, t01);
-        y1 = KoalaBearExt4.add(t01123, KoalaBearExt4.add(x2, x2));
-        y2 = KoalaBearExt4.add(t01233, t23);
-        y3 = KoalaBearExt4.add(t01233, KoalaBearExt4.add(x0, x0));
+        y0 = KoalaBearExt6.add(t01123, t01);
+        y1 = KoalaBearExt6.add(t01123, KoalaBearExt6.add(x2, x2));
+        y2 = KoalaBearExt6.add(t01233, t23);
+        y3 = KoalaBearExt6.add(t01233, KoalaBearExt6.add(x0, x0));
     }
 
-    function _cubeExt4(uint256 x) private pure returns (uint256) {
-        return KoalaBearExt4.mul(KoalaBearExt4.square(x), x);
-    }
-
-    function _fold(uint256 acc, uint256 alpha, uint256 c) private pure returns (uint256) {
-        return KoalaBearExt4.add(KoalaBearExt4.mul(acc, alpha), c);
+    function _fold(Ext6 acc, Ext6 alpha, Ext6 c) private pure returns (Ext6) {
+        return KoalaBearExt6.add(KoalaBearExt6.mul(acc, alpha), c);
     }
 }

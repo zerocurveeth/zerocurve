@@ -1,6 +1,7 @@
 import { encodeFunctionData, getAddress, isAddress, type Address, type Hex } from 'viem';
 import {
   ALLOWED_PROOF_BYTES,
+  DEFAULT_PROOF_BYTES,
   EIP1559_TX_ENVELOPE_BYTES,
   MAX_L1_P2P_TX_BYTES,
   PROTOCOL_VERSION,
@@ -63,8 +64,17 @@ export type ValidationResult =
 
 const MAX_UINT256 = (1n << 256n) - 1n;
 const BYTES32_HEX_RE = /^0x[0-9a-fA-F]{64}$/;
-const EVEN_HEX_RE = /^0x(?:[0-9a-fA-F]{2})+$/;
+const HEX_BODY_RE = /^0x[0-9a-fA-F]+$/;
 const DECIMAL_UINT_RE = /^\d+$/;
+
+function isEvenHex(value: unknown): value is Hex {
+  return (
+    typeof value === 'string' &&
+    value.length >= 4 &&
+    (value.length & 1) === 0 &&
+    HEX_BODY_RE.test(value)
+  );
+}
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -185,7 +195,7 @@ export function validateRelayPayload(
     return reject('fee_exceeds_denomination', '`args.fee` exceeds pool denomination');
   }
 
-  if (typeof args.proof !== 'string' || !EVEN_HEX_RE.test(args.proof)) {
+  if (!isEvenHex(args.proof)) {
     return reject('invalid_proof', 'Invalid hex string for `args.proof`');
   }
   const proofBytes = (args.proof.length - 2) / 2;
@@ -199,7 +209,7 @@ export function validateRelayPayload(
   } else if (!ALLOWED_PROOF_BYTES.has(proofBytes)) {
     return reject(
       'invalid_proof',
-      `Unsupported STARK proof length (${proofBytes} bytes; expected 120756 for 5/7/34/20)`,
+      `Unsupported STARK proof length (${proofBytes} bytes; expected ${DEFAULT_PROOF_BYTES} for 5/7/33/20)`,
     );
   }
 
@@ -223,10 +233,13 @@ export function validateRelayPayload(
   }
 
   if (rawBody.calldata !== undefined) {
-    if (typeof rawBody.calldata !== 'string' || !EVEN_HEX_RE.test(rawBody.calldata)) {
+    if (!isEvenHex(rawBody.calldata)) {
       return reject('calldata_mismatch', 'Invalid hex string for `calldata`');
     }
-    if (rawBody.calldata.toLowerCase() !== expectedCalldata.toLowerCase()) {
+    if (
+      rawBody.calldata !== expectedCalldata &&
+      rawBody.calldata.toLowerCase() !== expectedCalldata.toLowerCase()
+    ) {
       return reject(
         'calldata_mismatch',
         'Provided `calldata` does not match ABI-encoded `args`',

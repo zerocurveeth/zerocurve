@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use stark_eth_pool_prover::air::{
     WithdrawWitness, QUOTIENT_COLS, TRACE_WIDTH, ZK_BLINDING_ROWS,
 };
-use stark_eth_pool_prover::field::{F, MODULUS};
+use stark_eth_pool_prover::field::{EXT_BYTES, F, MODULUS};
 use stark_eth_pool_prover::poseidon2::{
     build_incremental_tree_path, commit_note, compress, hash_nullifier, pack_digest, unpack_digest,
     MERKLE_DEPTH,
@@ -74,27 +74,27 @@ impl ProofOffsets {
         let trace_root = 0;
         let quotient_root = 32;
         let trace_ood_curr = 64;
-        let trace_ood_next = trace_ood_curr + TRACE_WIDTH * 16;
-        let q_ood = trace_ood_next + TRACE_WIDTH * 16;
-        let fri_roots = q_ood + QUOTIENT_COLS * 16;
+        let trace_ood_next = trace_ood_curr + TRACE_WIDTH * EXT_BYTES;
+        let q_ood = trace_ood_next + TRACE_WIDTH * EXT_BYTES;
+        let fri_roots = q_ood + QUOTIENT_COLS * EXT_BYTES;
         let final_poly = fri_roots + (r_count - 1) * 32;
-        let pow_witness = final_poly + final_len * 16;
+        let pow_witness = final_poly + final_len * EXT_BYTES;
         let queries_start = pow_witness + 4;
 
         let q0_trace_lo = queries_start;
         let q0_trace_hi = q0_trace_lo + TRACE_WIDTH * 4;
         let q0_trace_path = q0_trace_hi + TRACE_WIDTH * 4;
         let q0_quot_lo = q0_trace_path + depth0 * 32;
-        let q0_quot_hi = q0_quot_lo + QUOTIENT_COLS * 16;
-        let q0_quot_path = q0_quot_hi + QUOTIENT_COLS * 16;
+        let q0_quot_hi = q0_quot_lo + QUOTIENT_COLS * EXT_BYTES;
+        let q0_quot_path = q0_quot_hi + QUOTIENT_COLS * EXT_BYTES;
         let q0_fri_r1_y0 = q0_quot_path + depth0 * 32;
-        let q0_fri_r1_y1 = q0_fri_r1_y0 + 16;
-        let q0_fri_r1_path = q0_fri_r1_y1 + 16;
+        let q0_fri_r1_y1 = q0_fri_r1_y0 + EXT_BYTES;
+        let q0_fri_r1_path = q0_fri_r1_y1 + EXT_BYTES;
 
         let mut per_query =
-            (TRACE_WIDTH * 8) + (depth0 * 32) + (QUOTIENT_COLS * 32) + (depth0 * 32);
+            (TRACE_WIDTH * 8) + (depth0 * 32) + (QUOTIENT_COLS * 2 * EXT_BYTES) + (depth0 * 32);
         for r in 1..r_count {
-            per_query += 32 + (depth0 - r) * 32;
+            per_query += (2 * EXT_BYTES) + (depth0 - r) * 32;
         }
         let total_len = queries_start + cfg.fri_num_queries * per_query;
 
@@ -457,14 +457,14 @@ fn test_adversarial_proof_structural_mutations() {
     // 3b. Corrupted OOD evaluations (kept strictly canonical to exercise AIR/DEEP checks!)
     for (name, pos) in [
         ("trace_ood_curr[0]", off.trace_ood_curr),
-        ("trace_ood_curr[24]", off.trace_ood_curr + 24 * 16),
-        ("trace_ood_curr[25]", off.trace_ood_curr + 25 * 16),
-        ("trace_ood_curr[26]", off.trace_ood_curr + 26 * 16),
+        ("trace_ood_curr[24]", off.trace_ood_curr + 24 * EXT_BYTES),
+        ("trace_ood_curr[25]", off.trace_ood_curr + 25 * EXT_BYTES),
+        ("trace_ood_curr[26]", off.trace_ood_curr + 26 * EXT_BYTES),
         ("trace_ood_next[0]", off.trace_ood_next),
-        ("trace_ood_next[25]", off.trace_ood_next + 25 * 16),
-        ("trace_ood_next[26]", off.trace_ood_next + 26 * 16),
+        ("trace_ood_next[25]", off.trace_ood_next + 25 * EXT_BYTES),
+        ("trace_ood_next[26]", off.trace_ood_next + 26 * EXT_BYTES),
         ("q_ood[0]", off.q_ood),
-        ("q_ood[4]", off.q_ood + 4 * 16),
+        ("q_ood[4]", off.q_ood + 4 * EXT_BYTES),
     ] {
         let mut bad = out.proof_bytes.clone();
         tweak_canonical_u32_be(&mut bad, pos);
@@ -481,7 +481,7 @@ fn test_adversarial_proof_structural_mutations() {
     // trace_ood_next[24] (path_bit at g*z) is unconstrained in AIR but bound to transcript + DEEP
     {
         let mut bad = out.proof_bytes.clone();
-        tweak_canonical_u32_be(&mut bad, off.trace_ood_next + 24 * 16);
+        tweak_canonical_u32_be(&mut bad, off.trace_ood_next + 24 * EXT_BYTES);
         assert!(
             verify_proof_bytes(&cfg, &bad, &out.public_inputs).is_err(),
             "trace_ood_next[24] mutation must fail via transcript/DEEP"
@@ -685,7 +685,7 @@ fn test_adversarial_length_and_non_canonical_limbs() {
     // 4d. Non-canonical KoalaBear limbs (>= MODULUS) in every proof field section
     let non_canonical_positions = [
         ("trace_ood_curr", off.trace_ood_curr),
-        ("trace_ood_next", off.trace_ood_next + 12), // 4th coordinate of EF4
+        ("trace_ood_next", off.trace_ood_next + 20), // 6th coordinate of EF6
         ("q_ood", off.q_ood + 4),
         ("final_poly", off.final_poly + 8),
         ("pow_witness", off.pow_witness),
@@ -693,7 +693,7 @@ fn test_adversarial_length_and_non_canonical_limbs() {
         ("q0_trace_hi", off.q0_trace_hi + 4),
         ("q0_quot_lo", off.q0_quot_lo),
         ("q0_fri_r1_y0", off.q0_fri_r1_y0),
-        ("q0_fri_r1_y1", off.q0_fri_r1_y1 + 12),
+        ("q0_fri_r1_y1", off.q0_fri_r1_y1 + 20),
     ];
 
     for &(label, pos) in &non_canonical_positions {
@@ -738,8 +738,8 @@ fn test_benchmark_proving_latency_and_memory() {
         vec![("fast-debug-profile", fast_cfg())]
     } else {
         vec![
-            ("alpha-default-rate16 (log_blowup=4, 40q, 20b PoW)", ProverConfig::alpha_default()),
-            ("alpha-rate8 (log_blowup=3, 50q, 20b PoW)", ProverConfig::alpha_rate8()),
+            ("v0.2-default-rate32 (5/7/33/20, EF6)", ProverConfig::v0_2_default()),
+            ("v0.2-rate8 (3/8/54/20, EF6)", ProverConfig::alpha_rate8()),
         ]
     };
 

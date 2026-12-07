@@ -23,7 +23,7 @@ contract EndToEndPoolWithdrawTest is Test {
     function testRealRustProof100BitProfileEndToEndDepositWithdrawAndSecurity() public {
         _runEndToEndVector(
             "../test-vectors/e2e_withdraw.json",
-            "Alpha Default (blowup=32, 7r, 34q, 20-bit PoW: 105b Johnson / 111.6b conj, 120,756 B < 128 KiB P2P cap)",
+            "v0.2 Default (Ext6, blowup=32, 7r, 33q, 20-bit PoW: 101.87b proven BCIKS20 / 173.55b conj, 124,124 B < 128 KiB P2P cap)",
             true
         );
     }
@@ -31,7 +31,7 @@ contract EndToEndPoolWithdrawTest is Test {
     function testRealRustProof115BitDeployDefaultProfileEndToEnd() public {
         _runEndToEndVector(
             "../test-vectors/e2e_withdraw_115bit.json",
-            "Alpha Rate-8 (blowup=8, 8r, 50q, 20-bit PoW: 95b Johnson / 111.6b conj)",
+            "v0.2 Rate-8 (Ext6, blowup=8, 8r, 54q, 20-bit PoW: 100.53b proven BCIKS20 / 173.55b conj, 185,428 B)",
             false
         );
     }

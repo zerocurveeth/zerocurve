@@ -34,24 +34,45 @@ contract Round3ForceEthSender {
     }
 }
 
-/// @notice Reverting contract recipient (rejects all incoming ETH).
+/// @notice Reverting contract recipient (rejects all incoming ETH initially; can toggle to test OPUS-01 claim).
 contract Round3RevertingRecipient {
+    bool public acceptEth;
+
+    function setAcceptEth(bool accept) external {
+        acceptEth = accept;
+    }
+
+    function claim(StarkPool pool) external {
+        pool.claimPendingWithdrawal();
+    }
+
     receive() external payable {
-        revert("nope");
+        if (!acceptEth) revert("nope");
     }
 }
 
-/// @notice Gas-griefing recipient that burns forwarded gas before reverting.
+/// @notice Gas-griefing recipient that burns forwarded gas before reverting (can toggle to test OPUS-01 claim).
 contract Round3GasGriefingRecipient {
     uint256 public sink;
+    bool public grief = true;
+
+    function setGrief(bool mode) external {
+        grief = mode;
+    }
+
+    function claim(StarkPool pool) external {
+        pool.claimPendingWithdrawal();
+    }
 
     receive() external payable {
-        uint256 acc = 0;
-        for (uint256 i = 0; i < 10_000; ++i) {
-            acc += uint256(keccak256(abi.encode(i, acc)));
+        if (grief) {
+            uint256 acc = 0;
+            for (uint256 i = 0; i < 10_000; ++i) {
+                acc += uint256(keccak256(abi.encode(i, acc)));
+            }
+            sink = acc;
+            revert("grief");
         }
-        sink = acc;
-        revert("grief");
     }
 }
 
@@ -203,7 +224,7 @@ contract Round3AdversarialTest is Test {
     {
         vm.chainId(chainId);
         vm.startPrank(DETERMINISTIC_DEPLOYER);
-        verifier = new StarkVerifier(10, 5, 7, 34, 20, 32, KoalaBear.W);
+        verifier = new StarkVerifier(10, 5, 7, 33, 20, 32, KoalaBear.W);
         pool = new StarkPool(IStarkVerifier(address(verifier)), 100 ether, 20);
         vm.stopPrank();
         assertEq(address(pool), EXPECTED_POOL_ADDR, "deterministic 100 ETH pool address mismatch");
@@ -226,11 +247,8 @@ contract Round3AdversarialTest is Test {
     // 1. 100 ETH Pool Full Lifecycle, Value Checks & Fee Edge Cases
     // =========================================================================
 
-    function test_Round3_100EthPoolFullLifecycleAndFeeEdges() public {
+    function test_Round3_100EthPoolInvalidDepositValues() public {
         ProofVector memory v = _loadVector("../test-vectors/round3_100eth_withdraw.json");
-        assertEq(v.fee, 0.5 ether, "expected 0.5 ETH fee");
-        assertEq(v.proof.length, 120_756, "expected 5/7/34/20 proof length");
-
         (, StarkPool pool) = _deployReal100EthPool(v.chainId);
         assertEq(pool.DENOMINATION(), 100 ether, "DENOMINATION must be 100 ether");
 
@@ -256,6 +274,18 @@ contract Round3AdversarialTest is Test {
         }
         assertEq(pool.nextIndex(), 0);
         assertEq(address(pool).balance, 0);
+    }
+
+    function test_Round3_100EthPoolFullLifecycleAndFeeEdges() public {
+        ProofVector memory v = _loadVector("../test-vectors/round3_100eth_withdraw.json");
+        assertEq(v.fee, 0.5 ether, "expected 0.5 ETH fee");
+        assertEq(v.proof.length, 124_124, "expected v0.2 5/7/33/20 proof length");
+
+        (, StarkPool pool) = _deployReal100EthPool(v.chainId);
+        assertEq(pool.DENOMINATION(), 100 ether, "DENOMINATION must be 100 ether");
+
+        address depositor = address(0xD001);
+        vm.deal(depositor, 200 ether);
 
         // Real 100 ETH deposit
         vm.prank(depositor);
@@ -281,7 +311,7 @@ contract Round3AdversarialTest is Test {
             v.proof, v.root, v.nullifierHash, v.recipient, v.relayer, type(uint256).max
         );
 
-        // Real 5/7/34/20 withdrawal: 99.5 ETH to recipient, 0.5 ETH to relayer
+        // Real v0.2 5/7/33/20 withdrawal: 99.5 ETH to recipient, 0.5 ETH to relayer
         uint256 recBefore = v.recipient.balance;
         uint256 relBefore = v.relayer.balance;
         pool.withdraw(v.proof, v.root, v.nullifierHash, v.recipient, v.relayer, v.fee);
@@ -355,7 +385,7 @@ contract Round3AdversarialTest is Test {
     }
 
     // =========================================================================
-    // 2. Merkle Root Ring-Buffer Wraparound (105 Deposits, ROOT_HISTORY_SIZE = 30)
+    // 2. Merkle Root Ring-Buffer Wraparound (105 Deposits, ROOT_HISTORY_SIZE = 100)
     // =========================================================================
 
     function test_Round3_MerkleRootRingBuffer105DepositsWraparound() public {
@@ -363,7 +393,7 @@ contract Round3AdversarialTest is Test {
         StarkPool pool = new StarkPool(IStarkVerifier(address(stub)), 100 ether, 20);
 
         uint32 histSize = pool.ROOT_HISTORY_SIZE();
-        assertEq(histSize, 30, "StarkPool uses Tornado Cash Classic ROOT_HISTORY_SIZE = 30");
+        assertEq(histSize, 100, "ZeroCurve v0.2 StarkPool uses ROOT_HISTORY_SIZE = 100");
 
         // Record initial empty root at allRoots[0], then 105 deposits -> allRoots[1..105]
         bytes32[] memory allRoots = new bytes32[](107);
@@ -377,23 +407,26 @@ contract Round3AdversarialTest is Test {
             pool.deposit{ value: 100 ether }(_canonicalDigest(i));
             allRoots[i] = pool.getLastRoot();
             assertEq(pool.nextIndex(), uint32(i));
+            if (i == 104) {
+                _assertRootWindow(pool, allRoots, 5, 104);
+            }
         }
 
         // After 105 deposits (106 total roots: indices 0..105):
-        //   - Evicted roots: indices 0..75 (76 roots, including 0..4)
-        //   - Retained 30 roots: indices 76..105 (exact ring buffer window)
-        uint256 firstValid = 106 - histSize; // 76
-        assertEq(firstValid, 76);
+        //   - Evicted roots: indices 0..5 (6 roots, including 0..4)
+        //   - Retained 100 roots: indices 6..105 (exact ring buffer window)
+        uint256 firstValid = 106 - histSize; // 6
+        assertEq(firstValid, 6);
 
         for (uint256 i = 0; i < firstValid; ++i) {
             assertFalse(pool.isKnownRoot(allRoots[i]), "evicted root MUST NOT be known");
         }
         for (uint256 i = firstValid; i <= 105; ++i) {
-            assertTrue(pool.isKnownRoot(allRoots[i]), "recent 30 roots MUST remain valid");
+            assertTrue(pool.isKnownRoot(allRoots[i]), "recent 100 roots MUST remain valid");
         }
         assertFalse(pool.isKnownRoot(bytes32(0)), "zero root MUST never be known");
 
-        // Withdrawal against evicted roots (0, 4, and exact boundary 75) MUST revert UnknownMerkleRoot
+        // Withdrawal against evicted roots (0, 4, and exact boundary 5) MUST revert UnknownMerkleRoot
         uint256[3] memory evictedIdxs = [uint256(0), uint256(4), uint256(firstValid - 1)];
         for (uint256 k = 0; k < evictedIdxs.length; ++k) {
             bytes32 staleRoot = allRoots[evictedIdxs[k]];
@@ -413,7 +446,7 @@ contract Round3AdversarialTest is Test {
             pool.withdraw(proof, staleRoot, nf, payable(address(0xCAFE)), payable(address(0)), 0);
         }
 
-        // Withdrawal against exact oldest retained boundary (76) and newest (105) MUST succeed
+        // Withdrawal against exact oldest retained boundary (6) and newest (105) MUST succeed
         uint256[2] memory validBoundaryIdxs = [firstValid, uint256(105)];
         for (uint256 k = 0; k < validBoundaryIdxs.length; ++k) {
             bytes32 validRoot = allRoots[validBoundaryIdxs[k]];
@@ -435,19 +468,19 @@ contract Round3AdversarialTest is Test {
             assertTrue(pool.isSpent(nf));
         }
 
-        // 106th deposit MUST evict index 76 (exact off-by-one check) while retaining 77..106
+        // 106th deposit MUST evict index 6 (exact off-by-one check) while retaining 7..106
         vm.prank(depositor);
         pool.deposit{ value: 100 ether }(_canonicalDigest(106));
         allRoots[106] = pool.getLastRoot();
 
-        assertFalse(pool.isKnownRoot(allRoots[76]), "index 76 MUST be evicted on 106th deposit");
-        assertTrue(pool.isKnownRoot(allRoots[77]), "index 77 MUST be new oldest valid root");
+        assertFalse(pool.isKnownRoot(allRoots[6]), "index 6 MUST be evicted on 106th deposit");
+        assertTrue(pool.isKnownRoot(allRoots[7]), "index 7 MUST be new oldest valid root");
         assertTrue(pool.isKnownRoot(allRoots[106]), "index 106 MUST be newest valid root");
 
         bytes32 nfEvicted = _canonicalDigest(4000);
         bytes memory proofEvicted = stub.makeProof(
             IStarkVerifier.PublicInputs({
-                root: allRoots[76],
+                root: allRoots[6],
                 nullifierHash: nfEvicted,
                 recipient: payable(address(0xCAFE9)),
                 relayer: payable(address(0)),
@@ -456,10 +489,24 @@ contract Round3AdversarialTest is Test {
                 poolAddress: address(pool)
             })
         );
-        vm.expectRevert(abi.encodeWithSelector(StarkPool.UnknownMerkleRoot.selector, allRoots[76]));
+        vm.expectRevert(abi.encodeWithSelector(StarkPool.UnknownMerkleRoot.selector, allRoots[6]));
         pool.withdraw(
-            proofEvicted, allRoots[76], nfEvicted, payable(address(0xCAFE9)), payable(address(0)), 0
+            proofEvicted, allRoots[6], nfEvicted, payable(address(0xCAFE9)), payable(address(0)), 0
         );
+    }
+
+    function _assertRootWindow(
+        StarkPool pool,
+        bytes32[] memory allRoots,
+        uint256 firstValid,
+        uint256 lastValid
+    ) internal view {
+        for (uint256 k = 0; k < firstValid; ++k) {
+            assertFalse(pool.isKnownRoot(allRoots[k]), "evicted root must not be known");
+        }
+        for (uint256 k = firstValid; k <= lastValid; ++k) {
+            assertTrue(pool.isKnownRoot(allRoots[k]), "retained root must be known");
+        }
     }
 
     // =========================================================================
@@ -535,9 +582,9 @@ contract Round3AdversarialTest is Test {
         assertEq(p0.root, p15.root, "leaf0 and leaf15 must share exact 16-leaf root");
 
         // Strict constant proof length & ABI calldata length across all leaf indices
-        assertEq(p0.proof.length, 120_756);
-        assertEq(p1.proof.length, 120_756);
-        assertEq(p15.proof.length, 120_756);
+        assertEq(p0.proof.length, 124_124);
+        assertEq(p1.proof.length, 124_124);
+        assertEq(p15.proof.length, 124_124);
 
         bytes memory cd0 = abi.encodeCall(
             StarkPool.withdraw, (p0.proof, p0.root, p0.nullifierHash, p0.recipient, p0.relayer, p0.fee)
@@ -548,9 +595,9 @@ contract Round3AdversarialTest is Test {
         bytes memory cd15 = abi.encodeCall(
             StarkPool.withdraw, (p15.proof, p15.root, p15.nullifierHash, p15.recipient, p15.relayer, p15.fee)
         );
-        assertEq(cd0.length, 120_996, "exact calldata size for leaf 0");
-        assertEq(cd1.length, 120_996, "exact calldata size for leaf 1");
-        assertEq(cd15.length, 120_996, "exact calldata size for leaf 15");
+        assertEq(cd0.length, 124_356, "exact calldata size for leaf 0");
+        assertEq(cd1.length, 124_356, "exact calldata size for leaf 1");
+        assertEq(cd15.length, 124_356, "exact calldata size for leaf 15");
 
         (StarkVerifier verifier, StarkPool pool) = _deployReal100EthPool(p0.chainId);
         address depositor = address(0xD016);
@@ -674,7 +721,7 @@ contract Round3AdversarialTest is Test {
         bytes memory extended1 = bytes.concat(v.proof, hex"00");
         vm.expectRevert(
             abi.encodeWithSelector(
-                StarkVerifier.InvalidProofLength.selector, 120_756, 120_757
+                StarkVerifier.InvalidProofLength.selector, 124_124, 124_125
             )
         );
         pool.withdraw(extended1, v.root, v.nullifierHash, v.recipient, v.relayer, v.fee);
@@ -682,7 +729,7 @@ contract Round3AdversarialTest is Test {
         bytes memory extended32 = bytes.concat(v.proof, bytes32(uint256(0xdeadbeef)));
         vm.expectRevert(
             abi.encodeWithSelector(
-                StarkVerifier.InvalidProofLength.selector, 120_756, 120_788
+                StarkVerifier.InvalidProofLength.selector, 124_124, 124_156
             )
         );
         pool.withdraw(extended32, v.root, v.nullifierHash, v.recipient, v.relayer, v.fee);
@@ -694,7 +741,7 @@ contract Round3AdversarialTest is Test {
         }
         vm.expectRevert(
             abi.encodeWithSelector(
-                StarkVerifier.InvalidProofLength.selector, 120_756, 120_755
+                StarkVerifier.InvalidProofLength.selector, 124_124, 124_123
             )
         );
         pool.withdraw(truncated, v.root, v.nullifierHash, v.recipient, v.relayer, v.fee);
@@ -721,10 +768,10 @@ contract Round3AdversarialTest is Test {
         (bool okOverlap,) = address(pool).call(overlapOffsetCd);
         assertFalse(okOverlap, "overlapping ABI offset must revert");
 
-        // Corrupt proof dynamic length word (at byte 4 + 6*32 = 196) to claim 120,757 bytes
+        // Corrupt proof dynamic length word (at byte 4 + 6*32 = 196) to claim 124,125 bytes
         bytes memory badLenCd = bytes.concat(validCd);
         assembly ("memory-safe") {
-            mstore(add(add(badLenCd, 0x20), 196), 120757)
+            mstore(add(add(badLenCd, 0x20), 196), 124125)
         }
         (bool okBadLen,) = address(pool).call(badLenCd);
         assertFalse(okBadLen, "corrupted ABI proof length must revert");
@@ -818,44 +865,87 @@ contract Round3AdversarialTest is Test {
         pool.withdraw(pZeroRelZeroFee, root, nf2, cleanRec, payable(address(0)), 0);
         assertEq(cleanRec.balance, 100 ether);
         assertTrue(pool.isSpent(nf2));
+    }
 
-        // 6d. Reverting contract recipient MUST revert RecipientTransferFailed & preserve nullifier/balance
-        Round3RevertingRecipient revRec = new Round3RevertingRecipient();
-        bytes32 nfRev = _canonicalDigest(613);
-        bytes memory pRev = stub.makeProof(
-            IStarkVerifier.PublicInputs({
-                root: root,
-                nullifierHash: nfRev,
-                recipient: address(revRec),
-                relayer: address(0),
-                fee: 0,
-                chainId: block.chainid,
-                poolAddress: address(pool)
-            })
-        );
-        vm.expectRevert(StarkPool.RecipientTransferFailed.selector);
-        pool.withdraw(pRev, root, nfRev, payable(address(revRec)), payable(address(0)), 0);
-        assertFalse(pool.isSpent(nfRev));
-        assertEq(address(pool).balance, 200 ether);
+    function test_Round3_Opus01PullPaymentFallbackOnRevertingAndGriefingRecipients() public {
+        Round3StubVerifier stub = new Round3StubVerifier();
+        StarkPool pool = new StarkPool(IStarkVerifier(address(stub)), 100 ether, 20);
 
-        // 6e. Gas-griefing contract recipient MUST revert cleanly with zero state mutation
-        Round3GasGriefingRecipient griefRec = new Round3GasGriefingRecipient();
-        bytes32 nfGrief = _canonicalDigest(614);
-        bytes memory pGrief = stub.makeProof(
-            IStarkVerifier.PublicInputs({
-                root: root,
-                nullifierHash: nfGrief,
-                recipient: address(griefRec),
-                relayer: address(0),
-                fee: 0,
-                chainId: block.chainid,
-                poolAddress: address(pool)
-            })
-        );
-        vm.expectRevert(StarkPool.RecipientTransferFailed.selector);
-        pool.withdraw(pGrief, root, nfGrief, payable(address(griefRec)), payable(address(0)), 0);
-        assertFalse(pool.isSpent(nfGrief));
-        assertEq(address(pool).balance, 200 ether);
+        address depositor = address(0xD006);
+        vm.deal(depositor, 200 ether);
+        vm.prank(depositor);
+        pool.deposit{ value: 100 ether }(_canonicalDigest(604));
+        vm.prank(depositor);
+        pool.deposit{ value: 100 ether }(_canonicalDigest(605));
+        bytes32 root = pool.getLastRoot();
+
+        // 6d. OPUS-01: Reverting contract recipient MUST NOT revert withdraw!
+        //     Relayer gets full fee, nullifier is spent, pendingWithdrawals[revRec] is credited, and claim succeeds!
+        {
+            Round3RevertingRecipient revRec = new Round3RevertingRecipient();
+            address payable relayerAddr = payable(address(0xBEEF1));
+            uint256 relFee = 0.5 ether;
+            bytes32 nfRev = _canonicalDigest(613);
+            bytes memory pRev = stub.makeProof(
+                IStarkVerifier.PublicInputs({
+                    root: root,
+                    nullifierHash: nfRev,
+                    recipient: address(revRec),
+                    relayer: relayerAddr,
+                    fee: relFee,
+                    chainId: block.chainid,
+                    poolAddress: address(pool)
+                })
+            );
+            pool.withdraw(pRev, root, nfRev, payable(address(revRec)), relayerAddr, relFee);
+            assertTrue(pool.isSpent(nfRev));
+            assertEq(relayerAddr.balance, relFee, "relayer paid despite reverting recipient");
+            assertEq(pool.pendingWithdrawals(address(revRec)), 99.5 ether);
+            revRec.setAcceptEth(true);
+            revRec.claim(pool);
+            assertEq(address(revRec).balance, 99.5 ether);
+            assertEq(pool.pendingWithdrawals(address(revRec)), 0);
+        }
+
+        // 6e. OPUS-01: Gas-griefing contract recipient MUST NOT revert withdraw (gas-bounded to 100k)!
+        {
+            Round3GasGriefingRecipient griefRec = new Round3GasGriefingRecipient();
+            address payable relayerAddr = payable(address(0xBEEF2));
+            uint256 relFee = 0.5 ether;
+            bytes32 nfGrief = _canonicalDigest(614);
+            bytes memory pGrief = stub.makeProof(
+                IStarkVerifier.PublicInputs({
+                    root: root,
+                    nullifierHash: nfGrief,
+                    recipient: address(griefRec),
+                    relayer: relayerAddr,
+                    fee: relFee,
+                    chainId: block.chainid,
+                    poolAddress: address(pool)
+                })
+            );
+            pool.withdraw(pGrief, root, nfGrief, payable(address(griefRec)), relayerAddr, relFee);
+            assertTrue(pool.isSpent(nfGrief));
+            assertEq(relayerAddr.balance, relFee, "relayer paid despite gas-griefing recipient");
+            assertEq(pool.pendingWithdrawals(address(griefRec)), 99.5 ether);
+            griefRec.setGrief(false);
+            griefRec.claim(pool);
+            assertEq(address(griefRec).balance, 99.5 ether);
+            assertEq(pool.pendingWithdrawals(address(griefRec)), 0);
+        }
+    }
+
+    function test_Round3_ReentrantRecipientsBlocked() public {
+        Round3StubVerifier stub = new Round3StubVerifier();
+        StarkPool pool = new StarkPool(IStarkVerifier(address(stub)), 100 ether, 20);
+
+        address depositor = address(0xD006);
+        vm.deal(depositor, 200 ether);
+        vm.prank(depositor);
+        pool.deposit{ value: 100 ether }(_canonicalDigest(604));
+        vm.prank(depositor);
+        pool.deposit{ value: 100 ether }(_canonicalDigest(605));
+        bytes32 root = pool.getLastRoot();
 
         // 6f. Reentrant contract recipient trying to re-enter withdraw() (both caught & propagated)
         Round3ReentrantRecipient reRec = new Round3ReentrantRecipient();
@@ -884,12 +974,14 @@ contract Round3AdversarialTest is Test {
             })
         );
 
-        // Propagated inner revert rolls back entire tx
+        // Propagated inner revert -> recipient push fails, OPUS-01 credits pendingWithdrawals (no outer revert)
+        uint256 snapRe = vm.snapshotState();
         reRec.armWithdrawReentry(pool, pInner1, root, nfInner1, true);
-        vm.expectRevert(StarkPool.RecipientTransferFailed.selector);
         pool.withdraw(pOuter1, root, nfOuter1, payable(address(reRec)), payable(address(0)), 0);
-        assertFalse(pool.isSpent(nfOuter1));
+        assertTrue(pool.isSpent(nfOuter1));
         assertFalse(pool.isSpent(nfInner1));
+        assertEq(pool.pendingWithdrawals(address(reRec)), 100 ether);
+        vm.revertToState(snapRe);
 
         // Caught inner revert proves exact ReentrancyDetected selector while outer settles single 100 ETH only
         reRec.armWithdrawReentry(pool, pInner1, root, nfInner1, false);
@@ -917,7 +1009,7 @@ contract Round3AdversarialTest is Test {
         pool.withdraw(pOuter2, root, nfOuter2, payable(address(reRec)), payable(address(0)), 0);
         assertTrue(reRec.reentrancyBlocked(), "deposit reentrancy MUST hit ReentrancyDetected");
         assertEq(reRec.caughtSelector(), StarkPool.ReentrancyDetected.selector);
-        assertEq(pool.nextIndex(), 3, "reentrant deposit must not mutate tree");
+        assertEq(pool.nextIndex(), 2, "reentrant deposit must not mutate tree");
         assertEq(address(pool).balance, 0);
     }
 
@@ -938,8 +1030,8 @@ contract Round3AdversarialTest is Test {
             (v2.proof, v2.root, v2.nullifierHash, v2.recipient, v2.relayer, v2.fee)
         );
 
-        assertEq(cd1.length, 120_996, "100 ETH standard withdraw calldata must be 120,996 B");
-        assertEq(cd2.length, 120_996, "100 ETH 99.99-fee withdraw calldata must be 120,996 B");
+        assertEq(cd1.length, 124_356, "100 ETH standard withdraw calldata must be 124,356 B");
+        assertEq(cd2.length, 124_356, "100 ETH 99.99-fee withdraw calldata must be 124,356 B");
 
         uint256 estRlp1 = cd1.length + EIP1559_ENVELOPE_CONSERVATIVE;
         uint256 estRlp2 = cd2.length + EIP1559_ENVELOPE_CONSERVATIVE;

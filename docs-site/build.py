@@ -28,7 +28,7 @@ from typing import Dict, List, Optional, Tuple
 # ---------------------------------------------------------------------------
 
 SITE_NAME = "ZeroCurve Docs"
-SITE_VERSION = "v0.1.1-alpha"
+SITE_VERSION = "v0.2"
 SITE_URL = "https://docs.zerocurve.org"
 HOME_URL = "https://zerocurve.org"
 APP_URL = "https://app.zerocurve.org"
@@ -65,7 +65,7 @@ ZeroCurve is an open-source, MIT-licensed research and engineering effort with n
 
 ## Research, Proposals & Technical Forum
 
-- **GitHub Discussions:** [`github.com/zerocurve-eth/zerocurve-eth/discussions`](https://github.com/zerocurve-eth/zerocurve-eth/discussions) — permanent, linkable public threads for cryptography critique, protocol improvement proposals ($\mathbb{F}_{p^5}$/$\mathbb{F}_{p^6}$ strict BCIKS20 soundness upgrades, WHIR/STIR compression, LeanIMT), and audit reviews.
+- **GitHub Discussions:** [`github.com/zerocurve-eth/zerocurve-eth/discussions`](https://github.com/zerocurve-eth/zerocurve-eth/discussions) — permanent, linkable public threads for cryptography critique, protocol improvement proposals ($\mathbb{F}_{p^6}$ soundness review, WHIR/STIR compression, LeanIMT), and audit reviews.
 - **Ethereum Research (`ethresear.ch`):** [`ethresear.ch`](https://ethresear.ch) — peer review and long-form technical threads on curve-free L1 STARK verification, Poseidon2 AIR design, and post-BN254 Ethereum privacy pools.
 - **Source, Issues & Pull Requests:** [`github.com/zerocurve-eth/zerocurve-eth`](https://github.com/zerocurve-eth/zerocurve-eth) — reproducible Foundry/Rust test vectors, bug reports, and pull requests under the MIT License.
 
@@ -75,17 +75,29 @@ ZeroCurve is an open-source, MIT-licensed research and engineering effort with n
 
 > **IMPORTANT — CORE ETH POOLS ARE IMMUTABLE FOREVER:** Every ZeroCurve `StarkPool` and `StarkVerifier` contract deploys from genesis with **zero `owner`, zero `admin`, zero `governance`, zero `pause`, and zero proxy upgrade keys**. This structurally eliminates the **May 2023 Tornado Cash governance-takeover attack vector**: no DAO, multisig, token vote, or maintainer can ever alter verifier bytecode, freeze withdrawals, or confiscate deposited ETH.
 
-Any future community signaling or coordination mechanism—such as off-chain Snapshot signaling, open research RFCs, or deploying *separate, strictly opt-in* next-generation pools (e.g., $\mathbb{F}_{p^5}$/$\mathbb{F}_{p^6}$ verifiers or v2 companion contracts)—will **never** hold custody, migration authority, or upgrade power over existing pool funds.
+Any future community signaling or coordination mechanism—such as off-chain Snapshot signaling, open research RFCs, or deploying *separate, strictly opt-in* next-generation pools (e.g., v0.2 $\mathbb{F}_{p^6}$ verifiers or v2 companion contracts)—will **never** hold custody, migration authority, or upgrade power over existing pool funds.
 
 ---
 
 ## Security Research & "Break the Verifier"
 
-Cryptographers, FRI/STARK researchers, and EVM/Yul auditors are invited to attempt to break `StarkVerifier.sol` (Sepolia `0x6C23E6510753DcFa91b56e2b2bA83DB443E4450b`), `Poseidon2Air.sol`, `StarkPool.sol`, `prover-zk`, or client/relayer privacy guarantees:
+Cryptographers, FRI/STARK researchers, and EVM/Yul auditors are invited to attempt to break `StarkVerifier.sol` (Sepolia `v0.2` `0x4fb874ad87106da26A9504bE0fF2408744357623`), `KoalaBearExt6.sol`, `Poseidon2Air.sol`, `StarkPool.sol`, `prover-zk`, or client/relayer privacy guarantees:
 
 1. **Soundness / Proof Forgery:** Produce an accepted proof without a valid depth-20 preimage or bypass any AIR, DEEP, FRI, or Fiat-Shamir transcript check.
-2. **Zero-Knowledge / Unlinkability:** Distinguish two proofs for different leaves or extract witness bits from constant `120,756 B` proofs or on-chain traces.
-3. **EVM / Yul / Client Privacy:** Find any non-canonical limb acceptance, memory-safety bug, calldata OOB read, relayer griefing vector, or client RPC/metadata leak.
+2. **Zero-Knowledge / Unlinkability:** Distinguish two proofs for different leaves or extract witness bits from constant `124,124 B` v0.2 proofs or on-chain traces.
+3. **EVM / Yul / Client Privacy:** Find any non-canonical limb acceptance, memory-safety bug, calldata OOB read, pull-payment/relayer griefing vector, or client RPC/metadata leak.
+
+### Live Sepolia `v0.2` Contracts (`Ext6` `5/7/33/20`, 6/6 Sourcify `exact_match`)
+
+| Contract | Sepolia Address (`chainId = 11155111`) | Block |
+| --- | --- | --- |
+| **`StarkVerifier`** (`v0.2` `Ext6` `5/7/33/20`, `124,124 B`) | `0x4fb874ad87106da26A9504bE0fF2408744357623` | `12289788` |
+| **`StarkPool` `0.01 ETH`** (`v0.2`) | `0x6e1E85704Aea9c11ef6A9a7F908aF12fC7835587` | `12289789` |
+| **`StarkPool` `0.1 ETH`** (`v0.2`) | `0x7373FA9630f67d56C45663dA8db31cC9c008A6cb` | `12289792` |
+| **`StarkPool` `1 ETH`** (`v0.2`) | `0x1C11793231E6B2d25F51087c07dBbd1c62b57663` | `12289793` |
+| **`StarkPool` `10 ETH`** (`v0.2`) | `0x73AdC5e46839A91EE8D28d64d3DE91D421e64475` | `12289794` |
+| **`StarkPool` `100 ETH`** (`v0.2`) | `0x1C99098c7de2E7d9fDCf0B8BB65f18Afe43B7918` | `12289795` |
+| **Live Zero-Log Sepolia Relayer (`v0.2`)** | `https://relay-sepolia.zerocurve.org` (`0xC92dCFE401CCD2888EEA5a8aC643B334524fbc14`, `< 2 ms` WASM pre-check) | — |
 
 ### Specifications, Audit Reports & Warrant Canary
 
@@ -104,7 +116,7 @@ Cryptographers, FRI/STARK researchers, and EVM/Yul auditors are invited to attem
 | **Round 2 Red-Team Audit** | Adversarial review of `5/7/34/20` contracts, prover, relayer & browser privacy (`R2-01..R2-10`) | [REDTEAM_ROUND2.md](docs/audits/REDTEAM_ROUND2.md) |
 | **Blue-Team Defense Audit** | Defense-in-depth review across L1 gas resilience, relayer liveness, browser & OpSec (`B-01..B-17`) | [BLUETEAM_AUDIT.md](docs/audits/BLUETEAM_AUDIT.md) |
 | **Browser UI/UX QA Audit** | Playwright E2E browser audit against Anvil, live relayer & WASM Web Worker (`UI-01..UI-14`) | [UI_UX_AUDIT.md](docs/audits/UI_UX_AUDIT.md) |
-| **Live Sepolia Verification** | `5/7/34/20` deployment ledger, 6/6 Sourcify `exact_match` (5 pools incl. `100 ETH`), live relayer & 39-leaf rollover | [SEPOLIA_LIVE_VERIFICATION.md](docs/audits/SEPOLIA_LIVE_VERIFICATION.md) |
+| **Live Sepolia Verification** | `v0.2` `Ext6` `5/7/33/20` deployment ledger (6/6 Sourcify `exact_match`, blocks `12289788`–`12289795`), live relayer + archived `v0.1` baseline | [SEPOLIA_LIVE_VERIFICATION.md](docs/audits/SEPOLIA_LIVE_VERIFICATION.md) |
 | **Deep Fuzz & Invariants** | `42,500+` automated fuzz, wire-mutation & stateful invariant runs (`0` bugs) | [DEEP_FUZZ_REPORT.md](docs/audits/DEEP_FUZZ_REPORT.md) |
 | **Final Re-Audit Sign-Off** | Wave 2B independent re-audit confirming all findings closed | [FINAL_REAUDIT_SIGNOFF.md](docs/audits/FINAL_REAUDIT_SIGNOFF.md) |
 | **Remediation Summary** | Finding-to-fix verification matrix across contracts, Rust & CLI | [REMEDIATION_SUMMARY.md](docs/audits/REMEDIATION_SUMMARY.md) |
@@ -162,21 +174,21 @@ PAGES: List[PageSpec] = [
         nav_title="Zero-Log Relayer Guide",
         out_path="relayer.html",
         src_path="relayer/README.md",
-        description="Minimal, stateless, zero-IP-logging HTTP and Tor .onion reference relayer for ZeroCurve v0.1.1-alpha.",
+        description="Minimal, stateless, zero-IP-logging HTTP and Tor .onion reference relayer for ZeroCurve v0.2 with local < 2 ms Node WASM proof pre-check.",
     ),
     PageSpec(
         section="Getting Started",
         nav_title="Sepolia Testnet Deploy Plan",
         out_path="testnet-deploy.html",
         src_path="docs/TESTNET_DEPLOY_PLAN.md",
-        description="ZeroCurve v0.1.1-alpha Ethereum Sepolia testnet deployment runbook, pool configuration, and verification checklist.",
+        description="ZeroCurve Ethereum Sepolia testnet deployment runbook, pool configuration, and verification checklist.",
     ),
     PageSpec(
         section="Getting Started",
         nav_title="Roadmap",
         out_path="roadmap.html",
         src_path="docs/ROADMAP.md",
-        description="ZeroCurve development and launch roadmap from v0.1.1-alpha through v1.0 immutable L1 mainnet and v2.0 upgrades.",
+        description="ZeroCurve development and launch roadmap from v0.1 Sepolia Alpha and v0.2 (Ext6 5/7/33/20, 101.87b proven BCIKS20) through v1.0 immutable L1 mainnet and v2.0 upgrades.",
     ),
     PageSpec(
         section="Getting Started",
@@ -199,7 +211,7 @@ PAGES: List[PageSpec] = [
         nav_title="ZK-STARK Specification",
         out_path="spec.html",
         src_path="SPEC-ZK.md",
-        description="Exact wire format, KoalaBear field constants, Poseidon2 AIR layout, 3-layer zero-knowledge blinding, and soundness bounds.",
+        description="Exact wire format (124,124 B), KoalaBear Ext6 field constants, Poseidon2 AIR layout, 3-layer zero-knowledge blinding, and 101.87b proven BCIKS20 soundness bounds.",
     ),
     PageSpec(
         section="Cryptography & Protocol",
@@ -277,7 +289,7 @@ PAGES: List[PageSpec] = [
         nav_title="Live Sepolia Verification",
         out_path="audits/sepolia-live.html",
         src_path="docs/audits/SEPOLIA_LIVE_VERIFICATION.md",
-        description="Live Ethereum Sepolia 5/7/34/20 deployment ledger, 128 KiB P2P mempool fix, 6/6 Sourcify exact_match (incl. 100 ETH pool), live zero-log relayer, 39-leaf ring-buffer rollover, and 7/7 red-team reverts.",
+        description="Live Ethereum Sepolia v0.2 (Ext6 5/7/33/20, 124,124 B) deployment ledger, 6/6 Sourcify exact_match (blocks 12289788-12289795), live zero-log relayer with < 2 ms WASM pre-check, plus archived historical v0.1 verification baseline.",
     ),
     PageSpec(
         section="Security Audits",

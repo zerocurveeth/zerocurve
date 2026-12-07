@@ -1,6 +1,6 @@
 # ZeroCurve Development & Launch Roadmap
 
-ZeroCurve (`stark-eth-pool`) follows a security-first, phased release path from audit-hardened Alpha to immutable Ethereum L1 Mainnet `v1.0` and beyond. Every phase enforces hard cryptographic, smart-contract, and operational privacy gates before advancing.
+ZeroCurve (`zerocurve-eth`) follows a security-first, phased release path from audit-hardened Sepolia Alpha (`v0.1`) through the strict-proven $\mathbb{F}_{p^6}$ architecture (`v0.2`) to immutable Ethereum L1 Mainnet `v1.0` and beyond. Every phase enforces hard cryptographic, smart-contract, and operational privacy gates before advancing.
 
 ---
 
@@ -8,82 +8,80 @@ ZeroCurve (`stark-eth-pool`) follows a security-first, phased release path from 
 
 | Phase | Milestone | Status | Primary Exit Gate |
 |---|---|---|---|
-| **Phase 1** | Alpha Security & Privacy Hardening (`v0.1.0-alpha`) | **Wave 2A Complete / Wave 2B Active** | All `C-01..C-11`, `S-01..S-09`, `CLI-01`, `PRIV-WEB-01..07` verified closed |
-| **Phase 2** | Public Sepolia Alpha + "Break the Verifier" Challenge | **Next** | Verified Sepolia deployment, IPFS/ENS launch, zero breaks during public challenge |
-| **Phase 3** | Pre-Mainnet Cryptographic, Gas & Operational Hardening (`v1.0-rc`) | **Planned** | $>128$-bit proven soundness ($\mathbb{F}_{p^5}$/$\mathbb{F}_{p^6}$), LeanIMT deposit optimization, reproducible builds, offline CLI & `.onion` portal |
-| **Phase 4** | External Human Audits & Immunefi Bug Bounty | **Planned** | Two independent external audits (ZK Crypto + Solidity) with zero open High/Critical findings + live Immunefi bounty |
+| **Phase 1** | Alpha Security & Privacy Hardening (`v0.1.0–v0.1.2-alpha`) | **Complete** | All `C-01..C-11`, `S-01..S-09`, `CLI-01`, `PRIV-WEB-01..07`, Round 2/3 & dual-model re-audit fixes verified closed |
+| **Phase 2** | Public Sepolia Alpha + "Break the Verifier" Challenge (`v0.1.2-alpha`) | **Live on Sepolia** | `6/6` Sourcify `exact_match` (`5/7/34/20` v0.1 deployment incl. `100 ETH` pool), live zero-log relayer, `6/6` attack reverts |
+| **Phase 3** | ZeroCurve `v0.2` Hardening (`Ext6` `5/7/33/20`, `101.87b` Proven BCIKS20) | **Core Complete (Pre-Deploy)** | $\mathbb{F}_{p^6}$ `>= 100b` complete proven BCIKS20 soundness, pull-payment `StarkPool`, 100-root buffer, verifier hardening, relayer `< 2 ms` WASM pre-check, automated Layer-3 joint ZK rank proof |
+| **Phase 4** | Pre-Mainnet Tooling, External Human Audits & Bug Bounty (`v1.0-rc`) | **Next** | Revert-protected private builder submission (`OPUS2-03`), reproducible builds, minimum two independent external human audits (ZK Crypto + Solidity) with 0 open Crit/High/Med findings + public bounty |
 | **Phase 5** | Immutable Ethereum L1 Mainnet `v1.0` Launch | **Planned** | All `THREAT_MODEL.md` §5 gates green; immutable mainnet pools + decentralized relayers live |
-| **Phase 6** | `v2.0` Privacy Pools Association Sets, PQ Wallets & L2s | **Future** | Opt-in curve-free association sets, ERC-4337/PQ AA integration, L2 deployments |
+| **Phase 6** | `v2.0` Privacy Pools Association Sets, PQ Wallets & L2s | **Future** | Opt-in curve-free association sets, ERC-4337/PQ AA integration, L2 deployments, LeanIMT & WHIR/STIR compression |
 
 ---
 
-## Phase 1 — Alpha Hardening (`v0.1.0-alpha`)
+## Phase 1 — Alpha Hardening (`v0.1.0–v0.1.2-alpha`) — Complete
 
-**Objective:** Close all critical/high cryptographic, Solidity, CLI, and client-privacy findings discovered during internal adversarial red-teaming so the Alpha codebase is safe for public Sepolia testing.
+**Objective:** Close all critical/high cryptographic, Solidity, CLI, relayer, and client-privacy findings discovered during internal and independent dual-model red-teaming so the Alpha codebase is safe for public Sepolia testing.
 
-### Completed (Wave 2A — Verified in `docs/audits/REMEDIATION_SUMMARY.md`)
+### Completed (Verified across `docs/audits/FINAL_REAUDIT_SIGNOFF.md`, `ROUND3_ADVERSARIAL_PRIVACY_AUDIT.md`, `OPUS_INDEPENDENT_AUDIT.md`, `GEMINI4_NEON_REAUDIT.md`, `OPUS_ROUND2_REAUDIT.md`)
 - **Hash & Commitment Cryptography (`C-01`, `C-04`):** Replaced raw truncated Poseidon2 permutation with Davies-Meyer feed-forward compression (`P(L || R) + L + R`) for Merkle nodes and nullifiers, 2-permutation sponge (`IV_COMMIT`) for note commitments, and nothing-up-my-sleeve `ZERO_VALUE`.
-- **3-Layer Perfect Zero-Knowledge Blinding (`C-03`):** Implemented 288 trace blinding rows + 716 randomized unused `path_bit` rows, 5 overlapping quotient chunks (stride `896`, overlap `128`, 4 uniform masks `B_0..B_3`), and full-degree FRI/DEEP mask `M(X)`, proven by exact $\mathbb{F}_p$ Gaussian elimination (`168/168`, `324/324`, full FRI Vandermonde rank).
-- **Hardened Alpha Soundness & Verifier Guards (`C-02`, `C-05..C-11`, `S-01..S-09`):** Upgraded default profile to `4/8/40/20` (`100.0b` proven Johnson Q+PoW / `111.6b` conjectured / `73.0b` strict BCIKS20), enforced full OOD domain exclusion, degree-tightened DEEP (`X * D(X)`), eliminated `--via-ir` `extract_returndata()` bombs (`0` IR occurrences), enforced depth-20 verifier matching in `StarkPool`, and verified **75/75** Foundry tests (**14,000** fuzz runs), **9/9** Rust tests, and **100%** live Anvil Prague soak.
-- **Multi-Leaf Prover CLI (`CLI-01`):** Added `--commitments <CSV_OR_FILE>`, `--leaf-index`, and `root` subcommands to `stark-eth-pool-prover`.
-- **Formal Documentation:** Published `docs/audits/PRIVACY_PARITY_AUDIT.md`, `docs/paper/ZEROCURVE_PAPER.md`, `docs/TESTNET_DEPLOY_PLAN.md`, and updated `SPEC-ZK.md` & `docs/THREAT_MODEL.md`.
-
-### Active Completion Gates (Wave 2B)
-- [ ] **Sync `prover-wasm/` and `web/src/crypto/poseidon2.ts`** to Wave 2A Davies-Meyer / 2-perm sponge / `ZERO_VALUE` / `4/8/40/20` proof wire format and rebuild `prover-wasm/pkg` (`PRIV-WEB-07`).
-- [ ] **Eliminate Pre-Withdrawal Single-Nullifier RPC Leak (`PRIV-WEB-01`):** Replace `nullifierHashes(nullifierHash)` RPC calls in `WithdrawTab.tsx` with bulk local `Withdrawal` event log sync in `usePoolState.ts`.
-- [ ] **Add Proof/Calldata Export & Relayer Submission Flow (`PRIV-WEB-02`):** Enable wallet-less withdrawal payload export and optional HTTPS/`.onion` relayer submission with standardized fee tiers.
-- [ ] **Client Privacy Polish (`PRIV-WEB-03..06`):** Disable passive wallet auto-connect on Withdraw, uniform multi-pool log sync, optional AES-256-GCM encrypted note backup without commitment-prefixed filenames, clipboard auto-clear, and clear third-party RPC/explorer warnings.
+- **3-Layer Perfect Zero-Knowledge Blinding (`C-03`):** Implemented 288 trace blinding rows + 716 randomized unused `path_bit` rows, 5 overlapping quotient chunks (stride `896`, overlap `128`, 4 uniform masks `B_0..B_3`), and full-degree FRI/DEEP mask `M(X)`.
+- **L1 P2P Cap Remediation (`L1-P2P-01`):** Discovered Ethereum's `131,072 B` (128 KiB) DevP2P `txMaxSize` cap on live Sepolia and migrated from `4/8/40/20` (`140,516 B`) to `5/7/34/20` (`120,756 B`), staying strictly below the L1 P2P ceiling.
+- **Client Privacy, Relayer & Static Sites (`PRIV-WEB-01..07`, `R2-02`, `R3-01..03`, `R3-05`, `R3-08`, `OPUS-03..05`, `OPUS-08..09`, `OPUS2-01..06`, `G4-02..07`):** Eliminated per-note `nullifierHashes` and post-relay `eth_getTransactionReceipt` / `refreshAll()` RPC leaks; added bulk local `Withdrawal` log sync, quantized fee quotes, relayer `/job/:txHash` polling, strict `localStorage` isolation on public networks, zero-IP-logging HTTP/`.onion` relayer, and zero-JS Tor-Safest static sites with strict CSP.
 
 ---
 
-## Phase 2 — Public Sepolia Alpha & "Break the Verifier" Bounty
+## Phase 2 — Public Sepolia Alpha & "Break the Verifier" (`v0.1.2-alpha`) — Live
 
-**Objective:** Battle-test the immutable contracts, browser WASM prover, and CLI in the wild on Ethereum Sepolia while inviting public cryptographers and whitehats to attack the verifier.
+**Objective:** Battle-test immutable contracts, browser WASM proving, CLI workflows, and zero-log relaying on a live Ethereum network while inviting adversarial public review.
 
-### Deliverables
-- **Sepolia Deployment (`docs/TESTNET_DEPLOY_PLAN.md`):**
-  - Deploy shared immutable `StarkVerifier` (`4/8/40/20`, `18,670 B`) and faucet-friendly pools (`0.01`, `0.1`, `1` Sepolia ETH, `11,866 B` each).
-  - Verify full source + constructor args on both **Sepolia Etherscan** and **Sourcify**.
-  - Pin static `web/dist/` to IPFS (CIDv1 + SHA-256 release manifest) and bind DNSLink (`zerocurve.cash`, `zerocurve.org`) and ENS (`zerocurve.eth`).
-- **Public "Break the Verifier" Challenge:**
-  - Deploy a public challenge pool seeded with testnet + mainnet bounty-backed rewards for anyone who can:
-    1. **Soundness Break:** Forge a valid withdrawal proof against `StarkVerifier` without knowing a valid `(secret, nullifier, merklePath)` preimage in the commitment tree.
-    2. **Zero-Knowledge Break:** Construct a distinguishing attack on 3-layer blinded proofs recovering any non-negligible information about `secret`, `nullifier`, or `leafIndex`.
-    3. **EVM / Pool Break:** Trigger a `StarkPool` accounting violation, reentrancy, DoS, or calldata-parsing divergence between Rust and Solidity.
-- **Community Testnet Relayer Dry Run:** Stand up reference open-source Sepolia relayer nodes (with mandatory `eth_call` pre-simulation for EIP-7623 protection) to validate end-to-end zero-ETH fresh-recipient withdrawals.
+### Delivered on Live Ethereum Sepolia (`docs/audits/SEPOLIA_LIVE_VERIFICATION.md`)
+- **6 / 6 Contracts Verified `exact_match` on Sourcify:** Shared immutable v0.1 `StarkVerifier` (`5/7/34/20`, `0x6C23E6510753DcFa91b56e2b2bA83DB443E4450b`) + five fixed-denomination `StarkPool` contracts (`0.01`, `0.1`, `1`, `10`, `100 ETH`, blocks `12285790`–`12285794` & `12288954`).
+- **Live Relayer & End-to-End Verification:** Live zero-log Sepolia relayer (`https://relay-sepolia.zerocurve.org`), settled browser-WASM and CLI relayed withdrawals to brand-new zero-ETH EOAs, 39-leaf on-chain ring-buffer rollover verification, and **6/6** live attack classes blocked (**7** reverted transactions).
+- **Zero-JS Sites & Warrant Canary:** Published `zerocurve.org` (`site/`), `docs.zerocurve.org` (`docs-site/`), static IPFS app (`app.zerocurve.org`), and Ethereum-block-anchored Ed25519 clearsigned PGP warrant canary (`site/canary.txt`).
 
 ---
 
-## Phase 3 — Pre-Mainnet Hardening (`v1.0-rc`)
+## Phase 3 — ZeroCurve `v0.2` Hardening (`Ext6` `5/7/33/20`) — Core Complete
 
-**Objective:** Elevate ZeroCurve from Alpha-grade conjectured/Johnson security to institutional mainnet-grade **$>128$-bit proven post-quantum soundness**, lower L1 deposit/withdrawal gas, and harden operational tooling for adversarial network environments.
+**Objective:** Close every cryptographic, smart-contract, formal-ZK, and relayer-DoS gate identified across Round 2, Round 3, and independent dual-model audits so the codebase reaches `>= 100`-bit strict proven soundness under Ethereum's 128 KiB DevP2P cap.
 
-### Deliverables
-1. **Extension-Field Upgrade for $>128$-Bit Strict Proven Soundness:**
-   - Over $\mathbb{F}_{p^4}$ ($|\mathbb{F}_{p^4}| \approx 2^{123.95}$), the conservative BCIKS20 parameterized-curve commit phase caps strict proven soundness at `73.0–76.5` bits regardless of query count.
-   - Implement **quintic trinomial $\mathbb{F}_{p^5} = \mathbb{F}_p[X]/(X^5 + X^2 - 1)$** ($|\mathbb{F}_{p^5}| \approx 2^{154.94}$, 160-bit single-word EVM packing, lifting conjectured security to `142.6` bits and strict proven BCIKS20 above `100–110` bits when paired with affine-space DEEP batching) and evaluate **sextic/octic $\mathbb{F}_{p^6}$ / $\mathbb{F}_{p^8} = \mathbb{F}_p[X]/(X^8 - 3)$** (`247.9`-bit extension packing into one EVM `uint256`) for **$>128$-bit strict proven post-quantum BCIKS20 soundness** under conservative bounds.
-   - Benchmark WHIR / STIR polynomial commitment schemes as drop-in replacements for radix-2 FRI to reduce L1 proof size (`140 KB` -> target `< 50–80 KB`) and verification gas (`~6.8M` -> target `< 3M–4.5M`) while remaining strictly `< 24,576 B` EIP-170.
-2. **LeanIMT Deposit Gas Optimization:**
-   - Prototype **Lean Incremental Merkle Tree (LeanIMT)** storage updates (hashing only active populated subtree height $d = \lceil \log_2(\text{nextIndex} + 1) \rceil$ on `deposit()` instead of always hashing 20 levels of static zero subtrees) combined with Yul-optimized Poseidon2 to reduce L1 `deposit()` gas from `~2.15M` toward `< 500k–900k` gas.
-   - **Privacy Invariant:** Preserve fixed-depth-20 zero-padded circuit membership inside the withdrawal AIR so early vs. late withdrawals remain 100% indistinguishable in proof size and verification gas.
-3. **Hermetic Reproducible Builds:**
-   - Ship Nix / Docker deterministic build recipes for `contracts/` bytecode, `prover-zk` binaries, `prover-wasm/pkg`, and `web/dist/` IPFS bundles so any independent verifier reproduces identical bytecode hashes and IPFS CIDs bit-for-bit.
-4. **Standalone Air-Gapped Offline CLI & Pure Zero-JS `.onion` Portal:**
-   - Air-gapped CLI workflow: sync public `Deposit`/`Withdrawal` logs on an online machine, transfer the commitment list to an offline air-gapped machine, generate the STARK proof locally, and broadcast raw JSON-RPC calldata via Tor/relayer.
-   - Pure HTML / Zero-JS Tor hidden service (`.onion`) status, release-checksum, and relayer-directory portal for users who disable browser JavaScript completely.
+### Completed in ZeroCurve `v0.2` Codebase
+1. **Sextic Cyclotomic Extension Field $\mathbb{F}_{p^6}$ (`OPUS-06` / `C-02`):**
+   - Migrated all OOD, quotient, DEEP-ALI, and FRI challenges from $\mathbb{F}_{p^4}$ (`69.47b` BCIKS20 ceiling) to **$\mathbb{F}_{p^6} = \mathbb{F}_p[X]/(X^6 - X^3 + 1)$** over KoalaBear ($|\mathbb{F}_{p^6}| \approx 2^{185.93}$), packing all six 32-bit limbs into a single 192-bit EVM `uint256` with zero-multiplication reduction and zero-multiplication Frobenius endomorphisms (`KoalaBearExt6.sol`, `prover-zk/src/field.rs`).
+   - Active **`5/7/33/20`** L1-P2P profile (`LOG_TRACE_LEN=10`, `LOG_BLOWUP=5` / rate `1/32`, `FRI_NUM_ROUNDS=7`, `FINAL_POLY_LEN=8`, `FRI_NUM_QUERIES=33`, `FRI_POW_BITS=20`, 32-byte Keccak digests) achieves **`101.87 bits` complete proven BCIKS20 total soundness** (`>= 100b` strict proven; `102.50b` proven Johnson query+PoW; `173.55b` conjectured capacity; `~2^124` classical / `~2^83` quantum BHT Poseidon2-KoalaBear16 digest bounds).
+   - Constant proof size is **`124,124 B`** (`124,356 B` ABI calldata, **`~124,524 B`** signed EIP-1559 RLP tx — **`+6,548 B` strictly below Ethereum's `131,072 B` / 128 KiB DevP2P cap**).
+2. **Non-Reverting Gas-Bounded Pull-Payment Fallback (`OPUS-01`):**
+   - `StarkPool.withdraw()` pays `relayer` first, then executes a gas-bounded (`RECIPIENT_TRANSFER_GAS_LIMIT = 100_000`) zero-returndata ETH push to `recipient`. If the recipient reverts or consumes the cap (e.g., CREATE2 / EIP-7702 TOCTOU griefing), the withdrawal still settles, marks `nullifierHashes[nullifierHash] = true`, and credits `pendingWithdrawals[recipient]` (claimable via `claimPendingWithdrawal()`).
+3. **100-Root Merkle History Buffer (`R3-06` / `B-06`):**
+   - Expanded `IncrementalMerkleTree.ROOT_HISTORY_SIZE` from `30` to **`100`**, providing a `3.33×` wider concurrent-deposit liveness window and materially increasing root-eviction griefing cost.
+4. **Verifier & Transcript Hardening (`R2-03`, `R2-04`, `OPUS-07`):**
+   - Replaced `X * D(X)` with randomized pole-free DEEP-ALI degree adjustment **`(1 + lambdaDeg * X) * D(X)`** (`lambdaDeg != 0`), eliminating the `c/X` Laurent pole (`R2-03`).
+   - Absorbed **all 8 verifier config constants** (`LOG_TRACE_LEN`, `LOG_BLOWUP`, `FRI_NUM_ROUNDS`, `FRI_NUM_QUERIES`, `FRI_POW_BITS`, `EFFECTIVE_DIGEST_BYTES`, `DOMAIN_SHIFT`, `EXT_DEGREE`) into `KeccakTranscript` immediately after `DOMAIN_SEPARATOR = "STARK_ETH_POOL_KOALABEAR_EXT6_V0_2"` and before public inputs (`R2-04`).
+   - Enforced the strict **`>= 100`-bit proven Johnson query+PoW constructor floor** `(friNumQueries * logBlowup + 2 * friPowBits) >= 200` (`OPUS-07`) and removed dead `WhirVerifier.sol` research code.
+5. **Relayer Local `< 2 ms` Node WASM Proof Pre-Check (`R3-04` / `G4-01`):**
+   - Embedded local `< 2 ms` Node WASM `verify_proof_bytes` pre-verification inside `relayer/` *before* upstream `eth_call` (`simulateWithdraw`) and before charging the global relay rate-limit bucket, neutralizing unauthenticated invalid-proof compute/quota exhaustion.
+6. **Automated Layer-3 Joint ZK Full-Rank Proof (`OPUS-11`):**
+   - Added automated exact $\mathbb{F}_{p^6}$ Gaussian-elimination verification (`test_zk_3layer_surjectivity_and_opus11_joint_layer3_rank` in `prover-zk/src/lib.rs`) proving joint full valid-subspace rank (`197/197`) across `M(z)`, `M(±x_i)`, all FRI rounds `r=1..6`, and `finalPoly`, plus strict witness-kernel inclusion `Im(A_K) <= Im(A_M)` (`0` bits leaked).
+
+### Next Step for Phase 3
+- Redeploy the v0.2 `Ext6` `5/7/33/20` verifier and immutable pool suite (`0.01 / 0.1 / 1 / 10 / 100 ETH`) on Ethereum Sepolia, verify `exact_match` on Sourcify, and run the live v0.2 relayer and browser WASM E2E verification pass.
 
 ---
 
-## Phase 4 — External Human Audits & Immunefi Bug Bounty
+## Phase 4 — Pre-Mainnet Tooling, External Human Audits & Bug Bounty (`v1.0-rc`)
 
-**Objective:** Obtain independent, adversarial human verification of both the cryptography and EVM implementation before lifting the Mainnet Safety Lock.
+**Objective:** Close the remaining operational/build pre-mainnet gates and obtain independent external human verification of the v0.2 cryptography, EVM implementation, and relayer before lifting the Mainnet Safety Lock.
 
-### Deliverables
-- **Audit 1 — Independent ZK / STARK Cryptography Audit:** Formal review of the AIR constraint system (completeness & absence of under-constrained witness bypasses), Rust-to-Solidity constraint equivalence, 3-layer zero-knowledge proof & CSPRNG hygiene, Poseidon2 sponge/Davies-Meyer security, and final mainnet soundness parameters.
-- **Audit 2 — Independent Solidity & EVM Assembly Audit:** Line-by-line review of all inline Yul assembly, `--via-ir` compiled IR, memory safety, calldata parsing, `StarkPool` economic invariants, and EIP-170/EIP-7623 edge cases.
-- **Formal Verification:** Symbolic/formal verification (Halmos / Certora / Lean4) of `KoalaBear` field arithmetic, `StarkPool` solvency/nullifier invariants, and key AIR selector identities.
-- **Immunefi Bug Bounty Program:** Launch a public, funded Immunefi bounty covering Critical (pool drain / soundness forgery), High (ZK unlinkability break / fund lock), and Medium (client privacy / relayer griefing) severities for a mandatory pre-mainnet soak window.
-- **Public Remediation Report:** Publish full unredacted audit reports and remediation diffs prior to Phase 5.
+### Mandatory Pre-Mainnet Deliverables
+1. **Revert-Protected Private Builder Submission on Mainnet (`OPUS2-03`):**
+   - Enforce revert-protected private block-builder submission (e.g., Flashbots Protect / MEV-Share) in the Mainnet relayer configuration so early reverts (`NullifierAlreadySpent`, `UnknownMerkleRoot`) cannot burn EIP-7623 calldata-floor gas (`~4.97M` gas for `124,124 B` proofs).
+2. **Hermetic Reproducible Builds & Release OpSec (`B-11`):**
+   - Pin `rust-toolchain.toml`, `--remap-path-prefix`, and Nix/Docker deterministic build recipes for `contracts/` bytecode, `prover-zk` binaries, `prover-wasm/pkg`, and `web/dist/` IPFS bundles, paired with out-of-band PGP fingerprint anchoring, DNSSEC/CAA/HSTS preload, and an air-gapped offline CLI workflow.
+3. **Audit 1 — Independent External ZK / STARK Cryptography Audit:**
+   - Formal review of the v0.2 $\mathbb{F}_{p^6}$ `Poseidon2Air` constraint system, Rust-to-Solidity equivalence, 3-layer zero-knowledge blinding & Layer-3 joint rank proof, Poseidon2 round margin ($R_F=8, R_P=20$ vs `22–26`), and `5/7/33/20` (`101.87b` proven BCIKS20) soundness budget.
+4. **Audit 2 — Independent External Solidity & EVM Assembly Audit:**
+   - Line-by-line review of all `assembly ("memory-safe")` Yul blocks (including `KoalaBearExt6.sol`), `--via-ir` compiled IR, calldata bounds, `StarkPool` pull-payment & `ROOT_HISTORY_SIZE = 100` invariants, and EIP-170/EIP-7623/EIP-7825 hardfork dry-runs.
+5. **Public Bug Bounty Program:**
+   - Launch a funded public bug bounty covering Critical (pool drain / soundness forgery), High (ZK unlinkability break / fund lock), and Medium (client privacy / relayer DoS) severities for a mandatory pre-mainnet soak window, and publish all external audit reports unredacted.
 
 ---
 
@@ -94,25 +92,26 @@ ZeroCurve (`stark-eth-pool`) follows a security-first, phased release path from 
 ### Launch Gate (`docs/THREAT_MODEL.md` §5 — 100% Mandatory)
 - All Phase 3 & Phase 4 deliverables closed with zero open Critical/High/Medium audit findings.
 - Deterministic bytecode verified on Mainnet Etherscan and Sourcify.
-- Decentralized relayer network live (multi-operator HTTPS + `.onion` + Flashbots Protect support).
-- Static IPFS `v1.0` frontend built reproducibly, pinned across independent pinning providers, bound to `zerocurve.cash` / `zerocurve.org` / `zerocurve.eth`, with `alphaLocked: false` enabled only after final verification.
+- Decentralized multi-operator relayer network live (HTTPS + `.onion` + revert-protected private builder submission).
+- Static IPFS `v1.0` frontend built reproducibly, pinned across independent pinning providers on origin-isolated subdomains, with `alphaLocked: false` enabled only after final sign-off.
 
 ### Mainnet Suite
-- One shared immutable `StarkVerifier` (`v1.0` hardened profile).
+- One shared immutable `StarkVerifier` (`v0.2+` `Ext6` hardened profile).
 - Fixed-denomination immutable `StarkPool` instances (`0.1 ETH`, `1 ETH`, `10 ETH`; optional `100 ETH` pool subject to external audit & liquidity sign-off).
 
 ---
 
-## Phase 6 — `v2.0` Privacy Pools Association Sets, PQ Wallets & L2s
+## Phase 6 — `v2.0` Gas Compression, Privacy Pools Association Sets, PQ Wallets & L2s
 
-**Objective:** Expand usability, voluntary compliance tooling, end-to-end post-quantum security, and low-cost access—strictly as **separate, opt-in immutable deployments** that never alter or govern `v1.0` L1 pools.
+**Objective:** Lower L1 gas costs and expand voluntary compliance tooling, end-to-end post-quantum security, and rollup access—strictly as **separate, opt-in immutable deployments** that never alter or govern `v1.0` L1 pools.
 
 ### Deliverables
-1. **Curve-Free Privacy Pools Association Sets (Buterin et al.):**
-   - Separate immutable `v2` verifier & pool contracts proving simultaneous membership in (a) the global deposit Merkle tree and (b) a user-selected **Association Set** Merkle tree inside the Poseidon2-KoalaBear16 AIR.
-   - Enables honest users to voluntarily prove non-association with illicit deposits without introducing admin blacklists, centralized gatekeepers, or BN254 curves.
-2. **Post-Quantum Smart Accounts (ERC-4337 & Native PQ AA):**
-   - Integrate ZeroCurve withdrawals directly with post-quantum smart-contract wallets (Falcon / Dilithium / SPHINCS+ / hash-based signature schemes) as Ethereum L1 adopts PQ account abstraction, closing the last remaining secp256k1 EOA quantum exposure.
-3. **Ethereum L2 / Rollup Deployments:**
-   - Deploy identical curve-free immutable `StarkVerifier` + `StarkPool` suites on major Ethereum rollups (Arbitrum, Optimism, Base, Scroll, Taiko), where low L2 execution gas reduces native STARK withdrawal costs to pennies while `chainId`-domain-separated nullifiers enforce strict cross-chain isolation.
-   - Support standardized cross-L2 relayer protocols and unified local event-sync clients.
+1. **LeanIMT Deposit Gas Optimization & WHIR/STIR Proof Compression:**
+   - Prototype **Lean Incremental Merkle Tree (LeanIMT)** storage updates (hashing only active populated subtree height $d = \lceil \log_2(\text{nextIndex} + 1) \rceil$ on `deposit()` while keeping fixed-depth-20 zero-padded withdrawal proofs) to cut early-pool L1 deposit gas.
+   - Evaluate **WHIR / STIR** polynomial commitment schemes in a clean-room audited v2 verifier to target `< 60–80 KiB` proofs and lower L1 EIP-7623 withdrawal gas while staying `< 24,576 B` EIP-170.
+2. **Curve-Free Privacy Pools Association Sets (Buterin et al.):**
+   - Separate immutable `v2` verifier & pool contracts proving simultaneous membership in the global deposit Merkle tree and a user-selected **Association Set** Merkle tree inside the Poseidon2-KoalaBear16 AIR without admin blacklists or BN254 curves.
+3. **Post-Quantum Smart Accounts (ERC-4337 & Native PQ AA):**
+   - Integrate ZeroCurve withdrawals with post-quantum smart-contract wallets as Ethereum L1 adopts PQ account abstraction, closing the remaining secp256k1 EOA quantum exposure.
+4. **Ethereum L2 / Rollup Deployments:**
+   - Deploy identical curve-free immutable `StarkVerifier` + `StarkPool` suites on major Ethereum rollups (Arbitrum, Optimism, Base, Scroll, Taiko), where `chainId`-domain-separated nullifiers enforce strict cross-chain isolation.

@@ -1,0 +1,13 @@
+{
+  "name": "prover-wasm",
+  "description": "ZeroCurve browser & Node WASM ZK-STARK prover/verifier wrapping stark-eth-pool-prover (curve-free KoalaBear/Ext6 v0.2)",
+  "version": "0.1.0",
+  "license": "MIT",
+  "files": [
+    "prover_wasm_bg.wasm",
+    "prover_wasm.js",
+    "prover_wasm.d.ts"
+  ],
+  "main": "prover_wasm.js",
+  "types": "prover_wasm.d.ts"
+}

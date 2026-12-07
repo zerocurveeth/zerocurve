@@ -91,7 +91,7 @@ ctx.onmessage = async (event: MessageEvent<WorkerRequest>) => {
         type: 'PROGRESS',
         id: p.id,
         stage: 'wasm-init',
-        message: 'Initializing KoalaBear/Ext4 WASM STARK prover...',
+        message: 'Initializing KoalaBear/Ext6 WASM STARK prover...',
       } satisfies WorkerResponse);
 
       const ready = await ensureWasmInitialized();

@@ -2,11 +2,11 @@
 pragma solidity ^0.8.28;
 
 import { KoalaBear } from "./KoalaBear.sol";
-import { KoalaBearExt4 } from "./KoalaBearExt4.sol";
+import { Ext6, KoalaBearExt6 } from "./KoalaBearExt6.sol";
 
 /// @title KeccakMerkleVerifier
 /// @notice Pure Keccak-256 Merkle tree verifier (single-path and batched frontier openings)
-///         for FRI/WHIR commitments over KoalaBear and KoalaBearExt4.
+///         for FRI commitments over KoalaBear and KoalaBearExt6.
 /// @dev Zero external library dependencies. Adapted from MIT-licensed ethereum/sol-whir-p3.
 library KeccakMerkleVerifier {
     uint256 internal constant KOALABEAR_MODULUS = 0x7f000001;
@@ -57,29 +57,38 @@ library KeccakMerkleVerifier {
         return _maskDigestTail(digest, effectiveDigestBytes);
     }
 
-    /// @notice Hash an Ext4 leaf row with 0x00 domain separator and 16-byte packed limbs.
-    function hashLeafExt4(uint256[] memory values, uint256 effectiveDigestBytes)
+    /// @notice Hash an Ext6 leaf row with 0x00 domain separator and 24-byte big-endian packed limbs.
+    function hashLeafExt6(Ext6[] memory values, uint256 effectiveDigestBytes)
         internal
         pure
         returns (bytes32 digest)
     {
         uint256 len = values.length;
         for (uint256 i = 0; i < len; ++i) {
-            KoalaBearExt4.validate(values[i]);
+            KoalaBearExt6.validate(values[i]);
         }
         assembly ("memory-safe") {
-            let size := add(1, shl(4, len))
+            let size := add(1, mul(len, 24))
             let ptr := mload(0x40)
             mstore8(ptr, 0x00)
 
+            let mask := 0xffffffff
             let src := add(values, 0x20)
             let dst := add(ptr, 1)
             let end := add(src, shl(5, len))
             for { } lt(src, end) {
                 src := add(src, 0x20)
-                dst := add(dst, 0x10)
+                dst := add(dst, 24)
             } {
-                mstore(dst, mload(src))
+                let v := mload(src)
+                let be := or(
+                    or(
+                        or(shl(224, and(v, mask)), shl(192, and(shr(32, v), mask))),
+                        or(shl(160, and(shr(64, v), mask)), shl(128, and(shr(96, v), mask)))
+                    ),
+                    or(shl(96, and(shr(128, v), mask)), shl(64, and(shr(160, v), mask)))
+                )
+                mstore(dst, be)
             }
 
             digest := keccak256(ptr, size)

@@ -59,7 +59,7 @@ export function Header({
           <span className="text-[12.5px] font-semibold tracking-tight text-[var(--zc-text)] min-[390px]:text-[13.5px] sm:text-[15px]">
             ZeroCurve
           </span>
-          <span className="hidden text-[11px] text-[var(--zc-faint)] sm:inline">v0.1</span>
+          <span className="hidden text-[11px] text-[var(--zc-faint)] sm:inline">v0.2</span>
         </div>
 
         {/* Right controls: network select, wallet, settings, theme toggle, canary (Audit UI-01: 0px overflow on >=360px) */}

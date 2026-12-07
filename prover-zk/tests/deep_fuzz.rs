@@ -8,9 +8,9 @@ use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 use stark_eth_pool_prover::air::{WithdrawWitness, G_TRACE, QUOTIENT_COLS, TRACE_WIDTH};
 use stark_eth_pool_prover::field::{
-    batch_inv_ef4, batch_inv_f, coset_eval_ef4, coset_eval_f, coset_interp_ef4,
-    eval_base_poly_at_ef4, eval_ef4_poly_at_base, eval_ef4_poly_at_ef4, ntt_ef4, ntt_f, EF4, F,
-    INV_TWO, MODULUS,
+    batch_inv_ef6, batch_inv_f, coset_eval_ef6, coset_eval_f, coset_interp_ef6,
+    eval_base_poly_at_ef6, eval_ef6_poly_at_base, eval_ef6_poly_at_ef6, ntt_ef6, ntt_f, EF6,
+    EXT_BYTES, F, INV_TWO, MODULUS,
 };
 use stark_eth_pool_prover::poseidon2::{
     build_incremental_tree_path, commit_note, compress, domain_tag, hash_nullifier, pack_digest,
@@ -22,7 +22,7 @@ use stark_eth_pool_prover::prover::{
 use std::collections::HashSet;
 use std::time::Instant;
 
-const EXPECTED_ALPHA_PROOF_LEN: usize = 120_756;
+const EXPECTED_ALPHA_PROOF_LEN: usize = 124_124;
 const DENOMINATION_0_1_ETH: u128 = 100_000_000_000_000_000;
 const DENOMINATION_1_ETH: u128 = 1_000_000_000_000_000_000;
 
@@ -30,8 +30,10 @@ fn random_f(rng: &mut impl Rng) -> F {
     F::from_canonical(rng.random_range(0..MODULUS))
 }
 
-fn random_ef4(rng: &mut impl Rng) -> EF4 {
-    EF4([
+fn random_ef6(rng: &mut impl Rng) -> EF6 {
+    EF6([
+        random_f(rng),
+        random_f(rng),
         random_f(rng),
         random_f(rng),
         random_f(rng),
@@ -47,8 +49,8 @@ fn random_digest(rng: &mut impl Rng) -> [F; 8] {
     d
 }
 
-fn ef4_pow(mut base: EF4, mut exp: u64) -> EF4 {
-    let mut res = EF4::ONE;
+fn ef6_pow(mut base: EF6, mut exp: u64) -> EF6 {
+    let mut res = EF6::ONE;
     while exp > 0 {
         if (exp & 1) != 0 {
             res = res.mul(base);
@@ -119,17 +121,17 @@ impl WireLayout {
         let trace_root = 0;
         let quotient_root = 32;
         let trace_ood_curr = 64;
-        let trace_ood_next = trace_ood_curr + TRACE_WIDTH * 16;
-        let q_ood = trace_ood_next + TRACE_WIDTH * 16;
-        let fri_roots = q_ood + QUOTIENT_COLS * 16;
+        let trace_ood_next = trace_ood_curr + TRACE_WIDTH * EXT_BYTES;
+        let q_ood = trace_ood_next + TRACE_WIDTH * EXT_BYTES;
+        let fri_roots = q_ood + QUOTIENT_COLS * EXT_BYTES;
         let final_poly = fri_roots + (r_count - 1) * 32;
-        let pow_witness = final_poly + final_len * 16;
+        let pow_witness = final_poly + final_len * EXT_BYTES;
         let queries_start = pow_witness + 4;
 
         let mut per_query =
-            (TRACE_WIDTH * 8) + (depth0 * 32) + (QUOTIENT_COLS * 32) + (depth0 * 32);
+            (TRACE_WIDTH * 8) + (depth0 * 32) + (QUOTIENT_COLS * 2 * EXT_BYTES) + (depth0 * 32);
         for r in 1..r_count {
-            per_query += 32 + (depth0 - r) * 32;
+            per_query += (2 * EXT_BYTES) + (depth0 - r) * 32;
         }
         let total_len = queries_start + cfg.fri_num_queries * per_query;
 
@@ -172,27 +174,27 @@ impl WireLayout {
     }
 
     fn query_quot_hi(&self, q: usize) -> usize {
-        self.query_quot_lo(q) + QUOTIENT_COLS * 16
+        self.query_quot_lo(q) + QUOTIENT_COLS * EXT_BYTES
     }
 
     fn query_quot_path(&self, q: usize) -> usize {
-        self.query_quot_hi(q) + QUOTIENT_COLS * 16
+        self.query_quot_hi(q) + QUOTIENT_COLS * EXT_BYTES
     }
 
-    /// Offset of FRI round `r` (for `1 <= r < r_count`): `[evalLo (16 B) | evalHi (16 B) | path ((depth0 - r) * 32 B)]`.
+    /// Offset of FRI round `r` (for `1 <= r < r_count`): `[evalLo (24 B) | evalHi (24 B) | path ((depth0 - r) * 32 B)]`.
     fn query_fri_round(&self, q: usize, r: usize) -> usize {
         assert!(r >= 1 && r < self.r_count);
         let mut off = self.query_quot_path(q) + self.depth0 * 32;
         for prev_r in 1..r {
-            off += 32 + (self.depth0 - prev_r) * 32;
+            off += (2 * EXT_BYTES) + (self.depth0 - prev_r) * 32;
         }
         off
     }
 }
 
-/// 1. KoalaBear F_p and Ext4 F_{p^4} deep algebraic, Frobenius/Fermat, NTT, and OOD domain fuzz.
+/// 1. KoalaBear F_p and Ext6 F_{p^6} deep algebraic, Frobenius/Fermat, NTT, and OOD domain fuzz.
 #[test]
-fn test_field_and_ext4_deep_algebraic_and_boundary_fuzz() {
+fn test_field_and_ext6_deep_algebraic_and_boundary_fuzz() {
     let start = Instant::now();
     let mut rng = StdRng::seed_from_u64(0xF1E1_D001);
 
@@ -228,9 +230,9 @@ fn test_field_and_ext4_deep_algebraic_and_boundary_fuzz() {
         }
     }
 
-    // 500 randomized F_p & EF4 algebraic + Frobenius/Fermat checks
+    // 500 randomized F_p & EF6 algebraic + Frobenius/Fermat checks
     let mut f_nonzero = Vec::with_capacity(500);
-    let mut ef4_nonzero = Vec::with_capacity(500);
+    let mut ef6_nonzero = Vec::with_capacity(500);
 
     for _ in 0..500 {
         let a = random_f(&mut rng);
@@ -249,9 +251,9 @@ fn test_field_and_ext4_deep_algebraic_and_boundary_fuzz() {
             f_nonzero.push(a);
         }
 
-        let ea = random_ef4(&mut rng);
-        let eb = random_ef4(&mut rng);
-        let ec = random_ef4(&mut rng);
+        let ea = random_ef6(&mut rng);
+        let eb = random_ef6(&mut rng);
+        let ec = random_ef6(&mut rng);
         assert_eq!(ea.add(eb), eb.add(ea));
         assert_eq!(ea.add(eb).add(ec), ea.add(eb.add(ec)));
         assert_eq!(ea.mul(eb), eb.mul(ea));
@@ -260,14 +262,15 @@ fn test_field_and_ext4_deep_algebraic_and_boundary_fuzz() {
         assert_eq!(ea.square(), ea.mul(ea));
         assert_eq!(ea.cube(), ea.mul(ea).mul(ea));
         assert_eq!(ea.sub(eb).add(eb), ea);
-        // Frobenius endomorphism: a^p == frobenius(a), and frobenius^4(a) == a
-        assert_eq!(ef4_pow(ea, MODULUS as u64), ea.frobenius());
-        assert_eq!(ea.frobenius().frobenius().frobenius().frobenius(), ea);
+        // Frobenius endomorphism: a^p == frobenius(a), frobenius^3 == frobenius3, and frobenius^6(a) == a
+        assert_eq!(ef6_pow(ea, MODULUS as u64), ea.frobenius());
+        assert_eq!(ea.frobenius().frobenius().frobenius(), ea.frobenius3());
+        assert_eq!(ea.frobenius3().frobenius3(), ea);
         // Serialization roundtrip
-        assert_eq!(EF4::from_be_bytes(&ea.to_be_bytes()), Some(ea));
-        if ea != EF4::ZERO {
-            assert_eq!(ea.mul(ea.inv()), EF4::ONE);
-            ef4_nonzero.push(ea);
+        assert_eq!(EF6::from_be_bytes(&ea.to_be_bytes()), Some(ea));
+        if ea != EF6::ZERO {
+            assert_eq!(ea.mul(ea.inv()), EF6::ONE);
+            ef6_nonzero.push(ea);
         }
     }
 
@@ -277,9 +280,9 @@ fn test_field_and_ext4_deep_algebraic_and_boundary_fuzz() {
         assert_eq!(x.mul(*inv_x), F::ONE);
         assert_eq!(*inv_x, x.inv());
     }
-    let binv_ef4 = batch_inv_ef4(&ef4_nonzero);
-    for (x, inv_x) in ef4_nonzero.iter().zip(binv_ef4.iter()) {
-        assert_eq!(x.mul(*inv_x), EF4::ONE);
+    let binv_ef6 = batch_inv_ef6(&ef6_nonzero);
+    for (x, inv_x) in ef6_nonzero.iter().zip(binv_ef6.iter()) {
+        assert_eq!(x.mul(*inv_x), EF6::ONE);
         assert_eq!(*inv_x, x.inv());
     }
 
@@ -295,46 +298,46 @@ fn test_field_and_ext4_deep_algebraic_and_boundary_fuzz() {
     let omega_256 = F::two_adic_generator(8);
     for i in [0usize, 1, 17, 127, 255] {
         let x = shift.mul(omega_256.pow(i as u64));
-        let horner = eval_base_poly_at_ef4(&poly_f, EF4::from_base(x));
-        assert_eq!(horner, EF4::from_base(coset_f[i]));
+        let horner = eval_base_poly_at_ef6(&poly_f, EF6::from_base(x));
+        assert_eq!(horner, EF6::from_base(coset_f[i]));
     }
 
-    let poly_ef4: Vec<EF4> = (0..64).map(|_| random_ef4(&mut rng)).collect();
-    let mut ntt_ebuf = poly_ef4.clone();
-    ntt_ef4(&mut ntt_ebuf, false);
-    ntt_ef4(&mut ntt_ebuf, true);
-    assert_eq!(ntt_ebuf, poly_ef4);
+    let poly_ef6: Vec<EF6> = (0..64).map(|_| random_ef6(&mut rng)).collect();
+    let mut ntt_ebuf = poly_ef6.clone();
+    ntt_ef6(&mut ntt_ebuf, false);
+    ntt_ef6(&mut ntt_ebuf, true);
+    assert_eq!(ntt_ebuf, poly_ef6);
 
-    let coset_e = coset_eval_ef4(&poly_ef4, 256, shift);
-    let interp_e = coset_interp_ef4(&coset_e, shift);
-    assert_eq!(&interp_e[..64], &poly_ef4[..]);
-    assert!(interp_e[64..].iter().all(|&c| c == EF4::ZERO));
+    let coset_e = coset_eval_ef6(&poly_ef6, 256, shift);
+    let interp_e = coset_interp_ef6(&coset_e, shift);
+    assert_eq!(&interp_e[..64], &poly_ef6[..]);
+    assert!(interp_e[64..].iter().all(|&c| c == EF6::ZERO));
     for i in [0usize, 5, 100, 255] {
         let x = shift.mul(omega_256.pow(i as u64));
-        assert_eq!(eval_ef4_poly_at_base(&poly_ef4, x), coset_e[i]);
-        assert_eq!(eval_ef4_poly_at_ef4(&poly_ef4, EF4::from_base(x)), coset_e[i]);
+        assert_eq!(eval_ef6_poly_at_base(&poly_ef6, x), coset_e[i]);
+        assert_eq!(eval_ef6_poly_at_ef6(&poly_ef6, EF6::from_base(x)), coset_e[i]);
     }
 
     // OOD domain exclusion checks (0, H, D_0, g^-1 * D_0)
     let log_lde = 14usize;
     let omega_lde = F::two_adic_generator(log_lde);
     let g_inv = G_TRACE.inv();
-    assert!(!is_valid_ood_point(EF4::ZERO, log_lde, shift));
+    assert!(!is_valid_ood_point(EF6::ZERO, log_lde, shift));
     for k in [0u64, 1, 17, 511, 1023] {
-        let h_pt = EF4::from_base(G_TRACE.pow(k));
+        let h_pt = EF6::from_base(G_TRACE.pow(k));
         assert!(!is_valid_ood_point(h_pt, log_lde, shift), "H point must be rejected");
     }
     for k in [0u64, 1, 42, 8191, 16383] {
         let d_pt = shift.mul(omega_lde.pow(k));
-        assert!(!is_valid_ood_point(EF4::from_base(d_pt), log_lde, shift), "D_0 point must be rejected");
+        assert!(!is_valid_ood_point(EF6::from_base(d_pt), log_lde, shift), "D_0 point must be rejected");
         assert!(
-            !is_valid_ood_point(EF4::from_base(d_pt.mul(g_inv)), log_lde, shift),
+            !is_valid_ood_point(EF6::from_base(d_pt.mul(g_inv)), log_lde, shift),
             "g^-1 D_0 point must be rejected"
         );
     }
 
     println!(
-        "[DEEP_FUZZ] test_field_and_ext4_deep_algebraic_and_boundary_fuzz PASS in {} ms",
+        "[DEEP_FUZZ] test_field_and_ext6_deep_algebraic_and_boundary_fuzz PASS in {} ms",
         start.elapsed().as_millis()
     );
 }
@@ -623,19 +626,19 @@ fn test_non_canonical_limb_rejection_exhaustive() {
         }
     }
 
-    // Every lane 0..4 of EF4::from_be_bytes MUST reject any limb >= MODULUS
-    let mut ef4_rejects = 0usize;
-    for lane in 0..4 {
+    // Every lane 0..6 of EF6::from_be_bytes MUST reject any limb >= MODULUS
+    let mut ef6_rejects = 0usize;
+    for lane in 0..6 {
         for &bad in &bad_values {
-            let mut bytes = [0u8; 16];
+            let mut bytes = [0u8; 24];
             bytes[lane * 4..lane * 4 + 4].copy_from_slice(&bad.to_be_bytes());
             assert!(
-                EF4::from_be_bytes(&bytes).is_none(),
-                "EF4::from_be_bytes failed to reject non-canonical {} in lane {}",
+                EF6::from_be_bytes(&bytes).is_none(),
+                "EF6::from_be_bytes failed to reject non-canonical {} in lane {}",
                 bad,
                 lane
             );
-            ef4_rejects += 1;
+            ef6_rejects += 1;
         }
     }
 
@@ -649,18 +652,18 @@ fn test_non_canonical_limb_rejection_exhaustive() {
         assert!(unpacked.iter().all(|x| x.0 == good));
         assert_eq!(pack_digest(unpacked), d_bytes);
 
-        let mut e_bytes = [0u8; 16];
-        for lane in 0..4 {
+        let mut e_bytes = [0u8; 24];
+        for lane in 0..6 {
             e_bytes[lane * 4..lane * 4 + 4].copy_from_slice(&good.to_be_bytes());
         }
-        let ef4 = EF4::from_be_bytes(&e_bytes).expect("canonical EF4 must unpack");
-        assert!(ef4.0.iter().all(|x| x.0 == good));
+        let ef6 = EF6::from_be_bytes(&e_bytes).expect("canonical EF6 must unpack");
+        assert!(ef6.0.iter().all(|x| x.0 == good));
     }
 
     println!(
-        "[DEEP_FUZZ] test_non_canonical_limb_rejection_exhaustive PASS: {} digest rejections + {} EF4 rejections in {} ms",
+        "[DEEP_FUZZ] test_non_canonical_limb_rejection_exhaustive PASS: {} digest rejections + {} EF6 rejections in {} ms",
         digest_rejects,
-        ef4_rejects,
+        ef6_rejects,
         start.elapsed().as_millis()
     );
 }
@@ -803,15 +806,15 @@ fn test_wire_format_systematic_mutation_fuzzer_4_8_40_20() {
         }
     }
 
-    // Region D: EVERY SINGLE OOD evaluation limb (240 limbs x 4 mutations = 960 mutations!)
-    //   - traceOodCurrent[27] (108 limbs)
-    //   - traceOodNext[27]    (108 limbs)
-    //   - quotientAndMask[6]  (24 limbs)
+    // Region D: EVERY SINGLE OOD evaluation limb (360 limbs x 4 mutations = 1440 mutations!)
+    //   - traceOodCurrent[27] (162 limbs)
+    //   - traceOodNext[27]    (162 limbs)
+    //   - quotientAndMask[6]  (36 limbs)
     let mut region_ood = 0usize;
-    let total_ood_limbs = (TRACE_WIDTH * 2 + QUOTIENT_COLS) * 4;
-    assert_eq!(total_ood_limbs, 240);
-    assert_eq!(layout.trace_ood_next, layout.trace_ood_curr + TRACE_WIDTH * 16);
-    assert_eq!(layout.q_ood, layout.trace_ood_next + TRACE_WIDTH * 16);
+    let total_ood_limbs = (TRACE_WIDTH * 2 + QUOTIENT_COLS) * 6;
+    assert_eq!(total_ood_limbs, 360);
+    assert_eq!(layout.trace_ood_next, layout.trace_ood_curr + TRACE_WIDTH * EXT_BYTES);
+    assert_eq!(layout.q_ood, layout.trace_ood_next + TRACE_WIDTH * EXT_BYTES);
     for limb_idx in 0..total_ood_limbs {
         let off = layout.trace_ood_curr + limb_idx * 4;
         // 1. Canonical tweak (+1 mod p)
@@ -829,9 +832,9 @@ fn test_wire_format_systematic_mutation_fuzzer_4_8_40_20() {
         }
     }
 
-    // Region E: Final polynomial coefficients (all 16 limbs x 4 mutations = 64 mutations)
+    // Region E: Final polynomial coefficients (all 48 limbs x 4 mutations = 192 mutations)
     let mut region_final_poly = 0usize;
-    for limb_idx in 0..(layout.final_len * 4) {
+    for limb_idx in 0..(layout.final_len * 6) {
         let off = layout.final_poly + limb_idx * 4;
         let mut p_can = proof.clone();
         canonical_tweak_limb(&mut p_can, off);
@@ -878,14 +881,14 @@ fn test_wire_format_systematic_mutation_fuzzer_4_8_40_20() {
         // Quotient+Mask row lo & hi across all 6 columns (Q_0..Q_4, M)
         for k in 0..QUOTIENT_COLS {
             for &row_off in &[layout.query_quot_lo(q), layout.query_quot_hi(q)] {
-                let off = row_off + k * 16;
+                let off = row_off + k * EXT_BYTES;
                 let mut p_can = proof.clone();
                 canonical_tweak_limb(&mut p_can, off);
                 assert_rejected(&p_can, &format!("q{}_quot_col{}_can", q, k));
                 region_queries += 1;
 
                 let mut p_bad = proof.clone();
-                write_u32_be(&mut p_bad, off + 12, MODULUS);
+                write_u32_be(&mut p_bad, off + 20, MODULUS);
                 assert_rejected(&p_bad, &format!("q{}_quot_col{}_noncanon", q, k));
                 region_queries += 1;
             }
@@ -898,12 +901,12 @@ fn test_wire_format_systematic_mutation_fuzzer_4_8_40_20() {
             region_queries += 1;
         }
 
-        // FRI rounds r = 1..7: evalLo, evalHi (canonical + non-canonical) + auth path first & last sibling
+        // FRI rounds r = 1..6: evalLo, evalHi (canonical + non-canonical) + auth path first & last sibling
         for r in 1..layout.r_count {
             let r_off = layout.query_fri_round(q, r);
             let depth_r = layout.depth0 - r;
             // evalLo & evalHi
-            for &(sub_off, name) in &[(0usize, "lo"), (16usize, "hi")] {
+            for &(sub_off, name) in &[(0usize, "lo"), (EXT_BYTES, "hi")] {
                 let mut p_can = proof.clone();
                 canonical_tweak_limb(&mut p_can, r_off + sub_off);
                 assert_rejected(&p_can, &format!("q{}_fri_r{}_{}_can", q, r, name));
@@ -915,7 +918,7 @@ fn test_wire_format_systematic_mutation_fuzzer_4_8_40_20() {
                 region_queries += 1;
             }
             // FRI Merkle path first & last sibling
-            let path_off = r_off + 32;
+            let path_off = r_off + 2 * EXT_BYTES;
             let mut p0 = proof.clone();
             p0[path_off] ^= 0x01;
             assert_rejected(&p0, &format!("q{}_fri_r{}_path_first", q, r));
@@ -1130,22 +1133,22 @@ fn test_zk_statistical_unlinkability_8_proofs_4_8_40_20() {
         );
     }
 
-    // 4. Every single OOD evaluation (60 Ext4 values: 27 curr + 27 next + 6 quotient/mask)
-    //    and all 4 finalPoly coeffs must be pairwise distinct across all 8 proofs
-    let total_ood_ef4 = TRACE_WIDTH * 2 + QUOTIENT_COLS;
-    for idx in 0..total_ood_ef4 {
-        let off = layout.trace_ood_curr + idx * 16;
-        let vals: HashSet<&[u8]> = proofs.iter().map(|p| &p[off..off + 16]).collect();
+    // 4. Every single OOD evaluation (60 Ext6 values: 27 curr + 27 next + 6 quotient/mask)
+    //    and all finalPoly coeffs must be pairwise distinct across all 8 proofs
+    let total_ood_ef6 = TRACE_WIDTH * 2 + QUOTIENT_COLS;
+    for idx in 0..total_ood_ef6 {
+        let off = layout.trace_ood_curr + idx * EXT_BYTES;
+        let vals: HashSet<&[u8]> = proofs.iter().map(|p| &p[off..off + EXT_BYTES]).collect();
         assert_eq!(
             vals.len(),
             NUM_PROOFS,
-            "Duplicate OOD Ext4 evaluation at index {} across 8 proofs!",
+            "Duplicate OOD Ext6 evaluation at index {} across 8 proofs!",
             idx
         );
     }
     for idx in 0..layout.final_len {
-        let off = layout.final_poly + idx * 16;
-        let vals: HashSet<&[u8]> = proofs.iter().map(|p| &p[off..off + 16]).collect();
+        let off = layout.final_poly + idx * EXT_BYTES;
+        let vals: HashSet<&[u8]> = proofs.iter().map(|p| &p[off..off + EXT_BYTES]).collect();
         assert_eq!(
             vals.len(),
             NUM_PROOFS,
@@ -1160,8 +1163,6 @@ fn test_zk_statistical_unlinkability_8_proofs_4_8_40_20() {
     let mut all_quot_leaves: HashSet<&[u8]> = HashSet::new();
     let mut all_fri_r1_leaves: HashSet<&[u8]> = HashSet::new();
     for (p_idx, p) in proofs.iter().enumerate() {
-        // Track per-proof unique opened leaves (a single proof may sample the same coset index twice
-        // with small birthday probability ~40^2 / (2 * 8192) ~= 9.7%, so check cross-proof disjointness!)
         let mut proof_trace_set: HashSet<&[u8]> = HashSet::new();
         let mut proof_quot_set: HashSet<&[u8]> = HashSet::new();
         let mut proof_fri_set: HashSet<&[u8]> = HashSet::new();
@@ -1172,8 +1173,8 @@ fn test_zk_statistical_unlinkability_8_proofs_4_8_40_20() {
             let f_off = layout.query_fri_round(q, 1);
 
             let t_leaf = &p[t_off..t_off + TRACE_WIDTH * 8];
-            let q_leaf = &p[q_off..q_off + QUOTIENT_COLS * 32];
-            let f_leaf = &p[f_off..f_off + 32];
+            let q_leaf = &p[q_off..q_off + QUOTIENT_COLS * 2 * EXT_BYTES];
+            let f_leaf = &p[f_off..f_off + 2 * EXT_BYTES];
 
             assert!(
                 !all_trace_leaves.contains(t_leaf),

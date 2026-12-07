@@ -1,3 +1,5 @@
+import { DEFAULT_PROOF_BYTES, EIP7825_MAX_TX_GAS } from './abi.js';
+
 export interface FeeQuoteInput {
   denominationWei: bigint;
   estimatedGas: bigint;
@@ -22,16 +24,17 @@ export interface FeeCheckResult {
 }
 
 /**
- * Default conservative gas baseline for ZeroCurve v0.1 STARK profiles:
- *   - 5/7/34/20 (120,756 B proof, L1 P2P-safe): ~7.87M actual gas -> 8.2M baseline
+ * Default conservative gas baseline for ZeroCurve v0.2 Ext6 STARK profiles:
+ *   - 5/7/33/20 (124,124 B proof, L1 P2P-safe): ~11.17M actual gas / ~11.22M estimate -> 11.5M baseline
+ *     (15% margined baseline = 13.225M, strictly under MAX_WITHDRAW_GAS = 14.5M and EIP-7825 = 16,777,216)
  */
 export function baselineGasForProofBytes(
   proofBytes: number | null,
   override: bigint | null = null,
 ): bigint {
   if (override !== null) return override;
-  if (proofBytes === 120_756 || proofBytes === null) return 8_200_000n;
-  return 9_500_000n;
+  if (proofBytes === DEFAULT_PROOF_BYTES || proofBytes === null) return 11_500_000n;
+  return 12_500_000n;
 }
 
 /**
@@ -43,9 +46,10 @@ export function marginedBaselineGasForProofBytes(
   maxWithdrawGas: bigint,
   override: bigint | null = null,
 ): bigint {
+  const effectiveMax = maxWithdrawGas < EIP7825_MAX_TX_GAS ? maxWithdrawGas : EIP7825_MAX_TX_GAS;
   const base = baselineGasForProofBytes(proofBytes, override);
   const withMargin = (base * 115n + 99n) / 100n;
-  return withMargin > maxWithdrawGas ? maxWithdrawGas : withMargin;
+  return withMargin > effectiveMax ? effectiveMax : withMargin;
 }
 
 export function computeFeeQuote(input: FeeQuoteInput): FeeQuote {
@@ -85,13 +89,14 @@ export function computeGasLimitWithMargin(
   estimatedGas: bigint,
   maxWithdrawGas: bigint,
 ): { ok: true; gasLimit: bigint } | { ok: false; error: string } {
-  if (estimatedGas > maxWithdrawGas) {
+  const effectiveMax = maxWithdrawGas < EIP7825_MAX_TX_GAS ? maxWithdrawGas : EIP7825_MAX_TX_GAS;
+  if (estimatedGas > effectiveMax) {
     return {
       ok: false,
-      error: `Estimated withdrawal gas (${estimatedGas.toString()}) exceeds relayer maximum (${maxWithdrawGas.toString()})`,
+      error: `Estimated withdrawal gas (${estimatedGas.toString()}) exceeds relayer maximum (${effectiveMax.toString()})`,
     };
   }
   const withMargin = (estimatedGas * 115n + 99n) / 100n;
-  const gasLimit = withMargin > maxWithdrawGas ? maxWithdrawGas : withMargin;
+  const gasLimit = withMargin > effectiveMax ? effectiveMax : withMargin;
   return { ok: true, gasLimit };
 }

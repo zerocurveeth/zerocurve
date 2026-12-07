@@ -198,14 +198,14 @@ export function WithdrawTab({
     if (
       v.logBlowup === 5 &&
       v.friNumRounds === 7 &&
-      v.friNumQueries === 34 &&
+      v.friNumQueries === 33 &&
       v.friPowBits === 20
     ) {
       setProfileId('alpha_default');
     } else if (
       v.logBlowup === 3 &&
       v.friNumRounds === 8 &&
-      v.friNumQueries === 50 &&
+      v.friNumQueries === 54 &&
       v.friPowBits === 20
     ) {
       setProfileId('alpha_rate8');
@@ -337,7 +337,7 @@ export function WithdrawTab({
     if (
       v.logBlowup === 5 &&
       v.friNumRounds === 7 &&
-      v.friNumQueries === 34 &&
+      v.friNumQueries === 33 &&
       v.friPowBits === 20
     ) {
       return 'alpha_default';
@@ -345,7 +345,7 @@ export function WithdrawTab({
     if (
       v.logBlowup === 3 &&
       v.friNumRounds === 8 &&
-      v.friNumQueries === 50 &&
+      v.friNumQueries === 54 &&
       v.friPowBits === 20
     ) {
       return 'alpha_rate8';
@@ -1563,7 +1563,7 @@ export function WithdrawTab({
           {proofResult && withdrawalPayload && (
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[10px]">
               <span className="text-[var(--zc-faint)]">
-                {proofResult.bciks20SecurityBits.toFixed(1)}b BCIKS20 ·{' '}
+                {proofResult.bciks20SecurityBits.toFixed(2)}b BCIKS20 ·{' '}
                 {proofResult.johnsonSecurityBits}b Johnson q+PoW · {proofResult.securityBits}b conj.
                 {proofResult.locallyVerified ? ' · verified locally' : ''}
               </span>

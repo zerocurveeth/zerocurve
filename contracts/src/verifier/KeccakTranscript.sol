@@ -2,10 +2,10 @@
 pragma solidity ^0.8.28;
 
 import { KoalaBear } from "./KoalaBear.sol";
-import { KoalaBearExt4 } from "./KoalaBearExt4.sol";
+import { Ext6, KoalaBearExt6 } from "./KoalaBearExt6.sol";
 
 /// @title KeccakTranscript
-/// @notice Pure Keccak-256 Fiat-Shamir challenger over KoalaBear and KoalaBearExt4.
+/// @notice Pure Keccak-256 Fiat-Shamir challenger over KoalaBear and KoalaBearExt6.
 /// @dev Matches Plonky3's `SerializingChallenger32<KoalaBear, HashChallenger<u8, Keccak256Hash, 32>>`
 ///      and ethereum/sol-whir-p3's `KeccakChallenger` byte-for-byte.
 library KeccakTranscript {
@@ -133,15 +133,16 @@ library KeccakTranscript {
         self.outputIndex = 0;
     }
 
-    /// @notice Validate and observe a packed KoalaBearExt4 element as 16 little-endian bytes (4 x u32 LE).
-    function observeExt4(State memory self, uint256 packed) internal pure {
-        KoalaBearExt4.validate(packed);
+    /// @notice Validate and observe a packed KoalaBearExt6 element as 24 little-endian bytes (6 x u32 LE).
+    function observeExt6(State memory self, Ext6 value) internal pure {
+        KoalaBearExt6.validate(value);
 
         uint256 oldLen = self.inputLen;
-        uint256 newLen = oldLen + 16;
-        _ensureCapacity(self, newLen + 16);
+        uint256 newLen = oldLen + 24;
+        _ensureCapacity(self, newLen + 8);
 
         bytes memory buffer = self.inputBuffer;
+        uint256 packed = Ext6.unwrap(value);
         assembly ("memory-safe") {
             function bswap32(x) -> y {
                 y := or(
@@ -151,14 +152,19 @@ library KeccakTranscript {
             }
 
             let mask := 0xffffffff
-            let x0 := shr(224, packed)
-            let x1 := and(shr(192, packed), mask)
-            let x2 := and(shr(160, packed), mask)
-            let x3 := and(shr(128, packed), mask)
+            let x0 := and(packed, mask)
+            let x1 := and(shr(32, packed), mask)
+            let x2 := and(shr(64, packed), mask)
+            let x3 := and(shr(96, packed), mask)
+            let x4 := and(shr(128, packed), mask)
+            let x5 := and(shr(160, packed), mask)
 
             let encoded := or(
-                or(shl(224, bswap32(x0)), shl(192, bswap32(x1))),
-                or(shl(160, bswap32(x2)), shl(128, bswap32(x3)))
+                or(
+                    or(shl(224, bswap32(x0)), shl(192, bswap32(x1))),
+                    or(shl(160, bswap32(x2)), shl(128, bswap32(x3)))
+                ),
+                or(shl(96, bswap32(x4)), shl(64, bswap32(x5)))
             )
             mstore(add(add(buffer, 0x20), oldLen), encoded)
         }
@@ -178,11 +184,18 @@ library KeccakTranscript {
         revert("UNREACHABLE");
     }
 
-    /// @notice Sample a uniform packed KoalaBearExt4 element (4 independent base samples).
-    function sampleExt4(State memory self) internal pure returns (uint256) {
+    /// @notice Sample a uniform packed KoalaBearExt6 element (6 sequential independent base samples).
+    function sampleExt6(State memory self) internal pure returns (Ext6) {
         unchecked {
-            return (sampleBase(self) << 224) | (sampleBase(self) << 192) | (sampleBase(self) << 160)
-                | (sampleBase(self) << 128);
+            uint256 c0 = sampleBase(self);
+            uint256 c1 = sampleBase(self);
+            uint256 c2 = sampleBase(self);
+            uint256 c3 = sampleBase(self);
+            uint256 c4 = sampleBase(self);
+            uint256 c5 = sampleBase(self);
+            return Ext6.wrap(
+                c0 | (c1 << 32) | (c2 << 64) | (c3 << 96) | (c4 << 128) | (c5 << 160)
+            );
         }
     }
 

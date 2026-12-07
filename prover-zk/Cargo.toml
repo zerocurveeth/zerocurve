@@ -3,7 +3,7 @@ name = "stark-eth-pool-prover"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-description = "Curve-free KoalaBear/Ext4 ZK-STARK prover and CLI for StarkPool v0.1 (Ethereum L1)"
+description = "Curve-free KoalaBear/Ext6 ZK-STARK prover and CLI for ZeroCurve v0.2 (Ethereum L1)"
 
 [dependencies]
 anyhow = "1.0"

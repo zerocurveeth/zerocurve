@@ -16,6 +16,10 @@ import {
   computeGasLimitWithMargin,
   marginedBaselineGasForProofBytes,
 } from './fees.js';
+import {
+  createWasmLocalVerifier,
+  type LocalProofVerifier,
+} from './localVerifier.js';
 import type { PrivacyLogger } from './logger.js';
 import {
   EphemeralNullifierGuard,
@@ -36,6 +40,8 @@ export interface RelayerServerDeps {
   nonceQueue?: NonceQueue;
   nullifierGuard?: EphemeralNullifierGuard;
   recipientGuard?: EphemeralRecipientGuard;
+  /** Optional local STARK proof verifier override (defaults to WASM `verify_proof_bytes` when `config.localProofVerify` is true). */
+  localProofVerifier?: LocalProofVerifier | null;
   now?: () => number;
 }
 
@@ -285,6 +291,12 @@ export function createRelayerServer(deps: RelayerServerDeps): RelayerServerHandl
 
   const nullifierGuard = deps.nullifierGuard ?? new EphemeralNullifierGuard({ now: nowFn });
   const recipientGuard = deps.recipientGuard ?? new EphemeralRecipientGuard({ now: nowFn });
+  const localProofVerifier: LocalProofVerifier | null =
+    deps.localProofVerifier !== undefined
+      ? deps.localProofVerifier
+      : config.localProofVerify
+        ? createWasmLocalVerifier()
+        : null;
 
   // OPUS-03: Ephemeral FIFO-bounded in-memory map of txHashes broadcast ONLY by this relayer
   const recentJobs = new Map<Hex, RecentJobRecord>();
@@ -385,6 +397,7 @@ export function createRelayerServer(deps: RelayerServerDeps): RelayerServerHandl
       maxWithdrawGas: config.maxWithdrawGas.toString(),
       maxL1TxBytes: MAX_L1_P2P_TX_BYTES,
       maxBodyBytes: config.maxBodyBytes,
+      localProofVerify: localProofVerifier !== null,
       allowContractRecipients: config.allowContractRecipients,
       minRootFreshnessMargin: config.minRootFreshnessMargin,
       healthy: balanceWei >= minGasCostForDefault,
@@ -695,7 +708,39 @@ export function createRelayerServer(deps: RelayerServerDeps): RelayerServerHandl
       return;
     }
 
-    // 1d. Strict `/relay` RPC/simulation rate limiter (only charged after all zero-RPC validation passes, OPUS-02)
+    // 1d. R3-04 / G4-01: Local <2ms WASM STARK proof pre-verification BEFORE strict `/relay`
+    //     rate-limit bucket, nullifier guard, and ANY upstream RPC / eth_call simulation.
+    if (localProofVerifier !== null) {
+      let locallyValid = false;
+      try {
+        locallyValid = localProofVerifier({
+          proof: relayReq.proof,
+          root: relayReq.root,
+          nullifierHash: relayReq.nullifierHash,
+          recipient: relayReq.recipient,
+          relayer: relayReq.relayer,
+          feeWei: relayReq.feeWei,
+          chainId: relayReq.chainId,
+          poolAddress: relayReq.poolAddress,
+        });
+      } catch {
+        locallyValid = false;
+      }
+
+      if (!locallyValid) {
+        logger.warn('relay_rejected', {
+          statusCode: 400,
+          reason: 'invalid_proof_local',
+          poolAddress: relayReq.poolAddress,
+        });
+        sendJson(req, res, config.corsOrigins, 400, {
+          error: 'Invalid STARK proof (failed local pre-verification)',
+        });
+        return;
+      }
+    }
+
+    // 1e. Strict `/relay` RPC/simulation rate limiter (only charged after all zero-RPC + local WASM checks pass, OPUS-02 / R3-04 / G4-01)
     const rateDecision = rateLimiter.consume(ephemeralSocketKey);
     if (!rateDecision.allowed) {
       logger.warn('relay_rejected', { statusCode: 429, reason: 'rate_limited' });
@@ -888,7 +933,7 @@ export function createRelayerServer(deps: RelayerServerDeps): RelayerServerHandl
           });
           sendJson(req, res, config.corsOrigins, 400, {
             error:
-              'Merkle root is too close to 30-root ring-buffer expiry; please resync and re-prove against a fresher root',
+              'Merkle root is too close to ring-buffer expiry; please resync and re-prove against a fresher root',
           });
           return;
         }

@@ -123,10 +123,44 @@ contract ReentrantAttacker {
     }
 }
 
-/// @notice Rejecting ETH receiver used to verify transfer failure error paths.
+/// @notice Rejecting ETH receiver that can toggle acceptance to test OPUS-01 pull-payment claims.
 contract RejectEthReceiver {
+    bool public acceptEth;
+
+    function setAcceptEth(bool accept) external {
+        acceptEth = accept;
+    }
+
+    function claimFrom(StarkPool pool) external {
+        pool.claimPendingWithdrawal();
+    }
+
     receive() external payable {
-        revert("no eth");
+        if (!acceptEth) revert("no eth");
+    }
+}
+
+/// @notice Gas-griefing recipient that burns >100k gas on direct push, then claims via pull-payment.
+contract GasGriefEthReceiver {
+    bool public griefMode = true;
+    uint256 public sink;
+
+    function setGriefMode(bool mode) external {
+        griefMode = mode;
+    }
+
+    function claimFrom(StarkPool pool) external {
+        pool.claimPendingWithdrawal();
+    }
+
+    receive() external payable {
+        if (griefMode) {
+            uint256 acc = 0;
+            for (uint256 i = 0; i < 10_000; ++i) {
+                acc += uint256(keccak256(abi.encode(i, acc)));
+            }
+            sink = acc;
+        }
     }
 }
 
@@ -143,6 +177,8 @@ contract StarkPoolTest is Test {
 
     event Deposit(bytes32 indexed commitment, uint32 leafIndex, uint256 timestamp);
     event Withdrawal(address to, bytes32 nullifierHash, address indexed relayer, uint256 fee);
+    event WithdrawalCredited(address indexed recipient, uint256 amount);
+    event PendingWithdrawalClaimed(address indexed recipient, uint256 amount);
 
     function setUp() public {
         verifier = new StubStarkVerifier();
@@ -391,10 +427,11 @@ contract StarkPoolTest is Test {
     }
 
     function test_WithdrawUnknownRootAndRolloverReverts() public {
-        // Use smaller depth tree so 31 deposits run fast while exercising exact 30-root buffer.
+        // Use smaller depth tree so 101 deposits run fast while exercising exact 100-root buffer.
         verifier.setMerkleTreeLevels(8);
         StarkPool smallPool = new StarkPool(verifier, DENOMINATION, 8);
         verifier.setMerkleTreeLevels(DEPTH);
+        assertEq(smallPool.ROOT_HISTORY_SIZE(), 100);
 
         vm.prank(alice);
         smallPool.deposit{value: DENOMINATION}(_commitment(100));
@@ -412,17 +449,17 @@ contract StarkPoolTest is Test {
         vm.expectRevert(abi.encodeWithSelector(StarkPool.UnknownMerkleRoot.selector, bytes32(0)));
         smallPool.withdraw(zeroProof, bytes32(0), nf, bob, payable(address(0)), 0);
 
-        // Push 29 more deposits -> root1 is still the oldest retained root in the 30-root buffer.
+        // Push 99 more deposits -> root1 is still the oldest retained root in the 100-root buffer.
         vm.startPrank(alice);
-        for (uint32 i = 1; i <= 29; ++i) {
+        for (uint32 i = 1; i <= 99; ++i) {
             smallPool.deposit{value: DENOMINATION}(_commitment(100 + i));
         }
         vm.stopPrank();
         assertTrue(smallPool.isKnownRoot(root1));
 
-        // 30th additional deposit evicts root1 from the 30-root buffer.
+        // 100th additional deposit evicts root1 from the 100-root buffer.
         vm.prank(alice);
-        smallPool.deposit{value: DENOMINATION}(_commitment(200));
+        smallPool.deposit{value: DENOMINATION}(_commitment(300));
         assertFalse(smallPool.isKnownRoot(root1));
 
         bytes memory staleProof = _buildProof(smallPool, root1, nf, bob, address(0), 0);
@@ -532,12 +569,17 @@ contract StarkPoolTest is Test {
         bytes memory proof1 = _buildProof(smallPool, root, nf1, address(attacker), address(0), 0);
         bytes memory proof2 = _buildProof(smallPool, root, nf2, address(attacker), address(0), 0);
 
-        // Case 1: Attacker does not catch inner revert -> whole withdraw reverts with RecipientTransferFailed.
+        // Case 1: Attacker does not catch inner revert -> inner reentrancy reverts recipient call,
+        // OPUS-01 pull-payment credits pendingWithdrawals[attacker] instead of reverting outer withdraw!
+        uint256 snap = vm.snapshotState();
         attacker.configureWithdrawAttack(proof2, root, nf2, payable(address(attacker)), payable(address(0)), 0, false);
-        vm.expectRevert(StarkPool.RecipientTransferFailed.selector);
         smallPool.withdraw(proof1, root, nf1, payable(address(attacker)), payable(address(0)), 0);
-        assertFalse(smallPool.isSpent(nf1));
+        assertTrue(smallPool.isSpent(nf1));
+        assertFalse(smallPool.isSpent(nf2));
+        assertEq(smallPool.pendingWithdrawals(address(attacker)), DENOMINATION);
+        assertEq(address(attacker).balance, 0);
         assertEq(address(smallPool).balance, 2 * DENOMINATION);
+        vm.revertToState(snap);
 
         // Case 2: Attacker catches inner revert -> inner call fails specifically with ReentrancyDetected,
         // outer call pays only DENOMINATION once and nf2 remains unspent.
@@ -599,24 +641,81 @@ contract StarkPoolTest is Test {
         assertEq(attacker.innerRevertSelector(), StarkPool.ReentrancyDetected.selector);
     }
 
-    function test_TransferFailureRevertsCleanly() public {
+    function test_Opus01_PullPaymentFallbackForRevertingAndGasGriefingRecipients() public {
         StarkPool smallPool = _newSmallPool();
-        vm.prank(alice);
+        vm.startPrank(alice);
         smallPool.deposit{value: DENOMINATION}(_commitment(90));
+        smallPool.deposit{value: DENOMINATION}(_commitment(91));
+        smallPool.deposit{value: DENOMINATION}(_commitment(92));
+        vm.stopPrank();
 
-        RejectEthReceiver rejector = new RejectEthReceiver();
         bytes32 root = smallPool.getLastRoot();
-        bytes32 nf = _nullifier(90);
+        uint256 fee = 0.01 ether;
+        uint256 expectedRecAmt = DENOMINATION - fee;
 
-        bytes memory proofRecipient = _buildProof(smallPool, root, nf, address(rejector), address(0), 0);
-        vm.expectRevert(StarkPool.RecipientTransferFailed.selector);
-        smallPool.withdraw(proofRecipient, root, nf, payable(address(rejector)), payable(address(0)), 0);
-
-        bytes memory proofRelayer = _buildProof(smallPool, root, nf, bob, address(rejector), 0.01 ether);
+        // 1. Relayer refusing ETH still reverts RelayerTransferFailed (relayer must accept ETH)
+        RejectEthReceiver rejector = new RejectEthReceiver();
+        bytes32 nfRelBad = _nullifier(90);
+        bytes memory proofRelayer = _buildProof(smallPool, root, nfRelBad, bob, address(rejector), fee);
         vm.expectRevert(StarkPool.RelayerTransferFailed.selector);
-        smallPool.withdraw(proofRelayer, root, nf, bob, payable(address(rejector)), 0.01 ether);
+        smallPool.withdraw(proofRelayer, root, nfRelBad, bob, payable(address(rejector)), fee);
+        assertFalse(smallPool.isSpent(nfRelBad));
 
-        assertFalse(smallPool.isSpent(nf));
+        // 2. Reverting contract recipient: withdraw SUCCEEDS, pays relayer full fee, marks nullifier spent,
+        //    credits pendingWithdrawals[rejector], and emits WithdrawalCredited + Withdrawal!
+        uint256 relBalBefore = relayer.balance;
+        bytes memory proofRecRev = _buildProof(smallPool, root, nfRelBad, address(rejector), relayer, fee);
+        vm.expectEmit(true, false, false, true, address(smallPool));
+        emit WithdrawalCredited(address(rejector), expectedRecAmt);
+        vm.expectEmit(false, true, false, true, address(smallPool));
+        emit Withdrawal(address(rejector), nfRelBad, relayer, fee);
+        smallPool.withdraw(proofRecRev, root, nfRelBad, payable(address(rejector)), relayer, fee);
+
+        assertTrue(smallPool.isSpent(nfRelBad));
+        assertEq(relayer.balance - relBalBefore, fee, "relayer MUST receive full fee");
+        assertEq(address(rejector).balance, 0);
+        assertEq(smallPool.pendingWithdrawals(address(rejector)), expectedRecAmt);
+
+        // Claiming while still rejecting ETH reverts RecipientTransferFailed and preserves pending balance
+        vm.expectRevert(StarkPool.RecipientTransferFailed.selector);
+        rejector.claimFrom(smallPool);
+        assertEq(smallPool.pendingWithdrawals(address(rejector)), expectedRecAmt);
+
+        // Once recipient accepts ETH, claimPendingWithdrawal() transfers full credited amount cleanly
+        rejector.setAcceptEth(true);
+        vm.expectEmit(true, false, false, true, address(smallPool));
+        emit PendingWithdrawalClaimed(address(rejector), expectedRecAmt);
+        rejector.claimFrom(smallPool);
+        assertEq(address(rejector).balance, expectedRecAmt);
+        assertEq(smallPool.pendingWithdrawals(address(rejector)), 0);
+
+        // Second claim reverts NothingToClaim
+        vm.expectRevert(StarkPool.NothingToClaim.selector);
+        rejector.claimFrom(smallPool);
+
+        // 3. Gas-griefing contract recipient (burns >100k gas in receive()): bounded to RECIPIENT_TRANSFER_GAS_LIMIT,
+        //    withdraw SUCCEEDS without reverting, pays relayer full fee, marks nullifier spent, credits pendingWithdrawals!
+        GasGriefEthReceiver griefer = new GasGriefEthReceiver();
+        bytes32 nfGrief = _nullifier(91);
+        bytes memory proofGrief = _buildProof(smallPool, root, nfGrief, address(griefer), relayer, fee);
+        uint256 relBalBefore2 = relayer.balance;
+        smallPool.withdraw(proofGrief, root, nfGrief, payable(address(griefer)), relayer, fee);
+
+        assertTrue(smallPool.isSpent(nfGrief));
+        assertEq(relayer.balance - relBalBefore2, fee, "relayer MUST receive full fee vs gas-griefer");
+        assertEq(address(griefer).balance, 0);
+        assertEq(smallPool.pendingWithdrawals(address(griefer)), expectedRecAmt);
+
+        // Griefer disables griefing and claims pending withdrawal cleanly
+        griefer.setGriefMode(false);
+        griefer.claimFrom(smallPool);
+        assertEq(address(griefer).balance, expectedRecAmt);
+        assertEq(smallPool.pendingWithdrawals(address(griefer)), 0);
+
+        // Uncredited address calling claimPendingWithdrawal() reverts NothingToClaim
+        vm.prank(bob);
+        vm.expectRevert(StarkPool.NothingToClaim.selector);
+        smallPool.claimPendingWithdrawal();
     }
 
     function test_IsSpentArray() public {

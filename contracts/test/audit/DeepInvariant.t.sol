@@ -8,7 +8,7 @@ import { IncrementalMerkleTree } from "../../src/pool/IncrementalMerkleTree.sol"
 import { Poseidon2KoalaBear16 } from "../../src/pool/Poseidon2KoalaBear16.sol";
 import { StarkPool } from "../../src/pool/StarkPool.sol";
 import { KoalaBear } from "../../src/verifier/KoalaBear.sol";
-import { KoalaBearExt4 } from "../../src/verifier/KoalaBearExt4.sol";
+import { Ext6, KoalaBearExt6 } from "../../src/verifier/KoalaBearExt6.sol";
 import { StarkVerifier } from "../../src/verifier/StarkVerifier.sol";
 
 /// @notice External harness exposing internal library helpers for revert-selector assertions and fuzzing.
@@ -21,12 +21,12 @@ contract DeepCryptoHarness {
         return KoalaBear.inv(a);
     }
 
-    function ext4Validate(uint256 packed) external pure returns (uint256) {
-        return KoalaBearExt4.validate(packed);
+    function ext6Validate(Ext6 packed) external pure returns (Ext6) {
+        return KoalaBearExt6.validate(packed);
     }
 
-    function ext4Inv(uint256 packed) external pure returns (uint256) {
-        return KoalaBearExt4.inv(packed);
+    function ext6Inv(Ext6 packed) external pure returns (Ext6) {
+        return KoalaBearExt6.inv(packed);
     }
 
     function p2Permute(uint32[16] memory input) external pure returns (uint32[16] memory) {
@@ -82,7 +82,7 @@ contract DeepEthForceSender {
 /// @notice Stateful invariant handler driving randomized valid & adversarial sequences against real depth-20 StarkPool.
 contract DeepPoolHandler is Test {
     uint256 public constant DENOMINATION = 0.1 ether;
-    uint32 public constant ROOT_HISTORY = 30;
+    uint32 public constant ROOT_HISTORY = 100;
     uint256 internal constant MODULUS = KoalaBear.MODULUS;
 
     StarkPool public immutable pool;
@@ -554,11 +554,11 @@ contract DeepStatelessFuzzTest is Test {
 
     uint256 internal constant MODULUS = KoalaBear.MODULUS;
 
-    // Fixed header prefixes invariant across all profiles
+    // Fixed header prefixes invariant across all profiles (Ext6 = 24 bytes)
     uint256 internal constant OFF_TRACE_ROOT = 0;
     uint256 internal constant OFF_QUOT_ROOT = 32;
     uint256 internal constant OFF_OOD_START = 64;
-    uint256 internal constant OFF_FRI_ROOTS = 1024;
+    uint256 internal constant OFF_FRI_ROOTS = 1504; // 64 + 60 * 24
 
     // Profile-derived wire offsets computed dynamically in setUp() from e2e_withdraw.json
     uint256 internal expectedProofLen;
@@ -600,9 +600,9 @@ contract DeepStatelessFuzzTest is Test {
         expectedProofLen = verifier.EXPECTED_PROOF_LEN();
         friRootsBytes = (friNumRounds - 1) * 32;
         uint256 finalPolyLen = uint256(1) << (logTraceLen - friNumRounds);
-        finalPolyLimbs = finalPolyLen * 4;
+        finalPolyLimbs = finalPolyLen * 6;
         offFinalPoly = OFF_FRI_ROOTS + friRootsBytes;
-        offPowWitness = offFinalPoly + finalPolyLen * 16;
+        offPowWitness = offFinalPoly + finalPolyLen * 24;
         offQueries = offPowWitness + 4;
         queryStride = (expectedProofLen - offQueries) / friNumQueries;
         merklePathBytes = (logTraceLen + logBlowup - 1) * 32;
@@ -648,29 +648,19 @@ contract DeepStatelessFuzzTest is Test {
             | (uint32(uint8(buf[off + 2])) << 8) | uint32(uint8(buf[off + 3]));
     }
 
-    function _expectedFrobenius(uint256 packed) internal pure returns (uint256) {
-        uint256[4] memory c = KoalaBearExt4.unpack(packed);
-        uint256 z1 = KoalaBearExt4.DTH_ROOT;
-        uint256 z2 = KoalaBear.mul(z1, z1);
-        uint256 z3 = KoalaBear.mul(z2, z1);
-        return KoalaBearExt4.pack4(
-            c[0], KoalaBear.mul(c[1], z1), KoalaBear.mul(c[2], z2), KoalaBear.mul(c[3], z3)
-        );
-    }
-
-    /// @notice Baseline check: unmutated real 4/8/40/20 proof MUST verify cleanly on-chain.
+    /// @notice Baseline check: unmutated real v0.2 5/7/33/20 proof MUST verify cleanly on-chain.
     function test_BaselineRealProofVerifies() public view {
         assertTrue(verifier.verifyProof(realProof, realInputs), "Real e2e proof must verify");
     }
 
-    /// @notice Deterministic deep soak pushing past 30, 60, and 105 leaves (3.5x ring buffer wraparound)
+    /// @notice Deterministic deep soak pushing past 100 and 120 leaves (ROOT_HISTORY_SIZE = 100 wraparound)
     ///         interleaved with withdrawals, expired roots, double spends, non-canonical deposits, and force-sent ETH.
-    function test_Stateful105LeafRingBufferRolloverAndInvariants() public {
+    function test_Stateful120LeafRingBufferRolloverAndInvariants() public {
         DeepStubVerifier stub = new DeepStubVerifier();
         StarkPool pool = new StarkPool(stub, 0.1 ether, 20);
         DeepPoolHandler h = new DeepPoolHandler(pool, stub);
 
-        for (uint256 i = 1; i <= 105; ++i) {
+        for (uint256 i = 1; i <= 120; ++i) {
             h.depositValid(i * 17 + 3);
 
             if (i % 7 == 0) {
@@ -681,11 +671,11 @@ contract DeepStatelessFuzzTest is Test {
                 h.withdrawValid(i * 31, i, i * 1e15, uint8(i % 4));
                 h.withdrawDoubleSpend(i, i);
             }
-            if (i > 30 && i % 4 == 0) {
-                h.withdrawExpiredRoot(i, i - 31);
+            if (i >= 100) {
+                h.withdrawExpiredRoot(i, i - 100);
             }
-            if (i == 35 || i == 70 || i == 105) {
-                h.forceSendEth(uint96(0.05 ether), i != 70);
+            if (i == 40 || i == 80 || i == 120) {
+                h.forceSendEth(uint96(0.05 ether), i != 80);
             }
 
             // Assert ALL 5 required invariants after every single leaf!
@@ -697,21 +687,31 @@ contract DeepStatelessFuzzTest is Test {
             assertFalse(pool.isKnownRoot(bytes32(0)));
 
             uint256 totalRoots = h.allRootsLength();
-            uint256 win = totalRoots < 30 ? totalRoots : 30;
+            uint256 win = totalRoots < 100 ? totalRoots : 100;
             uint256 oldest = totalRoots - win;
-            for (uint256 k = oldest; k < totalRoots; ++k) {
-                assertTrue(pool.isKnownRoot(h.allRoots(k)));
-                assertEq(pool.roots(k % 30), h.allRoots(k));
+            // Always verify newest root, oldest retained boundary, and newly evicted boundary on every leaf
+            assertTrue(pool.isKnownRoot(h.allRoots(totalRoots - 1)));
+            assertEq(pool.roots((totalRoots - 1) % 100), h.allRoots(totalRoots - 1));
+            assertTrue(pool.isKnownRoot(h.allRoots(oldest)));
+            if (oldest > 0) {
+                assertFalse(pool.isKnownRoot(h.allRoots(oldest - 1)));
             }
-            for (uint256 k = 0; k < oldest; ++k) {
-                assertFalse(pool.isKnownRoot(h.allRoots(k)));
+            // Full O(N^2) exhaustive scan of all roots at key milestones & wraparound boundaries
+            if (i <= 5 || i % 20 == 0 || (i >= 99 && i <= 105) || i == 120) {
+                for (uint256 k = oldest; k < totalRoots; ++k) {
+                    assertTrue(pool.isKnownRoot(h.allRoots(k)));
+                    assertEq(pool.roots(k % 100), h.allRoots(k));
+                }
+                for (uint256 k = 0; k < oldest; ++k) {
+                    assertFalse(pool.isKnownRoot(h.allRoots(k)));
+                }
             }
         }
 
-        assertEq(h.successfulDeposits(), 105);
-        assertGt(h.successfulWithdrawals(), 15);
+        assertEq(h.successfulDeposits(), 120);
+        assertGt(h.successfulWithdrawals(), 20);
         assertGt(h.rejectedExpiredRootWithdrawals(), 15);
-        assertGt(h.rejectedDoubleSpendWithdrawals(), 15);
+        assertGt(h.rejectedDoubleSpendWithdrawals(), 20);
     }
 
     /// @notice Stateless Fuzz 1 (5,000 runs): KoalaBear F_p algebraic identities, Fermat a^p == a, and range rejection.
@@ -752,76 +752,100 @@ contract DeepStatelessFuzzTest is Test {
         harness.kbValidate(bad);
     }
 
-    /// @notice Stateless Fuzz 2 (5,000 runs): KoalaBearExt4 algebraic identities, Frobenius a^p == frobenius(a), and range checks.
-    function testFuzz_KoalaBearExt4_AlgebraicAndFrobenius(
-        uint32[4] memory rA,
-        uint32[4] memory rB,
-        uint32[4] memory rC,
+    function _ext6FromSeed(uint256 seed) internal pure returns (Ext6) {
+        return KoalaBearExt6.pack6(
+            (seed & 0xffffffff) % MODULUS,
+            ((seed >> 32) & 0xffffffff) % MODULUS,
+            ((seed >> 64) & 0xffffffff) % MODULUS,
+            ((seed >> 96) & 0xffffffff) % MODULUS,
+            ((seed >> 128) & 0xffffffff) % MODULUS,
+            ((seed >> 160) & 0xffffffff) % MODULUS
+        );
+    }
+
+    /// @notice Stateless Fuzz 2: KoalaBearExt6 algebraic identities, Frobenius a^p == frob(a), frob^3 == frob3, and range checks.
+    function testFuzz_KoalaBearExt6_AlgebraicAndFrobenius(
+        uint256 rA,
+        uint256 rB,
+        uint256 rC,
         uint8 badLane,
         uint32 badVal,
-        uint128 dirtyLowBits
+        uint64 dirtyHighBits
     ) public {
-        uint256 a = KoalaBearExt4.pack4(
-            rA[0] % MODULUS, rA[1] % MODULUS, rA[2] % MODULUS, rA[3] % MODULUS
-        );
-        uint256 b = KoalaBearExt4.pack4(
-            rB[0] % MODULUS, rB[1] % MODULUS, rB[2] % MODULUS, rB[3] % MODULUS
-        );
-        uint256 c = KoalaBearExt4.pack4(
-            rC[0] % MODULUS, rC[1] % MODULUS, rC[2] % MODULUS, rC[3] % MODULUS
-        );
+        Ext6 a = _ext6FromSeed(rA);
+        Ext6 b = _ext6FromSeed(rB);
+        Ext6 c = _ext6FromSeed(rC);
 
         // Commutativity, associativity, distributivity, negation, squaring
-        assertEq(KoalaBearExt4.add(a, b), KoalaBearExt4.add(b, a));
+        assertEq(Ext6.unwrap(KoalaBearExt6.add(a, b)), Ext6.unwrap(KoalaBearExt6.add(b, a)));
         assertEq(
-            KoalaBearExt4.add(KoalaBearExt4.add(a, b), c),
-            KoalaBearExt4.add(a, KoalaBearExt4.add(b, c))
-        );
-        assertEq(KoalaBearExt4.add(a, KoalaBearExt4.neg(a)), KoalaBearExt4.ZERO);
-        assertEq(KoalaBearExt4.sub(KoalaBearExt4.add(a, b), b), a);
-        assertEq(KoalaBearExt4.mul(a, b), KoalaBearExt4.mul(b, a));
-        assertEq(
-            KoalaBearExt4.mul(KoalaBearExt4.mul(a, b), c),
-            KoalaBearExt4.mul(a, KoalaBearExt4.mul(b, c))
+            Ext6.unwrap(KoalaBearExt6.add(KoalaBearExt6.add(a, b), c)),
+            Ext6.unwrap(KoalaBearExt6.add(a, KoalaBearExt6.add(b, c)))
         );
         assertEq(
-            KoalaBearExt4.mul(a, KoalaBearExt4.add(b, c)),
-            KoalaBearExt4.add(KoalaBearExt4.mul(a, b), KoalaBearExt4.mul(a, c))
+            Ext6.unwrap(KoalaBearExt6.add(a, KoalaBearExt6.neg(a))),
+            Ext6.unwrap(KoalaBearExt6.ZERO)
         );
-        assertEq(KoalaBearExt4.square(a), KoalaBearExt4.mul(a, a));
+        assertEq(Ext6.unwrap(KoalaBearExt6.sub(KoalaBearExt6.add(a, b), b)), Ext6.unwrap(a));
+        assertEq(Ext6.unwrap(KoalaBearExt6.mul(a, b)), Ext6.unwrap(KoalaBearExt6.mul(b, a)));
+        assertEq(
+            Ext6.unwrap(KoalaBearExt6.mul(KoalaBearExt6.mul(a, b), c)),
+            Ext6.unwrap(KoalaBearExt6.mul(a, KoalaBearExt6.mul(b, c)))
+        );
+        assertEq(
+            Ext6.unwrap(KoalaBearExt6.mul(a, KoalaBearExt6.add(b, c))),
+            Ext6.unwrap(KoalaBearExt6.add(KoalaBearExt6.mul(a, b), KoalaBearExt6.mul(a, c)))
+        );
+        assertEq(Ext6.unwrap(KoalaBearExt6.square(a)), Ext6.unwrap(KoalaBearExt6.mul(a, a)));
 
         // Multiplicative inverse & division
-        if (a != KoalaBearExt4.ZERO) {
-            assertEq(KoalaBearExt4.mul(a, KoalaBearExt4.inv(a)), KoalaBearExt4.ONE);
-            assertEq(KoalaBearExt4.div(KoalaBearExt4.mul(b, a), a), b);
+        if (Ext6.unwrap(a) != 0) {
+            assertEq(
+                Ext6.unwrap(KoalaBearExt6.mul(a, KoalaBearExt6.inv(a))),
+                Ext6.unwrap(KoalaBearExt6.ONE)
+            );
+            assertEq(
+                Ext6.unwrap(KoalaBearExt6.div(KoalaBearExt6.mul(b, a), a)),
+                Ext6.unwrap(b)
+            );
         }
 
-        // Frobenius endomorphism / Fermat check over F_{p^4}: a^p == frobenius(a), and frobenius^4(a) == a
-        uint256 frobA = _expectedFrobenius(a);
-        assertEq(KoalaBearExt4.pow(a, MODULUS), frobA, "Ext4 Frobenius pow(a, p) mismatch");
+        // Frobenius endomorphism / Fermat check over F_{p^6}: a^p == frob(a), frob^3 == frob3, frob3^2 == id
+        Ext6 frobA = KoalaBearExt6.frob(a);
         assertEq(
-            _expectedFrobenius(_expectedFrobenius(_expectedFrobenius(frobA))),
-            a,
-            "Ext4 frobenius^4 != identity"
+            Ext6.unwrap(KoalaBearExt6.pow(a, MODULUS)),
+            Ext6.unwrap(frobA),
+            "Ext6 Frobenius pow(a, p) mismatch"
+        );
+        Ext6 frob3A = KoalaBearExt6.frob3(a);
+        assertEq(
+            Ext6.unwrap(KoalaBearExt6.frob(KoalaBearExt6.frob(frobA))),
+            Ext6.unwrap(frob3A),
+            "Ext6 frob^3 != frob3"
+        );
+        assertEq(
+            Ext6.unwrap(KoalaBearExt6.frob3(frob3A)),
+            Ext6.unwrap(a),
+            "Ext6 frob3^2 != identity"
         );
 
         // Non-canonical lane rejection (>= MODULUS)
-        uint256 lane = uint256(badLane % 4);
-        uint256 shift = 224 - (lane << 5);
+        uint256 lane = uint256(badLane % 6);
+        uint256 shift = lane << 5;
         uint256 nonCanon = bound(uint256(badVal), MODULUS, type(uint32).max);
-        uint256 badPacked = (a & ~(uint256(0xffffffff) << shift)) | (nonCanon << shift);
+        uint256 badPacked = (Ext6.unwrap(a) & ~(uint256(0xffffffff) << shift)) | (nonCanon << shift);
         vm.expectRevert(
-            abi.encodeWithSelector(KoalaBearExt4.PackedExt4OutOfRange.selector, badPacked)
+            abi.encodeWithSelector(KoalaBearExt6.PackedExt6OutOfRange.selector, badPacked)
         );
-        harness.ext4Validate(badPacked);
+        harness.ext6Validate(Ext6.wrap(badPacked));
 
-        // Dirty low-128 bits rejection
-        if (dirtyLowBits != 0) {
-            uint256 dirtyPacked = a | uint256(dirtyLowBits);
+        // Dirty high-64 bits rejection
+        if (dirtyHighBits != 0) {
+            uint256 dirtyPacked = Ext6.unwrap(a) | (uint256(dirtyHighBits) << 192);
             vm.expectRevert(
-                abi.encodeWithSelector(KoalaBearExt4.PackedExt4OutOfRange.selector, dirtyPacked)
+                abi.encodeWithSelector(KoalaBearExt6.PackedExt6OutOfRange.selector, dirtyPacked)
             );
-            harness.ext4Validate(dirtyPacked);
+            harness.ext6Validate(Ext6.wrap(dirtyPacked));
         }
     }
 
@@ -933,7 +957,7 @@ contract DeepStatelessFuzzTest is Test {
             assembly ("memory-safe") {
                 let dst := add(exactLenRand, 0x20)
                 let h := seed
-                for { let off := 0 } lt(off, 1376) { off := add(off, 32) } {
+                for { let off := 0 } lt(off, 1920) { off := add(off, 32) } {
                     mstore(add(dst, off), h)
                     mstore(0x00, h)
                     mstore(0x20, off)
@@ -990,15 +1014,15 @@ contract DeepStatelessFuzzTest is Test {
             uint256 off = offsetSeed % 64;
             mutated[off] = mutated[off] ^ bytes1(mask);
         } else if (region == 1) {
-            // OOD evaluations (64..1024): canonical limb tweak
-            uint256 limbIdx = offsetSeed % 240;
+            // OOD evaluations (64..1504): canonical limb tweak (60 Ext6 = 360 limbs)
+            uint256 limbIdx = offsetSeed % 360;
             uint256 off = OFF_OOD_START + limbIdx * 4;
             uint32 orig = _readU32Be(mutated, off);
             uint32 delta = uint32(1 + (uint256(valSeed) % (MODULUS - 1)));
             _writeU32Be(mutated, off, uint32((uint256(orig) + uint256(delta)) % MODULUS));
         } else if (region == 2) {
-            // OOD evaluations (64..1024): non-canonical limb >= MODULUS
-            uint256 limbIdx = offsetSeed % 240;
+            // OOD evaluations (64..1504): non-canonical limb >= MODULUS
+            uint256 limbIdx = offsetSeed % 360;
             uint256 off = OFF_OOD_START + limbIdx * 4;
             uint32 bad = uint32(bound(uint256(valSeed), MODULUS, type(uint32).max));
             _writeU32Be(mutated, off, bad);
@@ -1046,15 +1070,15 @@ contract DeepStatelessFuzzTest is Test {
                 uint32 bad = uint32(bound(uint256(valSeed), MODULUS, type(uint32).max));
                 _writeU32Be(mutated, qBase + col * 4, bad);
             } else if (sub == 1) {
-                // Quotient+Mask leaf non-canonical limb >= MODULUS
-                uint256 limb = (offsetSeed >> 8) % 48;
+                // Quotient+Mask leaf non-canonical limb >= MODULUS (12 Ext6 = 72 limbs = 288 B)
+                uint256 limb = (offsetSeed >> 8) % 72;
                 uint32 bad = uint32(bound(uint256(valSeed), MODULUS, type(uint32).max));
                 _writeU32Be(mutated, qBase + 216 + merklePathBytes + limb * 4, bad);
             } else if (sub == 2) {
-                // FRI round 1 leaf non-canonical limb >= MODULUS
-                uint256 limb = (offsetSeed >> 8) % 8;
+                // FRI round 1 leaf non-canonical limb >= MODULUS (2 Ext6 = 12 limbs = 48 B)
+                uint256 limb = (offsetSeed >> 8) % 12;
                 uint32 bad = uint32(bound(uint256(valSeed), MODULUS, type(uint32).max));
-                _writeU32Be(mutated, qBase + 216 + merklePathBytes + 192 + merklePathBytes + limb * 4, bad);
+                _writeU32Be(mutated, qBase + 216 + merklePathBytes + 288 + merklePathBytes + limb * 4, bad);
             } else {
                 // Arbitrary bit-flip inside query q (leaves or Merkle paths)
                 uint256 off = qBase + ((offsetSeed >> 8) % queryStride);

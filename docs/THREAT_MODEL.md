@@ -1,7 +1,7 @@
-# Threat Model & Security Checklist (`stark-eth-pool` v0.1)
+# Threat Model & Security Checklist (ZeroCurve v0.2)
 
-> **Status: UNAUDITED PROTOTYPE — DO NOT USE ON ETHEREUM MAINNET OR WITH REAL FUNDS.**
-> This document defines the security model, cryptographic assumptions, verified invariants, and explicit pre-mainnet blockers for `stark-eth-pool` v0.1.
+> **Status: PRE-EXTERNAL-AUDIT RELEASE CANDIDATE (`v0.2`, `Ext6` `5/7/33/20`) — DO NOT USE ON ETHEREUM MAINNET OR WITH REAL FUNDS.**
+> This document defines the security model, cryptographic assumptions, verified invariants, and explicit pre-mainnet blockers for ZeroCurve `v0.2` (`zerocurve-eth`).
 
 ---
 
@@ -10,114 +10,111 @@
 On **December 6, 2026**, the Ethereum Foundation issued a formal security warning against relying on the **BN254 (`alt_bn128`)** pairing-friendly elliptic curve for long-term and high-value zero-knowledge applications on Ethereum. Traditional privacy pools (Tornado Cash, Railgun, legacy Groth16/PLONK deployments) inherit three compounding risks from BN254:
 
 1. **Sub-128-bit classical pairing security**: Tower Number Field Sieve (TNFS) and extended NFS attacks against pairing-friendly Barreto-Naehrig curves have steadily degraded BN254's concrete security margin well below the modern 128-bit target, making it increasingly hazardous for immutable, long-lived privacy sets whose historical proofs remain on-chain forever.
-2. **Quantum break via Shor's algorithm**: Every elliptic-curve discrete-logarithm and pairing assumption (BN254, BLS12-381, BabyJubjub, Pasta) falls completely to a cryptographically relevant quantum computer (CRQC). For a privacy pool, a broken soundness assumption allows **unbounded counterfeit ETH minting/draining** from the pool (fake withdrawal proofs for unowned notes), and a broken hiding/curve commitment breaks historical anonymity retroactively ("harvest now, deanonymize later").
+2. **Quantum break via Shor's algorithm**: Every elliptic-curve discrete-logarithm and pairing assumption (BN254, BLS12-381, BabyJubjub, Pasta) falls completely to a cryptographically relevant quantum computer (CRQC). For a privacy pool, a broken soundness assumption allows **unbounded counterfeit ETH minting/draining** from the pool (fake withdrawal proofs for unowned notes), and a broken hiding/curve commitment breaks historical anonymity retroactively ("harvest now, deanonymize later"; see also [`ethresear.ch/t/26329`](https://ethresear.ch/t/26329) on ~7× Baby Jubjub Pedersen shrinkage).
 3. **Trusted setup ceremonies**: Groth16 and KZG-based SNARKs require structured reference strings (SRS). Toxic-waste compromise lets an attacker forge valid proofs silently without breaking any hardness assumption.
 
-### How `stark-eth-pool` Eliminates Curves & Trusted Setup
+### How ZeroCurve `v0.2` Eliminates Curves & Trusted Setup
 
-`stark-eth-pool` v0.1 contains **zero elliptic curves, zero pairings, and zero trusted setup**:
+ZeroCurve `v0.2` contains **zero elliptic curves, zero pairings, and zero trusted setup**:
 
 - **Zero BN254 / zero BLS12-381**: No calls to `ecAdd` (`0x06`), `ecMul` (`0x07`), `ecPairing` (`0x08`), or any curve arithmetic anywhere in `contracts/src/` or the prover.
-- **Pure hash-based STARK / FRI / WHIR verification**:
-  - **Base field**: KoalaBear prime field $\mathbb{F}_p$, $p = 2^{31} - 2^{24} + 1 = \text{0x7f000001}$ (2-adicity 24).
-  - **Extension field**: Quartic binomial extension $\mathbb{F}_{p^4} = \mathbb{F}_p[X]/(X^4 - 3)$, giving $|\mathbb{F}_{p^4}| \approx 2^{124}$ for out-of-domain (OOD) and folding challenges.
+- **Pure hash-based STARK / FRI verification**:
+  - **Base field**: KoalaBear prime field $\mathbb{F}_p$, $p = 2^{31} - 2^{24} + 1 = \texttt{0x7f000001}$ (2-adicity 24).
+  - **Extension field**: Sextic cyclotomic extension $\mathbb{F}_{p^6} = \mathbb{F}_p[X]/(X^6 - X^3 + 1)$ (`KoalaBearExt6.sol`), giving $|\mathbb{F}_{p^6}| \approx 2^{185.93}$ for out-of-domain (OOD), DEEP-ALI, and FRI challenges, packed into a single 192-bit EVM `uint256` with zero-multiplication reduction and zero-multiplication Frobenius endomorphisms.
   - **Merkle state & in-circuit hash**: Plonky3 `Poseidon2KoalaBear16` (width 16, S-box $x^3$, $R_F = 8, R_P = 20$, 8-element = 248-bit digest).
-  - **Fiat-Shamir & PCS commitments**: Pure **Keccak-256** (`KeccakTranscript` matching Plonky3's `SerializingChallenger32`, and `KeccakMerkleVerifier` for trace, quotient, and FRI/WHIR oracle commitments).
-  - **Proximity & constraint checking**: DEEP-ALI constraint evaluation (`Poseidon2Air`) coupled with radix-2 FRI (`FriWhirCore`, `StarkVerifier`) and modular WHIR verification primitives (`WhirVerifier`).
+  - **Fiat-Shamir & PCS commitments**: Pure **Keccak-256** (`KeccakTranscript` matching Plonky3's `SerializingChallenger32`, and RFC-6962 `0x00`/`0x01` 32-byte Keccak Merkle commitments for trace, quotient+mask, and FRI oracle commitments).
+  - **Proximity & constraint checking**: Randomized pole-free DEEP-ALI constraint evaluation (`Poseidon2Air`, `(1 + lambdaDeg * X) * D(X)`) coupled with radix-2 FRI (`FriWhirCore`, `StarkVerifier`; dead `WhirVerifier.sol` research code removed in `v0.2`).
 
 ---
 
 ## 2. Cryptographic Assumptions
 
-Security of `stark-eth-pool` rests on four explicit assumptions. If any of these fails, soundness or zero-knowledge fails.
+Security of ZeroCurve `v0.2` rests on four explicit assumptions. If any of these fails, soundness or zero-knowledge fails.
 
 | Component | Assumption | Notes & Caveats |
 | --- | --- | --- |
-| **Keccak-256** (Fiat-Shamir transcript + FRI/WHIR Merkle trees) | Collision resistance, preimage resistance, and Random Oracle Model (ROM) for Fiat-Shamir with domain separator `"STARK-ETH-POOL-V0.1-KOALABEAR-KECCAK"`. | 256-bit output retains 128-bit post-quantum preimage resistance under Grover's algorithm. Production deployments **must keep `effectiveDigestBytes = 32`** (do not truncate to 20 bytes in high-value deployments without explicit collision-security analysis). |
-| **Poseidon2 over KoalaBear** (width 16, 8-limb digest) | Collision, preimage, and sponge indifferentiability of Plonky3's `default_koalabear_poseidon2_16()` with **Davies-Meyer feed-forward** `(P(L \|\| R) + L + R)[0..8]` for Merkle nodes & nullifier hashes and a **domain-separated 2-permutation sponge** (`IV_COMMIT`) for note commitments (Audit C-01, C-04). | Arithmetization-oriented hash functions have less cryptanalytic mileage than SHA-3/Keccak. An 8-limb KoalaBear digest has ~124-bit classical collision resistance (birthday bound). Every on-chain digest limb is strictly validated to be canonical (`< 0x7f000001`), and `bytes32(0)` / `ZERO_VALUE` deposits are rejected. |
-| **DEEP-ALI + FRI / WHIR Proximity Soundness** | Proximity gap and list-decoding / Johnson-bound soundness for Reed-Solomon codes of rate $\rho = 2^{-\text{logBlowup}}$ over $\mathbb{F}_{p^4}$, combined with PoW grinding (`powBits`), degree-tightened DEEP (`X * D(X)`), full OOD exclusion (`z ∉ {0} ∪ H ∪ D_0 ∪ g^{-1}D_0`), and `friNumQueries` independent openings. | Alpha default (`logBlowup = 4`, `q = 40`, `powBits = 20`) achieves **111.57 bits** conjectured union-bound security, **100.00 bits** proven Johnson query+PoW security, and **72.97 bits** strict BCIKS20 parameterized-curve union-bound security (capped by the $\mathbb{F}_{p^4} \approx 2^{124}$ commit-phase ceiling). Lifting strict BCIKS20 security above 100 bits for mainnet requires migrating challenges to $\mathbb{F}_{p^5}$ or $\mathbb{F}_{p^6}$. |
-| **3-Layer Zero-Knowledge (ZK) Blinding** | Perfect statistical zero-knowledge in the ROM via (1) 288 CSPRNG trace blinding rows + randomized unused `path_bit` active rows, (2) 5 overlapping quotient chunks (stride 896, overlap 128) blinded by 4 independent degree-$<128$ Ext4 polynomials, and (3) a dedicated uniform degree-$<1024$ FRI/DEEP masking polynomial `M(X)` (Audit C-03). | Verified via exact $\mathbb{F}_p$ Gaussian-elimination surjectivity rank tests (`test_zk_3layer_surjectivity_exact_fp_rank`) across all 3 layers for the Alpha default profile (`q = 40`). |
+| **Keccak-256** (Fiat-Shamir transcript + FRI Merkle trees) | Collision resistance, preimage resistance, and Random Oracle Model (ROM) for Fiat-Shamir with domain separator `"STARK_ETH_POOL_KOALABEAR_EXT6_V0_2"` followed by all 8 verifier config constants (`R2-04`) and all 7 public inputs. | 256-bit output retains 128-bit post-quantum preimage resistance under Grover's algorithm and 128-bit classical collision resistance. `StarkVerifier` strictly requires `effectiveDigestBytes == 32`. |
+| **Poseidon2 over KoalaBear** (width 16, 8-limb digest) | Collision, preimage, and sponge indifferentiability of Plonky3's `default_koalabear_poseidon2_16()` with **Davies-Meyer feed-forward** `(P(L \|\| R) + L + R)[0..8]` for Merkle nodes & nullifier hashes and a **domain-separated 2-permutation sponge** (`IV_COMMIT`) for note commitments (Audit `C-01`, `C-04`). | Arithmetization-oriented hash functions have less cryptanalytic mileage than SHA-3/Keccak. An 8-limb 248-bit KoalaBear digest has generic `~2^124` classical / `~2^83` quantum (BHT, ignoring qRAM) collision and meet-in-the-middle preimage bounds (`OPUS-10`). Every on-chain digest limb is strictly validated canonical (`< 0x7f000001`), and `bytes32(0)` / `ZERO_VALUE` deposits are rejected. |
+| **DEEP-ALI + FRI Proximity Soundness ($\mathbb{F}_{p^6}$)** | Proven BCIKS20 Johnson-regime proximity gap for Reed-Solomon codes of rate $\rho = 1/32$ (`logBlowup = 5`) over $\mathbb{F}_{p^6}$, combined with 20-bit PoW grinding, randomized pole-free DEEP degree tightening `(1 + lambdaDeg * X) * D(X)` (`R2-03`), full OOD exclusion (`z ∉ {0} ∪ H ∪ D_0 ∪ g^{-1}D_0`, `C-05`), and `friNumQueries = 33` independent openings. | Active `v0.2` L1-P2P profile (`5/7/33/20`) achieves **`101.87 bits` complete proven BCIKS20 total soundness** (`>= 100b` strict proven; `92.23b` PQ under Grover PoW halving), **`102.50 bits`** proven Johnson query+PoW (`92.50b` PQ), and **`173.55 bits`** conjectured capacity union bound (`173.10b` PQ), closing `OPUS-06`/`C-02`. Constructor enforces strict Johnson floor `(q * logBlowup + 2 * powBits) >= 200` (`OPUS-07`). |
+| **3-Layer Zero-Knowledge (ZK) Blinding** | Perfect statistical zero-knowledge in the ROM via (1) 288 CSPRNG trace blinding rows + 716 randomized unused `path_bit` active rows, (2) 5 overlapping quotient chunks (stride 896, overlap 128) blinded by 4 independent degree-$<128$ $\mathbb{F}_{p^6}$ polynomials `B_0..B_3`, and (3) a dedicated uniform degree-$<1024$ FRI/DEEP masking polynomial `M(X)` (`C-03`). | Verified via automated exact Gaussian-elimination rank proofs (`test_zk_3layer_surjectivity_and_opus11_joint_layer3_rank`): Layer 1 exact $\mathbb{F}_p$ rank `144/144` ($4q+12 = 144 < 288$), Layer 2 exact $\mathbb{F}_{p^6}$ rank `67/67` ($2q+1 = 67 < 128$), and Layer 3 joint $\mathbb{F}_{p^6}$ full valid-subspace rank `197/197` with strict witness-kernel inclusion `Im(A_K) <= Im(A_M)` (`0` bits leaked, closing `OPUS-11`). |
 
 ---
 
-## 3. What v0.1 Protects Against
+## 3. What ZeroCurve `v0.2` Protects Against
 
-### Smart Contract & Protocol Guarantees (`StarkPool`, `IncrementalMerkleTree`, `StarkVerifier`)
+### Smart Contract, Verifier & Relayer Guarantees (`StarkPool`, `IncrementalMerkleTree`, `StarkVerifier`, `relayer/`)
 
 - **No trusted custodians or upgrade rugs**: Zero `owner`, `admin`, `guardian`, `pause`, or proxy upgrade paths. `DENOMINATION`, `VERIFIER`, `LEVELS`, and all `StarkVerifier` configuration constants are `immutable`.
 - **No double-spending**: `nullifierHashes[nullifierHash]` is checked before verification and written before any external ETH call (Checks-Effects-Interactions).
 - **No accidental duplicate-commitment ETH lock**: `commitments[commitment]` rejects duplicate deposits, and `Poseidon2KoalaBear16.isCanonicalDigest(commitment)` rejects non-canonical limbs (`>= 0x7f000001`) that could never be proven inside the KoalaBear circuit.
-- **No front-running or proof hijacking**: `StarkVerifier._absorbPublicInputs` absorbs all 7 public inputs—`root`, `nullifierHash`, `recipient`, `relayer`, `fee`, `chainId`, and `poolAddress`—into `KeccakTranscript` *before* sampling any Fiat-Shamir challenge (`alpha`, `z`, `gamma`, FRI betas, or query indices). Mutating `recipient`, `relayer`, `fee`, `chainId`, or `poolAddress` invalidates the proof.
-- **No cross-chain or cross-pool replay**: `block.chainid` and `address(this)` are supplied by `StarkPool` itself into `IStarkVerifier.PublicInputs`, binding every withdrawal proof to a single chain and pool instance.
-- **Reentrancy protection**: Both `deposit` and `withdraw` use an explicit `nonReentrant` lock in addition to CEI ordering. Direct ETH transfers to `receive()` revert with `DirectEthNotAccepted()`.
-- **Concurrent-deposit liveness**: `IncrementalMerkleTree` keeps a 30-root sliding ring buffer (`ROOT_HISTORY_SIZE = 30`) and explicitly rejects `bytes32(0)` in `isKnownRoot`.
-- **EIP-170 contract-size compliance**: Measured runtime sizes are `11,866 B` (`StarkPool`, returndata-bomb-free assembly payouts) and `18,670 B` (`StarkVerifier`, depth-20 verifier compatibility enforced), well below the `24,576 B` Ethereum L1 limit.
+- **No recipient-revert relayer ETH drain (`OPUS-01`)**: `StarkPool.withdraw()` pays `relayer` first, then executes a gas-bounded (`RECIPIENT_TRANSFER_GAS_LIMIT = 100_000`) zero-returndata ETH push to `recipient`. If `recipient` reverts or exhausts `100k` gas (e.g., CREATE2 or EIP-7702 TOCTOU griefing), the withdrawal still settles, consumes the nullifier, and credits `pendingWithdrawals[recipient]` (claimable via `claimPendingWithdrawal()`).
+- **No front-running, parameter substitution, or cross-chain/cross-pool replay (`R2-04`)**: `StarkVerifier` absorbs `DOMAIN_SEPARATOR`, all 8 verifier config immutables, and all 7 public inputs—`root`, `nullifierHash`, `recipient`, `relayer`, `fee`, `chainId`, and `poolAddress`—into `KeccakTranscript` *before* sampling any Fiat-Shamir challenge (`alpha`, `z`, `gamma`, `lambdaDeg`, FRI betas, PoW witness, or query indices). `StarkPool` supplies `block.chainid` and `address(this)` itself.
+- **Reentrancy protection**: `deposit`, `withdraw`, and `claimPendingWithdrawal` share an explicit `nonReentrant` lock in addition to CEI ordering and zero-returndata assembly transfers (`0` `extract_returndata` in compiled IR). Direct ETH transfers to `receive()` revert with `DirectEthNotAccepted()`.
+- **Concurrent-deposit liveness (`R3-06` / `B-06`)**: `IncrementalMerkleTree` retains a **100-root** sliding ring buffer (`ROOT_HISTORY_SIZE = 100`) and explicitly rejects `bytes32(0)` in `isKnownRoot`.
+- **Relayer invalid-proof DoS protection (`R3-04` / `G4-01`)**: `relayer/` runs a local `< 2 ms` Node WASM `verify_proof_bytes` check before upstream `eth_call` (`simulateWithdraw`) and before charging the global relay rate-limit bucket, neutralizing unauthenticated invalid-proof compute/quota exhaustion.
+- **EIP-170 & DevP2P L1 compliance**: Constant `v0.2` proof size is **`124,124 B`** (`124,356 B` ABI calldata, **`~124,524 B`** signed EIP-1559 RLP tx — `+6,548 B` strictly below Ethereum's `131,072 B` / 128 KiB DevP2P cap). Measured runtime bytecode sizes are **`12,275 B`** (`StarkPool`, `12,301 B` under EIP-170) and **`21,802 B`** (`StarkVerifier`, `2,774 B` under EIP-170).
 
-### What v0.1 Explicitly Does NOT Solve By Itself
+### What ZeroCurve `v0.2` Explicitly Does NOT Solve By Itself
 
-- Unaudited AIR soundness (completeness and absence of under-constrained transitions in `Poseidon2Air` and the prover circuit).
+- External human audit sign-off (internal and independent dual-model audits are not a substitute for independent external human cryptographers and Solidity auditors).
+- EIP-7623 early-revert calldata floor gas (`~4.97M` gas on `124,124 B` proofs if an attacker races `NullifierAlreadySpent` or `UnknownMerkleRoot` on public mempools — requires revert-protected private block-builder submission on Mainnet, `OPUS2-03`).
 - Network-layer, timing-layer, and behavioral deanonymization.
-- Post-quantum security of Ethereum L1 EOA transaction signatures.
-- Proof-of-innocence / compliance filtering (deferred to optional v0.2 Privacy Pools).
+- Post-quantum security of Ethereum L1 EOA secp256k1 transaction signatures.
+- Proof-of-innocence / voluntary compliance filtering (deferred to separate opt-in `v2.0` Privacy Pools).
 
 ---
 
 ## 4. Explicit Pre-Mainnet Blockers
 
-Do **not** deploy `stark-eth-pool` to Ethereum mainnet until every blocker below is closed and verified:
+Do **not** deploy ZeroCurve to Ethereum Mainnet until every remaining blocker below is closed and verified:
 
-### Blocker 1 — External Cryptography & Solidity Verifier Audit
-- Full independent audit of the AIR constraint system (`Poseidon2Air.sol` + Rust prover AIR) to verify there are **no under-constrained columns, unconstrained selector transitions, missing Poseidon2 round-constant bindings, or Merkle-path wiring bypasses** that would allow forging a withdrawal proof without knowing a valid preimage in the tree.
-- Line-by-line audit of `StarkVerifier`, `FriWhirCore`, `WhirVerifier`, `KeccakTranscript`, `KeccakMerkleVerifier`, `KoalaBear`, `KoalaBearExt4`, `Poseidon2KoalaBear16`, `IncrementalMerkleTree`, and `StarkPool`.
-- Formal soundness budget under conservative (ideally proven, not merely conjectured) FRI/WHIR proximity bounds, including exact `logBlowup`, `friNumQueries`, `friPowBits`, and `effectiveDigestBytes = 32`.
+### Blocker 1 — Independent External Human Cryptography & Solidity Verifier Audits
+- Minimum **two independent external human audits** covering:
+  - The v0.2 $\mathbb{F}_{p^6}$ AIR constraint system (`Poseidon2Air.sol` + `prover-zk/src/air.rs`), `5/7/33/20` (`101.87b` complete proven BCIKS20) soundness budget, `(1 + lambdaDeg * X) * D(X)` pole-free DEEP-ALI, Poseidon2 round margin ($R_F=8, R_P=20$), and automated Layer-3 joint ZK rank proof (`OPUS-11`).
+  - Line-by-line review of all `assembly ("memory-safe")` Yul blocks across `StarkVerifier.sol`, `KoalaBearExt6.sol`, `KoalaBear.sol`, `KeccakTranscript.sol`, `Poseidon2KoalaBear16.sol`, `StarkPool.sol` (including `OPUS-01` pull-payment & `100`-root ring buffer), and `--via-ir` compiled IR.
 
-### Blocker 2 — Formal Review of Zero-Knowledge Blinding (`prover-zk`)
-- Prove mathematically and verify in code that the Rust prover (`prover-zk`) blinds the execution trace, quotient chunks, and FRI/WHIR layers sufficiently for the exact query budget (`friNumQueries`) plus OOD evaluations.
-- Confirm that blinded openings reveal zero statistical information about `(secret, nullifier, leafIndex, merklePath)` and that no side-channel or deterministic RNG reuse can leak note secrets.
+### Blocker 2 — Revert-Protected Private Block-Builder Submission on Mainnet (`OPUS2-03`)
+- While `OPUS-01` pull-payment eliminates recipient-revert relayer gas loss, any early revert on a `124,124 B` withdrawal tx (`NullifierAlreadySpent` or `UnknownMerkleRoot`) still incurs the Pectra EIP-7623 calldata floor (`~4.97M` gas).
+- Mainnet relayers must enforce revert-protected private block-builder submission (e.g., Flashbots Protect / MEV-Share) alongside local `< 2 ms` WASM proof pre-checks (`R3-04` / `G4-01`) and sticky/self-hosted RPC nodes (`OPUS-09`).
 
-### Blocker 3 — Client-Side Browser WASM Prover & Reproducible Builds
-- Users must never send their note secrets to a remote proving service. A deterministic, open-source **browser WASM / local CLI prover** with reproducible build checksums and local note-backup encryption is required so everyday users can prove withdrawals without trusting a third party.
+### Blocker 3 — Hermetic Reproducible Builds & Release OpSec (`B-11`)
+- Pin `rust-toolchain.toml` + `--remap-path-prefix` + Nix/Docker deterministic build manifests for `contracts/`, `prover-zk`, `prover-wasm/pkg`, and `web/dist/` IPFS bundles.
+- Publish out-of-band PGP fingerprint anchoring, offline revocation certificate procedures, DNSSEC/CAA/HSTS preload, origin-isolated IPFS distribution only (`OPUS-04`), and a funded public bug bounty program.
 
 ### Blocker 4 — AI-Era Metadata, Timing Heuristics & Relayer Hygiene
 Fixed denominations prevent naive value-matching, but modern ML/graph-analytics pipelines routinely deanonymize careless privacy-pool users via side channels:
 - **Timing correlation**: Depositing and withdrawing within a short window or across low-activity periods collapses the effective anonymity set.
-- **RPC & network leakage**: Querying a centralized RPC provider for specific deposit events, leaf indices, or `isSpent(nullifierHash)` links your IP/API key to your note.
-- **Gas, funding, and behavioral fingerprints**: Withdrawing to an address that immediately interacts with the same dApps/CEX deposit addresses, using unusual gas parameters, or making correlated multi-note deposits/withdrawals enables clustering.
-- **Relayer risks**: A centralized relayer can log IPs, censor withdrawals, or correlate submissions. Production usage requires **decentralized relayers** (or Tor/mixnet submission + self-relay from an unrelated funded address) and client-side randomized withdrawal delays + full-tree local sync.
+- **RPC & network leakage**: Querying a centralized RPC provider links IP/timing to sessions. ZeroCurve eliminates single-nullifier and post-relay receipt RPC leaks (`PRIV-WEB-01`, `R2-02`, `OPUS-03`), but users should still connect over Tor or a self-hosted Ethereum node.
+- **Gas, funding, and behavioral fingerprints**: Withdrawing to an address that interacts with correlated dApps/CEX deposit addresses or making correlated multi-note actions enables clustering.
+- **Relayer risks**: Production usage requires **multi-operator decentralized relayers** (HTTPS + Tor `.onion`) and randomized withdrawal delays.
 
 ### Blocker 5 — Ethereum EOA ECDSA Quantum Exposure
-- Although `StarkPool` and `StarkVerifier` eliminate all elliptic curves, Ethereum L1 Externally Owned Accounts (EOAs) still rely on **secp256k1 ECDSA** for transaction signing.
-- Once an EOA sends any outgoing transaction, its secp256k1 public key is permanently revealed on-chain and becomes vulnerable to key recovery by a future CRQC.
-- Mitigation until Ethereum adopts native post-quantum smart accounts (PQ AA / PQ signature precompiles): withdraw to **fresh, never-spent addresses** (whose public key stays hidden behind its 160-bit Keccak address hash until first spend) and plan migration to PQ smart accounts as soon as Ethereum L1 supports them.
-
-### Blocker 6 — L1 Gas, Calldata Economics & Proof-Size Benchmarking
-- Hash-based STARK proofs are orders of magnitude larger than Groth16 proofs. Under EIP-7623 (increased calldata floor gas) and L1 block gas limits, full depth-20 production parameters (`logTraceLen`, `logBlowup`, `friNumQueries`, `friPowBits`) must be benchmarked end-to-end on Anvil/Sepolia for both `deposit` (20-level Poseidon2 tree update) and `withdraw` (full STARK verification) to verify acceptable L1 gas cost and absence of block-gas-limit DoS.
-
-### Optional v0.2 Roadmap — Privacy Pools Association Sets
-- v0.1 deliberately ships only minimal, immutable `deposit` + `withdraw` primitives with zero governance.
-- A future **v0.2** may add opt-in **Privacy Pools** (association-set membership proofs, allowing users to prove their withdrawal belongs to a user-selected subset of deposits without revealing which deposit) as a separate immutable deployment or companion verifier—preserving full non-custodial immutability with zero admin keys.
+- Although `StarkPool` and `StarkVerifier` eliminate all elliptic curves, Ethereum L1 EOAs still rely on **secp256k1 ECDSA** for transaction signing. Once an EOA sends any outgoing transaction, its secp256k1 public key is permanently revealed on-chain and becomes vulnerable to key recovery by a future CRQC.
+- Mitigation until Ethereum adopts native post-quantum Account Abstraction: withdraw to **fresh, never-spent addresses** (whose public keys stay hidden behind Keccak-160 address hashes until first spend) and migrate to PQ smart accounts as soon as Ethereum L1 supports them.
 
 ---
 
 ## 5. Pre-Mainnet Security Checklist
 
-Use this checklist as a hard gate before any mainnet deployment:
+Use this checklist as a hard gate before any Ethereum Mainnet deployment:
 
 ### Cryptography & Circuit
-- [ ] Zero elliptic-curve ops or precompiles (`0x06`, `0x07`, `0x08`) verified across entire contract & prover codebase.
-- [ ] `Poseidon2Air` constraints formally reviewed against under-constrained witness / selector attacks (full depth-20 Merkle path + commitment + nullifier binding).
-- [ ] Soundness parameters (`logTraceLen`, `logBlowup`, `friNumRounds`, `friNumQueries`, `friPowBits`, `effectiveDigestBytes = 32`) reviewed and locked to >= 100-bit (target 128-bit) post-quantum security margin.
-- [ ] `prover-zk` zero-knowledge blinding mathematically proven and empirically tested (transcript / opening distribution independence).
-- [ ] Cross-implementation Known Answer Tests (KATs) verified between Rust (`Plonky3` / `prover-zk`) and Solidity (`Poseidon2KoalaBear16`, `KeccakTranscript`, `KeccakMerkleVerifier`, `StarkVerifier`).
+- [x] Zero elliptic-curve ops or precompiles (`0x06`, `0x07`, `0x08`) verified across entire contract & prover codebase.
+- [x] Extension field upgraded to $\mathbb{F}_{p^6} = \mathbb{F}_p[X]/(X^6 - X^3 + 1)$ (`5/7/33/20`) reaching **`101.87 bits` complete proven BCIKS20 soundness** (`>= 100b` strict proven, `173.55b` conj., `OPUS-06`/`C-02`).
+- [x] Randomized pole-free DEEP-ALI `(1 + lambdaDeg * X) * D(X)` (`R2-03`), 8-constant config transcript binding (`R2-04`), and strict Johnson constructor floor `>= 100b` (`OPUS-07`) implemented; dead `WhirVerifier.sol` removed.
+- [x] Automated 3-layer ZK surjectivity & Layer-3 joint $\mathbb{F}_{p^6}$ full-rank proof (`197/197` + `Im(A_K) <= Im(A_M)`, `OPUS-11`) verified in `prover-zk`.
+- [x] Cross-implementation Known Answer Tests (KATs) verified between Rust (`Plonky3` / `prover-zk`) and Solidity (`Poseidon2KoalaBear16`, `KeccakTranscript`, `StarkVerifier`).
+- [ ] Independent external human cryptography audit of `Poseidon2Air`, `5/7/33/20` soundness, Poseidon2 round margin, and 3-layer ZK simulator proof.
 
 ### Smart Contracts
-- [ ] Two independent external audits of Solidity contracts (`contracts/src/pool/*`, `contracts/src/verifier/*`) with all High/Medium findings resolved.
-- [ ] Fuzzing and invariant test suites covering `StarkPool`, `IncrementalMerkleTree` (including 30-root wrap-around and tree-full boundary), and `StarkVerifier` malformed-proof rejection.
-- [ ] End-to-end L1 gas benchmarks under production security parameters confirmed safely within L1 block gas limits and acceptable user cost.
-- [ ] Verified bytecode immutability: zero admin/owner/pause/upgrade functions, deterministic constructor args verified on Etherscan/Sourcify.
+- [x] Non-reverting gas-bounded (`100k` gas) pull-payment fallback (`pendingWithdrawals` + `claimPendingWithdrawal()`, `OPUS-01`) and `ROOT_HISTORY_SIZE = 100` (`R3-06`/`B-06`) implemented and tested.
+- [x] Constant proof size `124,124 B` (`~124,524 B` RLP tx `< 131,072 B` DevP2P cap) and EIP-170 bytecode limits verified.
+- [x] Fuzzing and stateful invariant test suites covering `StarkPool`, `IncrementalMerkleTree`, and `StarkVerifier` malformed-proof rejection passing with 0 violations.
+- [ ] Two independent external human audits of Solidity/Yul contracts (`contracts/src/pool/*`, `contracts/src/verifier/*`) with all Critical/High/Medium findings resolved.
+- [ ] Target-hardfork Mainnet deployment gas dry-run (including EIP-7825 per-tx cap check) and verified deterministic bytecode on Mainnet Etherscan & Sourcify.
 
-### Client, Prover & Operational Security
-- [ ] Reproducibly built browser WASM / local CLI prover with audited CSPRNG note generation.
-- [ ] Local full-tree sync (no single-leaf RPC queries that leak `leafIndex` or `nullifierHash`).
-- [ ] Decentralized relayer integration + Tor/mixnet submission documentation + user guidance on timing delays and fresh recipient addresses.
-- [ ] Public bug bounty program live prior to lifting experimental warnings.
+### Client, Relayer & Operational Security
+- [x] Local `< 2 ms` Node WASM `verify_proof_bytes` pre-check before `eth_call` and global relay bucket (`R3-04`/`G4-01`) implemented in `relayer/`.
+- [x] Local full-tree bulk log sync, zero single-nullifier RPCs, zero post-relay receipt RPCs, quantized fee quotes, and strict `localStorage` isolation (`PRIV-WEB-01..07`, `OPUS-03..05`, `OPUS-08`, `OPUS2-02`).
+- [ ] Code-enforced revert-protected private block-builder submission on Mainnet relayers (`OPUS2-03`).
+- [ ] Hermetic reproducible builds (`rust-toolchain.toml`, `--remap-path-prefix`, Nix/Docker manifests, `B-11`), decentralized multi-operator relayers, and public bug bounty program live prior to lifting experimental warnings.

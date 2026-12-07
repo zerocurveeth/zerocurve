@@ -1,6 +1,6 @@
 # ZeroCurve Web Interface (`web/`)
 
-**ZeroCurve** (`zerocurve.cash` / `zerocurve.org`) — 100% static, zero-backend, IPFS-ready Ethereum L1 privacy pool interface for `StarkPool` v0.1.
+**ZeroCurve** (`zerocurve.cash` / `zerocurve.org`) — 100% static, zero-backend, IPFS-ready Ethereum L1 privacy pool interface for `StarkPool` v0.2.
 
 - **Zero BN254 / Zero Elliptic Curves / Zero Trusted Setup**
 - **Zero Telemetry / Zero External CDN / Zero Google Fonts**

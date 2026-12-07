@@ -12,7 +12,7 @@ import {
   type Hex,
 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { STARK_POOL_ABI, STARK_VERIFIER_ABI } from './abi.js';
+import { DEFAULT_ROOT_HISTORY_SIZE, STARK_POOL_ABI, STARK_VERIFIER_ABI } from './abi.js';
 import type { RelayerConfig } from './config.js';
 import type { PoolMetadata, ValidatedRelayRequest } from './validation.js';
 
@@ -22,7 +22,7 @@ export interface GasPriceSnapshot {
 }
 
 /**
- * Enforce a minimum EIP-1559 priority-fee floor so large (~121 KiB / ~9.4M gas) withdrawal
+ * Enforce a minimum EIP-1559 priority-fee floor so large (~124.5 KiB / ~11.2M gas) withdrawal
  * transactions do not stall in low-tip mempools (e.g. Sepolia returning `2 wei`).
  */
 export function applyPriorityFeeFloor(
@@ -239,7 +239,7 @@ export function createViemChainClient(config: RelayerConfig): RelayerChainClient
           expectedProofBytes = null;
         }
 
-        let rootHistorySize = 30;
+        let rootHistorySize = DEFAULT_ROOT_HISTORY_SIZE;
         try {
           const hist = await basePublicClient.readContract({
             address: poolAddress,
@@ -250,7 +250,7 @@ export function createViemChainClient(config: RelayerConfig): RelayerChainClient
             rootHistorySize = Number(hist);
           }
         } catch {
-          rootHistorySize = 30;
+          rootHistorySize = DEFAULT_ROOT_HISTORY_SIZE;
         }
 
         allowedPools.set(poolAddress.toLowerCase(), {
@@ -326,7 +326,7 @@ export function createViemChainClient(config: RelayerConfig): RelayerChainClient
       }
 
       const poolMeta = allowedPools.get(poolAddress.toLowerCase());
-      const historySize = poolMeta?.rootHistorySize ?? 30;
+      const historySize = poolMeta?.rootHistorySize ?? DEFAULT_ROOT_HISTORY_SIZE;
       const slotsToCheck = Math.min(minFreshnessMargin, Math.max(0, historySize - 1));
       if (slotsToCheck === 0) {
         return { known: true, fresh: true };

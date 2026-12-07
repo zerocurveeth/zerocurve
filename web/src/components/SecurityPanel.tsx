@@ -41,19 +41,19 @@ export function SecurityPanel({
           <div className="flex justify-between gap-3">
             <dt className="text-[var(--zc-faint)]">Proof system</dt>
             <dd className="text-right text-[var(--zc-text-secondary)]">
-              KoalaBear Ext4 · Poseidon2-16 · ZK FRI
+              KoalaBear Ext6 · Poseidon2-16 · ZK FRI
             </dd>
           </div>
           <div className="flex justify-between gap-3">
             <dt className="text-[var(--zc-faint)]">Profiles</dt>
             <dd className="text-right text-[var(--zc-text-secondary)]">
-              5/7/34/20 (~69.5b BCIKS20 · 105b Johnson q+PoW, &lt;128 KiB L1) · 3/8/50/20
+              5/7/33/20 (101.87b BCIKS20 · 102.5b Johnson, &lt;128 KiB L1) · 3/8/54/20
             </dd>
           </div>
           <div className="flex justify-between gap-3">
             <dt className="text-[var(--zc-faint)]">Contracts</dt>
             <dd className="text-right text-[var(--zc-text-secondary)]">
-              StarkVerifier 18.7 KB · immutable · no admin
+              StarkVerifier 21.3 KB · immutable · no admin
             </dd>
           </div>
           <div className="flex justify-between gap-3">
@@ -108,8 +108,8 @@ export function SecurityPanel({
               <div className="flex justify-between gap-3">
                 <dt className="text-[var(--zc-faint)]">Soundness</dt>
                 <dd className="text-right font-medium text-[var(--zc-text)]">
-                  ~{poolState.verifierInfo.logBlowup === 3 ? '76.5' : '69.5'}b BCIKS20 (𝔽
-                  <sub>p⁴</sub>) · {poolState.verifierInfo.johnsonQuerySecurityBits.toFixed(0)}b
+                  {poolState.verifierInfo.bciks20ProvenSecurityBits.toFixed(2)}b BCIKS20 (𝔽
+                  <sub>p⁶</sub>) · {poolState.verifierInfo.johnsonQuerySecurityBits.toFixed(1)}b
                   Johnson q+PoW · {poolState.verifierInfo.conjecturedSecurityBits}b conj.
                 </dd>
               </div>

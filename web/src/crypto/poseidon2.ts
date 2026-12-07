@@ -266,7 +266,7 @@ export function isCanonicalDigestHex(hex: Hex): boolean {
 }
 
 /**
- * Derive canonical 8-limb KoalaBear domain tag matching `Poseidon2Air.domainTagExt4`
+ * Derive canonical 8-limb KoalaBear domain tag matching `Poseidon2Air.domainTagExt6`
  * and `prover-zk/src/poseidon2.rs::domain_tag`.
  */
 export function computeDomainTag(chainId: number | bigint, poolAddress: Address): Uint32Array {
@@ -370,7 +370,7 @@ export function buildMerklePath(
 }
 
 /**
- * Compute exact conjectured capacity union-bound security bits over F_{p^4}
+ * Compute exact conjectured capacity union-bound security bits over F_{p^6}
  * matching `ProverConfig::conjectured_security_bits_f64()` in `prover-zk/src/prover.rs`.
  */
 export function computeConjecturedSecurityBits(
@@ -379,12 +379,52 @@ export function computeConjecturedSecurityBits(
   friQueries: number,
   friPowBits: number,
 ): number {
-  const fExt = Math.pow(KOALABEAR_MODULUS, 4);
+  const fExt = Math.pow(KOALABEAR_MODULUS, 6);
   const rho = Math.pow(2, -logBlowup);
-  const epsAirOod = (185.0 + 5084.0) / fExt;
+  const epsAirOod = (175.0 + 5084.0) / fExt;
   const epsCommit = (59.0 + friRounds) / fExt;
   const epsQuery = Math.pow(2, -friPowBits) * Math.pow(rho, friQueries);
   return Math.floor(-Math.log2(epsAirOod + epsCommit + epsQuery));
+}
+
+/**
+ * Compute strict proven BCIKS20 parameterized-curve Johnson union-bound security bits over F_{p^6}
+ * matching `ProverConfig::bciks20_proven_security_bits_f64()` in `prover-zk/src/prover.rs`.
+ */
+export function computeBciks20ProvenSecurityBits(
+  logBlowup: number,
+  friRounds: number,
+  friQueries: number,
+  friPowBits: number,
+  logTraceLen = 10,
+): number {
+  const fExt = Math.pow(KOALABEAR_MODULUS, 6);
+  const rho = Math.pow(2, -logBlowup);
+  const traceLen = 1 << logTraceLen;
+  const d0 = traceLen * Math.pow(2, logBlowup);
+  let sumDSq = 0;
+  for (let r = 0; r < friRounds; r++) {
+    const dr = d0 / Math.pow(2, r);
+    sumDSq += dr * dr;
+  }
+  const lDeep = 59.0; // 2 * 27 + 6 - 1
+  const sqrtRho = Math.sqrt(rho);
+  const rho15 = Math.pow(rho, 1.5);
+  let best = 0;
+  for (let m = 3; m < 300; m++) {
+    const omd = sqrtRho * (1.0 + 1.0 / (2.0 * m));
+    if (omd >= 1.0) continue;
+    const c = Math.pow(m + 0.5, 7) / (3.0 * rho15);
+    const epsCommit = (lDeep * c * d0 * d0 + c * sumDSq) / fExt;
+    const epsOod = (((m + 0.5) / sqrtRho) * 5084.0 + 175.0) / fExt;
+    const epsQuery = Math.pow(2, -friPowBits) * Math.pow(omd, friQueries);
+    const tot = epsCommit + epsOod + epsQuery;
+    if (tot < 1.0) {
+      const bits = -Math.log2(tot);
+      if (bits > best) best = bits;
+    }
+  }
+  return best;
 }
 
 /**

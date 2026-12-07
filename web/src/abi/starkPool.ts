@@ -88,6 +88,20 @@ export const STARK_POOL_ABI = [
     outputs: [],
   },
   {
+    type: 'function',
+    name: 'pendingWithdrawals',
+    stateMutability: 'view',
+    inputs: [{ name: '', type: 'address' }],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+  {
+    type: 'function',
+    name: 'claimPendingWithdrawal',
+    stateMutability: 'nonpayable',
+    inputs: [],
+    outputs: [],
+  },
+  {
     type: 'event',
     name: 'Deposit',
     anonymous: false,
@@ -169,5 +183,5 @@ export const STARK_VERIFIER_ABI = [
   },
 ] as const;
 
-export const DEPOSIT_EVENT_ABI = STARK_POOL_ABI[11];
-export const WITHDRAWAL_EVENT_ABI = STARK_POOL_ABI[12];
+export const DEPOSIT_EVENT_ABI = STARK_POOL_ABI[13];
+export const WITHDRAWAL_EVENT_ABI = STARK_POOL_ABI[14];

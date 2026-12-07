@@ -1,19 +1,20 @@
 {
   "name": "zerocurve-relayer",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "Minimal, stateless, zero-IP-logging reference HTTP/.onion relayer for ZeroCurve StarkPool v0.1",
+  "description": "Minimal, stateless, zero-IP-logging reference HTTP/.onion relayer for ZeroCurve StarkPool v0.2",
   "type": "module",
   "engines": {
     "node": ">=22.0.0"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "sync:wasm": "node scripts/sync-wasm.mjs",
+    "build": "npm run sync:wasm && tsc -p tsconfig.json",
     "typecheck": "tsc --noEmit -p tsconfig.test.json",
     "start": "node dist/index.js",
-    "test:unit": "tsc -p tsconfig.test.json && node --test dist-test/test/unit.test.js",
-    "test:e2e": "tsc -p tsconfig.test.json && node --test dist-test/test/e2e.anvil.test.js",
-    "test": "tsc -p tsconfig.test.json && node --test dist-test/test/unit.test.js dist-test/test/e2e.anvil.test.js"
+    "test:unit": "npm run sync:wasm && tsc -p tsconfig.test.json && node --test dist-test/test/unit.test.js",
+    "test:e2e": "npm run sync:wasm && tsc -p tsconfig.test.json && node --test dist-test/test/e2e.anvil.test.js",
+    "test": "npm run sync:wasm && tsc -p tsconfig.test.json && node --test dist-test/test/unit.test.js && node --test dist-test/test/e2e.anvil.test.js"
   },
   "dependencies": {
     "viem": "^2.29.0"
