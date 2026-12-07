@@ -128,6 +128,9 @@ export function WithdrawTab({
 
   // Self-relay privacy acknowledgment (Audit PRIV-WEB-03)
   const [selfRelayRiskAccepted, setSelfRelayRiskAccepted] = useState(false);
+  // Self-relay smart-contract recipient guard (Audit OPUSV2-01)
+  const [selfRelayContractRecipient, setSelfRelayContractRecipient] = useState<Address | null>(null);
+  const [selfRelayContractRiskAccepted, setSelfRelayContractRiskAccepted] = useState(false);
 
   // Locally tracked nullifiers spent during this session (0 RPC queries)
   const [locallySpentNullifiers, setLocallySpentNullifiers] = useState<Set<string>>(
@@ -153,6 +156,7 @@ export function WithdrawTab({
   const [txHashCopied, setTxHashCopied] = useState(false);
   const [verifyingOnChain, setVerifyingOnChain] = useState(false);
   const [onChainVerified, setOnChainVerified] = useState(false);
+  const [onChainCredited, setOnChainCredited] = useState(false);
   const [submittedNullifier, setSubmittedNullifier] = useState<string | null>(null);
   // Audit OPUS-05: Cross-source latest Merkle root reported by relayer /status
   const [relayerLatestRoot, setRelayerLatestRoot] = useState<{
@@ -274,8 +278,14 @@ export function WithdrawTab({
     setDownloadedJson(false);
     setRevealExplorerLink(false);
     setOnChainVerified(false);
+    setOnChainCredited(false);
     setSubmittedNullifier(null);
   }, [inspection?.nullifierHash, poolState.poolAddress]);
+
+  useEffect(() => {
+    setSelfRelayContractRecipient(null);
+    setSelfRelayContractRiskAccepted(false);
+  }, [recipientInput, broadcastMode, deployment.chainId]);
 
   const relayerRootMismatch = useMemo(() => {
     if (!relayerLatestRoot || !poolState.poolAddress || !poolState.lastRoot) return null;
@@ -627,6 +637,7 @@ export function WithdrawTab({
     setRelayerStatusNote(null);
     setTxHash(null);
     setOnChainVerified(false);
+    setOnChainCredited(false);
     setSubmittedNullifier(activeProof.nullifierHash.toLowerCase());
     setTxStage('relaying');
 
@@ -753,11 +764,18 @@ export function WithdrawTab({
           );
           return;
         }
+        const verifiedTxHash = logEntry?.txHash ?? txHash;
         if (logEntry?.txHash) setTxHash(logEntry.txHash);
+        const wasCredited = Boolean(
+          verifiedTxHash && freshPool.creditedTxHashes.has(verifiedTxHash.toLowerCase()),
+        );
         setOnChainVerified(true);
+        setOnChainCredited(wasCredited);
         setTxStage('confirmed');
         setRelayerStatusNote(
-          'Verified on-chain via manual bulk Withdrawal log sync (0 direct receipt RPC calls).',
+          wasCredited
+            ? 'Direct ETH transfer did not succeed; funds were credited to pendingWithdrawals[recipient]. Connect the recipient address (with gas) to call claimPendingWithdrawal().'
+            : 'Verified on-chain via manual bulk Withdrawal log sync (0 direct receipt RPC calls).',
         );
         setLocallySpentNullifiers((prev) => {
           const next = new Set(prev);
@@ -801,11 +819,40 @@ export function WithdrawTab({
       return;
     }
 
+    // Audit OPUSV2-01: In Self-Relay mode ONLY (never Relayer HTTP mode), check whether
+    // `recipient` has deployed bytecode before submitting `withdraw`.
+    const alreadyConfirmedContract =
+      selfRelayContractRecipient?.toLowerCase() === validRecipient.toLowerCase() &&
+      selfRelayContractRiskAccepted;
+
+    if (!alreadyConfirmedContract) {
+      let recipientCode: Hex | undefined;
+      try {
+        recipientCode = await wallet.publicClient.getCode({ address: validRecipient });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setTxError(
+          `Unable to verify recipient bytecode via RPC (${msg.slice(0, 140)}). Retry before self-relaying.`,
+        );
+        return;
+      }
+      if (recipientCode && recipientCode !== '0x') {
+        setSelfRelayContractRecipient(validRecipient);
+        setSelfRelayContractRiskAccepted(false);
+        setTxError(
+          'Recipient is a smart contract. Confirm the pull-payment contract warning below before submitting.',
+        );
+        return;
+      }
+      setSelfRelayContractRecipient(null);
+    }
+
     const activeProof = proofResult ?? (await handleGenerateProof());
     if (!activeProof) return;
 
     setTxError(null);
     setRelayerStatusNote(null);
+    setOnChainCredited(false);
     setTxStage('signing');
 
     try {
@@ -830,15 +877,23 @@ export function WithdrawTab({
       if (receipt.status !== 'success') {
         throw new Error('Self-relayed withdrawal transaction reverted on-chain.');
       }
-      setTxHash(hash);
-      setOnChainVerified(true);
-      setTxStage('confirmed');
       setLocallySpentNullifiers((prev) => {
         const next = new Set(prev);
         next.add(activeProof.nullifierHash.toLowerCase());
         return next;
       });
-      await allPoolsState.refreshAll();
+      const freshPools = await allPoolsState.refreshAll();
+      const freshPool = freshPools?.[activeDenomination];
+      const wasCredited = Boolean(freshPool?.creditedTxHashes.has(hash.toLowerCase()));
+      setTxHash(hash);
+      setOnChainVerified(true);
+      setOnChainCredited(wasCredited);
+      if (wasCredited) {
+        setRelayerStatusNote(
+          'Direct ETH transfer did not succeed; funds were credited to pendingWithdrawals[recipient]. Connect the recipient address (with gas) to call claimPendingWithdrawal().',
+        );
+      }
+      setTxStage('confirmed');
     } catch (err) {
       setTxStage('idle');
       const msg = err instanceof Error ? err.message : String(err);
@@ -920,12 +975,19 @@ export function WithdrawTab({
   const latestProgress = progressSteps[progressSteps.length - 1] ?? null;
   const progressPct = progressPercentForStage(progressSteps, proving, Boolean(proofResult));
 
+  const contractRecipientBlocked =
+    broadcastMode === 'self-relay' &&
+    Boolean(validRecipient) &&
+    selfRelayContractRecipient?.toLowerCase() === validRecipient?.toLowerCase() &&
+    !selfRelayContractRiskAccepted;
+
   const primaryDisabled =
     !canProve ||
     txStage === 'relaying' ||
     txStage === 'signing' ||
     txStage === 'confirming' ||
-    (broadcastMode === 'self-relay' && Boolean(wallet.address) && !selfRelayRiskAccepted);
+    (broadcastMode === 'self-relay' && Boolean(wallet.address) && !selfRelayRiskAccepted) ||
+    contractRecipientBlocked;
 
   const primaryLabel = (() => {
     if (proving) return 'Proving in Worker…';
@@ -1594,6 +1656,34 @@ export function WithdrawTab({
         </div>
       )}
 
+      {broadcastMode === 'self-relay' &&
+        validRecipient &&
+        selfRelayContractRecipient?.toLowerCase() === validRecipient.toLowerCase() && (
+          <div className="space-y-2 rounded-[4px] border border-[var(--zc-warn-border)] bg-[var(--zc-warn-bg)] p-3 text-[11px] text-[var(--zc-warn-text)]">
+            <p className="leading-snug">
+              Warning: recipient is a smart contract. In v0.2 pull-payment mode, if a contract
+              rejects ETH (or lacks claim ability), the note is still spent and ETH is credited to{' '}
+              <code className="font-mono">pendingWithdrawals[recipient]</code> — contracts that
+              cannot call <code className="font-mono">claimPendingWithdrawal()</code> will
+              permanently lock funds.
+            </p>
+            <label className="flex cursor-pointer items-start gap-2 pt-0.5 text-[var(--zc-text)] select-none">
+              <input
+                type="checkbox"
+                checked={selfRelayContractRiskAccepted}
+                onChange={(e) => {
+                  setSelfRelayContractRiskAccepted(e.target.checked);
+                  if (e.target.checked) setTxError(null);
+                }}
+                className="mt-0.5 h-3.5 w-3.5 rounded-[2px] accent-[var(--zc-warn-text)]"
+              />
+              <span>
+                I understand this recipient is a smart contract and can safely receive or claim ETH.
+              </span>
+            </label>
+          </div>
+        )}
+
       {txError && (
         <div className="rounded-[4px] border border-[var(--zc-danger-border)] bg-[var(--zc-danger-bg)] px-3 py-2 font-mono text-[11px] text-[var(--zc-danger-text)]">
           {txError}
@@ -1610,14 +1700,26 @@ export function WithdrawTab({
         {primaryLabel}
       </button>
 
-      {/* Withdrawal Receipt (Audit PRIV-WEB-06 & OPUS-03: Explorer link gated, manual verify only) */}
+      {/* Withdrawal Receipt (Audit PRIV-WEB-06, OPUS-03 & OPUSV2-02: Explorer link gated, manual verify only) */}
       {(txStage === 'confirmed' || txStage === 'submitted') && (txHash || relayerStatusNote) && (
-        <div className="space-y-1.5 rounded-[4px] border border-[var(--zc-accent-border)] bg-[var(--zc-accent-soft)] p-3 font-mono text-[11px] tabular-nums">
+        <div
+          className={`space-y-1.5 rounded-[4px] border p-3 font-mono text-[11px] tabular-nums ${
+            onChainCredited
+              ? 'border-[var(--zc-warn-border)] bg-[var(--zc-warn-bg)]'
+              : 'border-[var(--zc-accent-border)] bg-[var(--zc-accent-soft)]'
+          }`}
+        >
           <div className="flex items-center justify-between gap-2">
-            <span className="font-medium text-[var(--zc-accent-text)]">
+            <span
+              className={`font-medium ${
+                onChainCredited ? 'text-[var(--zc-warn-text)]' : 'text-[var(--zc-accent-text)]'
+              }`}
+            >
               {txStage === 'confirmed'
                 ? onChainVerified
-                  ? 'Withdrawal Confirmed On-Chain'
+                  ? onChainCredited
+                    ? 'Credited On-Chain — Claim Required from Recipient Address (Recipient Needs Gas)'
+                    : 'Withdrawal Confirmed On-Chain'
                   : 'Relayer Reported Confirmed (Unverified)'
                 : 'Withdrawal Submitted to Relayer'}
             </span>

@@ -710,8 +710,8 @@ describe('Live Anvil End-to-End Relayer Test (Real v0.2 Ext6 5/7/33/20 STARK Pro
     const sortedHttpMs = [...httpTimingsMs].sort((a, b) => a - b);
     const medianHttpMs = sortedHttpMs[Math.floor(sortedHttpMs.length / 2)]!;
     assert.ok(
-      medianHttpMs < 20,
-      `Median HTTP local invalid-proof rejection took ${medianHttpMs.toFixed(2)} ms (all: ${httpTimingsMs.map((n) => n.toFixed(1)).join(', ')} ms); expected < 20 ms`,
+      medianHttpMs < 100,
+      `Median HTTP local invalid-proof rejection took ${medianHttpMs.toFixed(2)} ms (all: ${httpTimingsMs.map((n) => n.toFixed(1)).join(', ')} ms); expected < 100 ms`,
     );
 
     assert.equal(

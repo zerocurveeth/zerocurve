@@ -108,6 +108,8 @@ Cryptographers, FRI/STARK researchers, and EVM/Yul auditors are invited to attem
 | **Privacy Research Dossier** | Tornado Cash, post-quantum ZK, deanonymization & late-2026 `ethresear.ch` frontier | [PRIVACY_RESEARCH_DOSSIER.md](docs/research/PRIVACY_RESEARCH_DOSSIER.md) |
 | **Threat Model** | Adversary model, assumptions & mandatory pre-mainnet security gates | [THREAT_MODEL.md](docs/THREAT_MODEL.md) |
 | **Audit Hub (zerocurve.org)** | Complete audit overview & verification matrix | [zerocurve.org/audits.html](https://zerocurve.org/audits.html) |
+| **v0.2 Independent Audit A (Gemini 4 High)** | Full-stack v0.2 (`Ext6` `5/7/33/20`) audit across contracts, Rust/WASM, relayer, web & static sites (`G4V2-01..G4V2-04`; 0 Crit/High, 1 Med patched) | [GEMINI4_V02_AUDIT.md](docs/audits/GEMINI4_V02_AUDIT.md) |
+| **v0.2 Independent Audit B (Opus 5.5 High)** | Full-stack v0.2 (`Ext6` `5/7/33/20`) audit with Python $\mathbb{F}_{p^6}$/soundness checks, 4 PoCs & live Sepolia checks (`OPUSV2-01..OPUSV2-08`; 0 Crit/High/Med) | [OPUS_V02_AUDIT.md](docs/audits/OPUS_V02_AUDIT.md) |
 | **Dual-Model Re-Audit A (Gemini 4 Neon)** | Independent post-Opus full-stack re-audit & Layer-3 joint ZK rank verification (`G4-01..G4-09`, 0 Crit/High) | [GEMINI4_NEON_REAUDIT.md](docs/audits/GEMINI4_NEON_REAUDIT.md) |
 | **Dual-Model Re-Audit B (Opus Round 2)** | Independent Round 2 verification & executable PoC re-audit (`OPUS2-01..OPUS2-09`, 0 Crit/High) | [OPUS_ROUND2_REAUDIT.md](docs/audits/OPUS_ROUND2_REAUDIT.md) |
 | **Independent Second-Model Audit** | Independent line-by-line review of Solidity/Yul, AIR, Rust/WASM, relayer & browser (`OPUS-01..OPUS-14`, 0 Crit/High) | [OPUS_INDEPENDENT_AUDIT.md](docs/audits/OPUS_INDEPENDENT_AUDIT.md) |
@@ -188,7 +190,7 @@ PAGES: List[PageSpec] = [
         nav_title="Roadmap",
         out_path="roadmap.html",
         src_path="docs/ROADMAP.md",
-        description="ZeroCurve development and launch roadmap from v0.1 Sepolia Alpha and v0.2 (Ext6 5/7/33/20, 101.87b proven BCIKS20) through v1.0 immutable L1 mainnet and v2.0 upgrades.",
+        description="ZeroCurve development and launch roadmap from v0.1 Sepolia Alpha and v0.2 (Ext6 5/7/33/20, 101.87b classical proven BCIKS20 / ~51b QROM PQ) through v1.0 immutable L1 mainnet and v2.0 upgrades.",
     ),
     PageSpec(
         section="Getting Started",
@@ -211,7 +213,7 @@ PAGES: List[PageSpec] = [
         nav_title="ZK-STARK Specification",
         out_path="spec.html",
         src_path="SPEC-ZK.md",
-        description="Exact wire format (124,124 B), KoalaBear Ext6 field constants, Poseidon2 AIR layout, 3-layer zero-knowledge blinding, and 101.87b proven BCIKS20 soundness bounds.",
+        description="Exact wire format (124,124 B), KoalaBear Ext6 field constants, Poseidon2 AIR layout, 3-layer zero-knowledge blinding, and 101.87b classical proven BCIKS20 (~51b QROM PQ) soundness bounds.",
     ),
     PageSpec(
         section="Cryptography & Protocol",
@@ -228,6 +230,20 @@ PAGES: List[PageSpec] = [
         description="Research dossier covering Tornado Cash, Ethereum privacy pools, post-quantum and AI-resistant ZK cryptography, deanonymization literature, and late-2026 ethresear.ch frontier.",
     ),
     # Security Audits
+    PageSpec(
+        section="Security Audits",
+        nav_title="v0.2 Audit A (Gemini 4 High)",
+        out_path="audits/gemini4-v02-audit.html",
+        src_path="docs/audits/GEMINI4_V02_AUDIT.md",
+        description="Independent read-only full-stack audit of ZeroCurve v0.2 (Ext6 5/7/33/20, commit 7584862) covering F_p6 algebra, BCIKS20 soundness, Yul/Solidity, Rust/WASM, relayer, web UI, and static sites (G4V2-01..G4V2-04; 0 Crit/High).",
+    ),
+    PageSpec(
+        section="Security Audits",
+        nav_title="v0.2 Audit B (Opus 5.5 High)",
+        out_path="audits/opus-v02-audit.html",
+        src_path="docs/audits/OPUS_V02_AUDIT.md",
+        description="Independent second-model read-only audit of ZeroCurve v0.2 (Ext6 5/7/33/20, commit 7584862) with Python F_p6/soundness checks, 4 PoCs, and live Sepolia checks (OPUSV2-01..OPUSV2-08; 0 Crit/High/Med).",
+    ),
     PageSpec(
         section="Security Audits",
         nav_title="Gemini 4 Neon Re-Audit",

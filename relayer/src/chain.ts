@@ -12,7 +12,12 @@ import {
   type Hex,
 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { DEFAULT_ROOT_HISTORY_SIZE, STARK_POOL_ABI, STARK_VERIFIER_ABI } from './abi.js';
+import {
+  DEFAULT_ROOT_HISTORY_SIZE,
+  STARK_POOL_ABI,
+  STARK_VERIFIER_ABI,
+  VENDORED_WASM_VERIFIER_PROFILE,
+} from './abi.js';
 import type { RelayerConfig } from './config.js';
 import type { PoolMetadata, ValidatedRelayRequest } from './validation.js';
 
@@ -237,6 +242,108 @@ export function createViemChainClient(config: RelayerConfig): RelayerChainClient
           }
         } catch {
           expectedProofBytes = null;
+        }
+
+        // G4V2-03 / OPUSV2-07: Fail fast at startup if any allowlisted pool's on-chain StarkVerifier
+        // config diverges from the vendored WASM verifier's hardcoded profile (10/5/7/33/20/32/3/6, 124,124 B).
+        if (config.localProofVerify) {
+          const expected = VENDORED_WASM_VERIFIER_PROFILE;
+          if (expectedProofBytes !== Number(expected.EXPECTED_PROOF_LEN)) {
+            throw new Error(
+              `On-chain StarkVerifier ${verifierAddress} for pool ${poolAddress} has EXPECTED_PROOF_LEN=${expectedProofBytes ?? 'unavailable'} (expected ${expected.EXPECTED_PROOF_LEN.toString()} for vendored WASM verifier); disable LOCAL_PROOF_VERIFY or update the vendored WASM verifier`,
+            );
+          }
+
+          let onChainConfig: readonly [
+            bigint,
+            bigint,
+            bigint,
+            bigint,
+            bigint,
+            bigint,
+            bigint,
+            bigint,
+          ];
+          try {
+            onChainConfig = await Promise.all([
+              basePublicClient.readContract({
+                address: verifierAddress,
+                abi: STARK_VERIFIER_ABI,
+                functionName: 'LOG_TRACE_LEN',
+              }),
+              basePublicClient.readContract({
+                address: verifierAddress,
+                abi: STARK_VERIFIER_ABI,
+                functionName: 'LOG_BLOWUP',
+              }),
+              basePublicClient.readContract({
+                address: verifierAddress,
+                abi: STARK_VERIFIER_ABI,
+                functionName: 'FRI_NUM_ROUNDS',
+              }),
+              basePublicClient.readContract({
+                address: verifierAddress,
+                abi: STARK_VERIFIER_ABI,
+                functionName: 'FRI_NUM_QUERIES',
+              }),
+              basePublicClient.readContract({
+                address: verifierAddress,
+                abi: STARK_VERIFIER_ABI,
+                functionName: 'FRI_POW_BITS',
+              }),
+              basePublicClient.readContract({
+                address: verifierAddress,
+                abi: STARK_VERIFIER_ABI,
+                functionName: 'EFFECTIVE_DIGEST_BYTES',
+              }),
+              basePublicClient.readContract({
+                address: verifierAddress,
+                abi: STARK_VERIFIER_ABI,
+                functionName: 'DOMAIN_SHIFT',
+              }),
+              basePublicClient.readContract({
+                address: verifierAddress,
+                abi: STARK_VERIFIER_ABI,
+                functionName: 'EXT_DEGREE',
+              }),
+            ]);
+          } catch (err) {
+            const detail = err instanceof Error ? err.message : String(err);
+            throw new Error(
+              `Failed to read on-chain StarkVerifier config for pool ${poolAddress} (verifier ${verifierAddress}) while LOCAL_PROOF_VERIFY=true: ${detail}`,
+            );
+          }
+
+          const [
+            logTraceLen,
+            logBlowup,
+            friNumRounds,
+            friNumQueries,
+            friPowBits,
+            effectiveDigestBytes,
+            domainShift,
+            extDegree,
+          ] = onChainConfig;
+
+          const checks: Array<[string, bigint, bigint]> = [
+            ['LOG_TRACE_LEN', logTraceLen, expected.LOG_TRACE_LEN],
+            ['LOG_BLOWUP', logBlowup, expected.LOG_BLOWUP],
+            ['FRI_NUM_ROUNDS', friNumRounds, expected.FRI_NUM_ROUNDS],
+            ['FRI_NUM_QUERIES', friNumQueries, expected.FRI_NUM_QUERIES],
+            ['FRI_POW_BITS', friPowBits, expected.FRI_POW_BITS],
+            ['EFFECTIVE_DIGEST_BYTES', effectiveDigestBytes, expected.EFFECTIVE_DIGEST_BYTES],
+            ['DOMAIN_SHIFT', domainShift, expected.DOMAIN_SHIFT],
+            ['EXT_DEGREE', extDegree, expected.EXT_DEGREE],
+          ];
+          const mismatches = checks
+            .filter(([, actual, exp]) => actual !== exp)
+            .map(([name, actual, exp]) => `${name}=${actual.toString()} (expected ${exp.toString()})`);
+
+          if (mismatches.length > 0) {
+            throw new Error(
+              `On-chain StarkVerifier ${verifierAddress} for pool ${poolAddress} does not match vendored WASM verifier profile (10/5/7/33/20/32/3/6, EXPECTED_PROOF_LEN=${expected.EXPECTED_PROOF_LEN.toString()}): ${mismatches.join(', ')}. Set LOCAL_PROOF_VERIFY=false or update the vendored WASM verifier.`,
+            );
+          }
         }
 
         let rootHistorySize = DEFAULT_ROOT_HISTORY_SIZE;

@@ -122,6 +122,24 @@ export const STARK_POOL_ABI = [
       { name: 'fee', type: 'uint256', indexed: false },
     ],
   },
+  {
+    type: 'event',
+    name: 'WithdrawalCredited',
+    anonymous: false,
+    inputs: [
+      { name: 'recipient', type: 'address', indexed: true },
+      { name: 'amount', type: 'uint256', indexed: false },
+    ],
+  },
+  {
+    type: 'event',
+    name: 'PendingWithdrawalClaimed',
+    anonymous: false,
+    inputs: [
+      { name: 'recipient', type: 'address', indexed: true },
+      { name: 'amount', type: 'uint256', indexed: false },
+    ],
+  },
 ] as const;
 
 export const STARK_VERIFIER_ABI = [

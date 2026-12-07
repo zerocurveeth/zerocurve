@@ -71,8 +71,8 @@ function loadWasmModuleOnce(): ProverWasmNodeModule {
     throw new Error(`Loaded prover-wasm module at ${modulePath} does not export verify_proof_bytes`);
   }
 
-  // One-time startup warmup so V8 compiles the WASM verify entry path eagerly and
-  // the very first invalid /relay proof is rejected in < 2 ms without a cold-JIT spike.
+  // One-time startup warmup so V8 compiles the WASM verify entry path eagerly:
+  // typical/malformed/bad-PoW junk proofs reject in < 1 ms, and PoW-passing invalid proofs in ~5-6 ms worst-case.
   try {
     loaded.verify_proof_bytes(
       new Uint8Array(DEFAULT_PROOF_BYTES),
@@ -95,6 +95,8 @@ function loadWasmModuleOnce(): ProverWasmNodeModule {
 /**
  * Create a synchronous local STARK proof verifier backed by `prover-wasm/pkg-node`'s
  * `verify_proof_bytes(...)` (ZeroCurve v0.2 Ext6 `5/7/33/20`, 124,124 B, R3-04 / G4-01).
+ * Rejects typical/malformed/bad-PoW junk proofs in `< 1 ms` and PoW-passing invalid proofs
+ * in `~5–6 ms` worst-case.
  */
 export function createWasmLocalVerifier(): LocalProofVerifier {
   const wasm = loadWasmModuleOnce();

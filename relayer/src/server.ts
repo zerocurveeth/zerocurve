@@ -695,21 +695,10 @@ export function createRelayerServer(deps: RelayerServerDeps): RelayerServerHandl
       return;
     }
 
-    // 1c. OPUS-01: Ephemeral HMAC-keyed per-recipient quarantine check BEFORE any RPC calls or strict quota
-    if (recipientGuard.isQuarantined(relayReq.recipient)) {
-      logger.warn('relay_rejected', {
-        statusCode: 400,
-        reason: 'recipient_quarantined',
-        poolAddress: relayReq.poolAddress,
-      });
-      sendJson(req, res, config.corsOrigins, 400, {
-        error: 'Recipient temporarily quarantined after a prior failed or reverted relay',
-      });
-      return;
-    }
-
-    // 1d. R3-04 / G4-01: Local <2ms WASM STARK proof pre-verification BEFORE strict `/relay`
-    //     rate-limit bucket, nullifier guard, and ANY upstream RPC / eth_call simulation.
+    // 1c. R3-04 / G4-01 / G4V2-02: Local WASM STARK proof pre-verification (< 1 ms typical/junk,
+    //     ~5-6 ms worst-case PoW-passing invalid) BEFORE recipient quarantine lookup (closing the
+    //     unauthenticated quarantine oracle), strict `/relay` rate-limit bucket, nullifier guard,
+    //     and ANY upstream RPC / eth_call simulation.
     if (localProofVerifier !== null) {
       let locallyValid = false;
       try {
@@ -738,6 +727,20 @@ export function createRelayerServer(deps: RelayerServerDeps): RelayerServerHandl
         });
         return;
       }
+    }
+
+    // 1d. OPUS-01 / G4V2-02: Ephemeral HMAC-keyed per-recipient quarantine check AFTER local STARK
+    //     proof pre-verification and BEFORE strict quota or any upstream RPC calls.
+    if (recipientGuard.isQuarantined(relayReq.recipient)) {
+      logger.warn('relay_rejected', {
+        statusCode: 400,
+        reason: 'recipient_quarantined',
+        poolAddress: relayReq.poolAddress,
+      });
+      sendJson(req, res, config.corsOrigins, 400, {
+        error: 'Recipient temporarily quarantined after a prior failed or reverted relay',
+      });
+      return;
     }
 
     // 1e. Strict `/relay` RPC/simulation rate limiter (only charged after all zero-RPC + local WASM checks pass, OPUS-02 / R3-04 / G4-01)
@@ -1158,9 +1161,10 @@ export function createRelayerServer(deps: RelayerServerDeps): RelayerServerHandl
           );
           return { ok: true as const, txHash, nonce };
         } catch {
-          // R2-05 / R3-01 / OPUS-01 / OPUS-09: Safely reconcile against RPC pending/latest & txHash presence,
-          // and quarantine BOTH the nullifier (unless already accepted as in_flight) AND the recipient HMAC
-          // so post-simulation broadcast failures cannot be abused to loop relayer spending.
+          // R2-05 / R3-01 / OPUS-01 / OPUS-09 / G4V2-02: Safely reconcile against RPC pending/latest &
+          // txHash presence, quarantine the nullifier (unless already accepted as in_flight), and only
+          // quarantine the recipient HMAC when the tx definitely did not enter the mempool (postPending <= nonce)
+          // AND the recipient actually has bytecode — never quarantine an EOA on transient RPC errors.
           try {
             const [postPending, postLatest] = await Promise.all([
               chain.getPendingNonce(),
@@ -1182,9 +1186,16 @@ export function createRelayerServer(deps: RelayerServerDeps): RelayerServerHandl
                 postLatest,
                 (hash) => chain.getTransactionByHash(hash),
               );
+              try {
+                if ((await chain.getAddressCode(relayReq.recipient)) !== '0x') {
+                  recipientGuard.quarantine(relayReq.recipient, config.failedNullifierTtlMs);
+                }
+              } catch {
+                // Do not quarantine an innocent EOA on an inconclusive RPC lookup
+              }
             }
           } catch {
-            // Upstream nonce check failed too -> fall through to quarantine below
+            // Upstream nonce check failed too -> fall through to nullifier quarantine only
           }
           if (!keepNullifierGuard) {
             keepNullifierGuard = true;
@@ -1194,7 +1205,6 @@ export function createRelayerServer(deps: RelayerServerDeps): RelayerServerHandl
               config.failedNullifierTtlMs,
             );
           }
-          recipientGuard.quarantine(relayReq.recipient, config.failedNullifierTtlMs);
           return {
             ok: false as const,
             statusCode: 502 as const,

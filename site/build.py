@@ -37,6 +37,8 @@ SITE_DOC_MAP: Dict[str, str] = {
     "docs/THREAT_MODEL.md": "threat-model.html",
     "docs/ROADMAP.md": "roadmap.html",
     "docs/TESTNET_DEPLOY_PLAN.md": "roadmap.html#part-sepolia",
+    "docs/audits/GEMINI4_V02_AUDIT.md": "audits/gemini4-v02-audit.html",
+    "docs/audits/OPUS_V02_AUDIT.md": "audits/opus-v02-audit.html",
     "docs/audits/GEMINI4_NEON_REAUDIT.md": "audits/gemini4-neon-reaudit.html",
     "docs/audits/OPUS_ROUND2_REAUDIT.md": "audits/opus-round2-reaudit.html",
     "docs/audits/OPUS_INDEPENDENT_AUDIT.md": "audits/opus-independent-audit.html",
@@ -952,7 +954,7 @@ def build_index_html() -> str:
               <tr>
                 <td>Post-quantum</td>
                 <td>Broken by Shor's algorithm</td>
-                <td class="zc-col">Hash-based (101.87b strict proven BCIKS20 on 𝔽<sub>p⁶</sub>; 173.55b conj.; ~2<sup>124</sup> cl. / ~2<sup>83</sup> q. BHT digests)</td>
+                <td class="zc-col">Curve-free, immune to Shor (101.87b classical proven BCIKS20 on 𝔽<sub>p⁶</sub>; ~51b proven PQ in QROM; 173.55b conj.; ~2<sup>124</sup> cl. / ~2<sup>83</sup> q. BHT 248-bit Poseidon2 digests)</td>
               </tr>
               <tr>
                 <td>Proof size</td>
@@ -1045,11 +1047,11 @@ def build_audits_hub_html() -> str:
             <tbody>
               <tr>
                 <td>ZeroCurve v0.2 Hardening</td>
-                <td>𝔽<sub>p⁶</sub> <code>5/7/33/20</code> (<strong>101.87b</strong> complete proven BCIKS20 / <strong>173.55b</strong> conj.; <code>124,124 B</code> proof, <code>+6,548 B</code> under 128 KiB DevP2P cap) · <code>OPUS-01</code> 100k-gas pull-payment · <code>ROOT_HISTORY_SIZE = 100</code> · pole-free <code>(1 + lambdaDeg * X) * D(X)</code> · 8-const config binding + ≥100b Johnson floor · dead <code>WhirVerifier.sol</code> removed · relayer <code>&lt; 2 ms</code> WASM pre-check · automated Layer-3 joint ZK rank proof (<code>197/197</code>)</td>
+                <td>𝔽<sub>p⁶</sub> <code>5/7/33/20</code> (<strong>101.87b</strong> classical proven BCIKS20 / <strong>~51b</strong> proven PQ in QROM [Chiesa–Manohar–Spooner TCC 2019] / <strong>173.55b</strong> conj.; zero elliptic curves, immune to Shor; <code>124,124 B</code> proof, <code>+6,548 B</code> under 128 KiB DevP2P cap) · <code>OPUS-01</code> 100k-gas pull-payment · <code>ROOT_HISTORY_SIZE = 100</code> · pole-free <code>(1 + lambdaDeg * X) * D(X)</code> · 8-const config binding + Johnson query+PoW ≥100b floor (<code>q·logB + 2·pow ≥ 200</code>, excl. slack &amp; commit) · dead <code>WhirVerifier.sol</code> removed · relayer local WASM pre-check · automated Layer-3 joint ZK rank proof (<code>197/197</code>)</td>
               </tr>
               <tr>
                 <td>Internal &amp; Dual-Model Findings</td>
-                <td>All Round 1–3 &amp; dual-model technical blockers verified closed across Rust, Solidity, WASM, Relayer, and Web UI</td>
+                <td>v0.2 Dual Independent Audits (Gemini 4 High &amp; Opus 5.5 High): <strong>0 Critical / 0 High</strong> across both models; <strong>0 Medium</strong> from Opus 5.5; single <code>G4V2-01</code> Medium in web UI patched. All prior Round 1–3 &amp; v0.1 dual-model technical blockers closed.</td>
               </tr>
               <tr>
                 <td>Live Sepolia Deployment (v0.2)</td>
@@ -1093,6 +1095,20 @@ def build_audits_hub_html() -> str:
             </thead>
             <tbody>
               <tr>
+                <td><strong>v0.2 Dual Independent Audit A (Gemini 4 High)</strong><br><code>GEMINI4_V02_AUDIT.md</code></td>
+                <td>Full-stack read-only <code>v0.2</code> (<code>Ext6</code> <code>5/7/33/20</code>, commit <code>7584862</code>) audit of Solidity/Yul, 𝔽<sub>p⁶</sub> math &amp; BCIKS20 bounds, Rust/WASM, relayer, web UI &amp; static sites (<code>G4V2-01..G4V2-04</code>; 0 Crit/High).</td>
+                <td>0 Crit/High · 1 Med (<code>G4V2-01</code>, patched) · 2 Low · 1 Info</td>
+                <td><span class="tag tag-ok">Sepolia v0.2 OK</span></td>
+                <td><a href="audits/gemini4-v02-audit.html">Read →</a></td>
+              </tr>
+              <tr>
+                <td><strong>v0.2 Dual Independent Audit B (Opus 5.5 High)</strong><br><code>OPUS_V02_AUDIT.md</code></td>
+                <td>Full-stack read-only <code>v0.2</code> (<code>Ext6</code> <code>5/7/33/20</code>, commit <code>7584862</code>) audit with independent Python 𝔽<sub>p⁶</sub>/soundness checks, 4 scratch PoCs &amp; live Sepolia calls (<code>OPUSV2-01..OPUSV2-08</code>; 0 Crit/High/Med).</td>
+                <td>0 Crit/High/Med · 3 Low · 5 Info (<code>OPUSV2-03/06/08</code> synced)</td>
+                <td><span class="tag tag-ok">Sepolia v0.2 OK</span></td>
+                <td><a href="audits/opus-v02-audit.html">Read →</a></td>
+              </tr>
+              <tr>
                 <td><strong>Dual-Model Re-Audit A (Gemini 4 Neon)</strong><br><code>GEMINI4_NEON_REAUDIT.md</code></td>
                 <td>Independent post-Opus full-stack re-audit of contracts, Rust/WASM (incl. independent exact Layer-3 joint ZK rank proof for <code>OPUS-11</code>), relayer, browser &amp; static sites (<code>G4-01..G4-09</code>; 0 Crit/High).</td>
                 <td>0 Crit/High · 3 Med · 5 Low · 1 Info (<code>G4-02/03/04/05/06/07</code> closed; <code>G4-01</code> Mainnet gate)</td>
@@ -1115,8 +1131,8 @@ def build_audits_hub_html() -> str:
               </tr>
               <tr>
                 <td><strong>Consolidated External Auditor Handoff Dossier</strong><br><code>AUDITOR_HANDOFF_REDTEAM_DOSSIER.md</code></td>
-                <td>Master unified registry of all audit rounds (<code>C-01..11</code>, <code>S-01..09</code>, <code>R2-01..10</code>, <code>B-01..17</code>, <code>UI-01..14</code>, <code>R3-01..08</code>, <code>OPUS-01..14</code>), high-ROI external auditor guide, and reproducible verification playbook.</td>
-                <td>Full 13-report lineage &amp; pre-mainnet gates synchronized</td>
+                <td>Master unified registry of all audit rounds (<code>C-01..11</code>, <code>S-01..09</code>, <code>R2-01..10</code>, <code>B-01..17</code>, <code>UI-01..14</code>, <code>R3-01..08</code>, <code>OPUS-01..14</code>, <code>G4V2-01..04</code>, <code>OPUSV2-01..08</code>), high-ROI external auditor guide, and reproducible verification playbook.</td>
+                <td>Full 17-report lineage &amp; pre-mainnet gates synchronized</td>
                 <td><span class="tag tag-ok">Synchronized</span></td>
                 <td><a href="audits/auditor-handoff-dossier.html">Read →</a></td>
               </tr>
@@ -1190,7 +1206,7 @@ def build_audits_hub_html() -> str:
         <div class="note-box">
           <h3>Mandatory Pre-Mainnet Security Gates</h3>
           <p>
-            ZeroCurve <strong>v0.2</strong> (<code>Ext6</code> <code>5/7/33/20</code>) closes the 𝔽<sub>p⁶</sub> strict proven soundness upgrade (<strong>101.87b complete proven BCIKS20</strong> / <strong>173.55b conjectured</strong>; ~2<sup>124</sup> classical / ~2<sup>83</sup> quantum BHT 248-bit Poseidon2 digests; <code>124,124 B</code> proof), <code>OPUS-01</code> pull-payment payouts, <code>ROOT_HISTORY_SIZE = 100</code>, pole-free DEEP-ALI, 8-const config binding, relayer <code>&lt; 2 ms</code> WASM pre-checks, and automated Layer-3 joint ZK rank verification. Before any Ethereum Mainnet deployment or real ETH deposits, ZeroCurve still requires: (1) minimum two independent external human cryptography &amp; Solidity audits, (2) code-enforced revert-protected private block-builder submission on Mainnet (<code>OPUS2-03</code>), and (3) reproducible builds (<code>B-11</code>), decentralized relayers &amp; public bug bounty. See <a href="threat-model.html">Threat Model</a> and <a href="roadmap.html">Roadmap</a>.
+            ZeroCurve <strong>v0.2</strong> (<code>Ext6</code> <code>5/7/33/20</code>) closes the 𝔽<sub>p⁶</sub> strict proven soundness upgrade (<strong>101.87b classical proven BCIKS20</strong> / <strong>~51b proven PQ in QROM</strong> [Chiesa–Manohar–Spooner TCC 2019; 92.23b reflects PoW-halving only] / <strong>173.55b conjectured</strong>; zero elliptic curves, immune to Shor; ~2<sup>124</sup> classical / ~2<sup>83</sup> quantum BHT 248-bit Poseidon2 digests; <code>124,124 B</code> proof), <code>OPUS-01</code> pull-payment payouts, <code>ROOT_HISTORY_SIZE = 100</code>, pole-free DEEP-ALI, 8-const config binding, relayer local WASM pre-checks, and automated Layer-3 joint ZK rank verification. Before any Ethereum Mainnet deployment or real ETH deposits, ZeroCurve still requires: (1) minimum two independent external human cryptography &amp; Solidity audits, (2) code-enforced revert-protected private block-builder submission on Mainnet (<code>OPUS2-03</code>), and (3) reproducible builds (<code>B-11</code>), decentralized relayers &amp; public bug bounty. See <a href="threat-model.html">Threat Model</a> and <a href="roadmap.html">Roadmap</a>.
           </p>
         </div>
       </div>
@@ -1453,6 +1469,14 @@ def build_community_html() -> str:
                 <span class="dir-meta">Audit Hub &amp; Matrix</span>
               </li>
               <li>
+                <a href="audits/gemini4-v02-audit.html">gemini4-v02-audit.html</a>
+                <span class="dir-meta">v0.2 Dual Independent Audit A (Gemini 4 High, G4V2-01..04)</span>
+              </li>
+              <li>
+                <a href="audits/opus-v02-audit.html">opus-v02-audit.html</a>
+                <span class="dir-meta">v0.2 Dual Independent Audit B (Opus 5.5 High, OPUSV2-01..08)</span>
+              </li>
+              <li>
                 <a href="audits/gemini4-neon-reaudit.html">gemini4-neon-reaudit.html</a>
                 <span class="dir-meta">Dual-Model Re-Audit A (Gemini 4 Neon, G4-01..09)</span>
               </li>
@@ -1690,6 +1714,22 @@ def build_site() -> None:
 
     # 4. Individual Audit Reports under site/dist/audits/
     audit_docs = [
+        {
+            "src": REPO_ROOT / "docs/audits/GEMINI4_V02_AUDIT.md",
+            "out": DIST_DIR / "audits/gemini4-v02-audit.html",
+            "page_title": "v0.2 Dual Independent Audit A (Gemini 4 High)",
+            "heading": "ZeroCurve v0.2 (Ext6 5/7/33/20): Independent Deep Mainnet-Readiness Audit (Auditor A)",
+            "description": "Independent read-only full-stack audit of ZeroCurve v0.2 (Ext6 5/7/33/20, commit 7584862) covering F_p6 algebra, BCIKS20 soundness, Yul/Solidity, Rust/WASM, relayer, web UI, and static sites (G4V2-01..G4V2-04; 0 Critical/High).",
+            "meta": ["Source: docs/audits/GEMINI4_V02_AUDIT.md", "Findings: 0 Crit/High · 1 Med (patched) · 2 Low · 1 Info", "Date: 2026-12-07"],
+        },
+        {
+            "src": REPO_ROOT / "docs/audits/OPUS_V02_AUDIT.md",
+            "out": DIST_DIR / "audits/opus-v02-audit.html",
+            "page_title": "v0.2 Dual Independent Audit B (Opus 5.5 High)",
+            "heading": "ZeroCurve v0.2 (Ext6 5/7/33/20): Independent Deep Mainnet-Readiness Audit (Auditor B)",
+            "description": "Independent second-model read-only audit of ZeroCurve v0.2 (Ext6 5/7/33/20, commit 7584862) with Python F_p6/soundness recomputation, 4 executable PoCs, and live Sepolia checks (OPUSV2-01..OPUSV2-08; 0 Critical/High/Medium).",
+            "meta": ["Source: docs/audits/OPUS_V02_AUDIT.md", "Findings: 0 Crit/High/Med · 3 Low · 5 Info", "Date: 2026-12-07"],
+        },
         {
             "src": REPO_ROOT / "docs/audits/GEMINI4_NEON_REAUDIT.md",
             "out": DIST_DIR / "audits/gemini4-neon-reaudit.html",

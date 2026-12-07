@@ -71,7 +71,7 @@ A withdrawal proves knowledge of private witness `(secret[8], nullifier[8], leaf
   - $Q(X)$ is split into `QUOTIENT_CHUNKS = 5` degree-$<1024$ chunks `Q_0..Q_4` with **stride `896`** and **overlap `128`** (blinded by 4 independent degree-$<128$ CSPRNG $\mathbb{F}_{p^6}$ polynomials `B_0..B_3`), plus a 6th `Ext6` column `M(X)` (uniform degree-$<1024$ FRI masking polynomial) committed in the same `quotientRoot` Merkle tree (`QUOTIENT_COLS = 6`).
   - Randomized pole-free DEEP-ALI (`R2-03`): samples non-zero $\lambda_{\text{deg}} \in \mathbb{F}_{p^6}^\times$ immediately after $\gamma$ and evaluates $D'(X) = (1 + \lambda_{\text{deg}} \cdot X) \cdot D(X)$, tightly enforcing $\deg(T_j), \deg(Q_k), \deg(M) \le 1023$ with **zero `1/X` pole**.
   - Full OOD domain exclusion rejects `z == 0`, `z ∈ H`, `z ∈ D_0`, and `g·z ∈ D_0` in both Rust and Solidity (Audit `C-05`).
-  - Constructor enforces the strict Johnson floor `(friNumQueries * logBlowup + 2 * friPowBits) >= 200` (`>= 100b` proven Johnson query+PoW, Audit `OPUS-07`), and dead `WhirVerifier.sol` is removed.
+  - Constructor enforces the Johnson query+PoW `>= 100 bits` floor (`(friNumQueries * logBlowup + 2 * friPowBits) >= 200`, excluding slack and commit phase; Audit `OPUS-07` / `OPUSV2-06`), and dead `WhirVerifier.sol` is removed.
 - **Verifier basis evaluation:** All 32 periodic selectors $P_0(z)\dots P_{31}(z)$ and 9 boundary selectors $(L_0, L_{29}, L_{32}, L_{61}, L_{62}, L_{63}, L_{96}, L_{734}, L_{736})$ are computed at OOD point $z$ using a **single** Montgomery batch inversion in $\mathbb{F}_{p^6}$.
 
 ---
@@ -94,15 +94,16 @@ Verified by exact Gaussian elimination in `prover-zk/src/lib.rs` (`test_zk_3laye
 
 ### Exact Soundness Breakdown (`Ext6` $\mathbb{F}_{p^6}$ — Closes `OPUS-06` / `C-02`)
 
-> **Soundness Headline (`v0.2`):** System proven soundness is the **minimum** across commit-phase, OOD/AIR, and query+PoW terms. Upgrading challenge arithmetic from $\mathbb{F}_{p^4}$ ($\approx 2^{123.95}$) to sextic cyclotomic **$\mathbb{F}_{p^6}$ ($\approx 2^{185.93}$)** lifts ZeroCurve v0.2's active L1-P2P profile (`5/7/33/20`) to **`101.87 bits` complete proven BCIKS20 total soundness** (`>= 100.0 bits` strict proven!) and **`173.55 bits` conjectured capacity soundness** while keeping the signed withdrawal transaction strictly beneath Ethereum's 128 KiB DevP2P cap.
+> **Soundness Headline (`v0.2`):** System proven soundness is the **minimum** across commit-phase, OOD/AIR, and query+PoW terms. Upgrading challenge arithmetic from $\mathbb{F}_{p^4}$ ($\approx 2^{123.95}$) to sextic cyclotomic **$\mathbb{F}_{p^6}$ ($\approx 2^{185.93}$)** lifts ZeroCurve v0.2's active L1-P2P profile (`5/7/33/20`) to **`101.87 bits` classical BCIKS20 proven soundness** (`>= 100.0 bits` strict proven; **`173.55 bits`** conjectured capacity) — with **zero elliptic curves** (immune to Shor's algorithm) — while keeping the signed withdrawal transaction strictly beneath Ethereum's 128 KiB DevP2P cap.  
+> **Post-Quantum Soundness (QROM Honesty, `OPUSV2-03`):** Under conservative Quantum Random Oracle Model (QROM) analysis of non-interactive Fiat-Shamir / BCS STARKs (Chiesa–Manohar–Spooner, TCC 2019), generic Grover search over prover transcript and query choices incurs a quadratic loss, yielding **`~51 bits` proven PQ soundness** (roughly half the classical proven bound; the `92.23 bits` figure reflects only halving the 20-bit PoW without QROM query-search loss).
 
 | Security Metric | v0.2 Default L1-P2P (`Deploy.s.sol`: `5/7/33/20`, $\rho=1/32$, $q=33$, `pow=20`) | v0.2 Rate-8 (`logBlowup=3`, $\rho=1/8$, $R=8$, $q=54$, `pow=20`, local/L2) |
 |---|---|---|
-| **Complete Proven Soundness (BCIKS20 Union Bound on $\mathbb{F}_{p^6}$)** (Thm 1.4/1.5/7.2, $L=59$) | **`101.87 bits`** classical ($m=43$; **`92.23 bits`** PQ under Grover PoW halving) | **`100.53 bits`** classical ($m=94$; **`90.80 bits`** PQ under Grover PoW halving) |
-| **Proven Johnson Query + PoW Component** ($-\log_2(\sqrt{\rho}) \cdot q + \text{pow}$; constructor floor $\ge 100$b) | **`102.50 bits`** ($33 \times 2.5 + 20$; `92.50b` PQ) | **`101.00 bits`** ($54 \times 1.5 + 20$; `91.00b` PQ) |
-| **Conjectured Capacity Union Bound** | **`173.55 bits`** classical (`173.10b` PQ) | **`173.55 bits`** classical (`171.58b` PQ) |
+| **Complete Proven Soundness (BCIKS20 Union Bound on $\mathbb{F}_{p^6}$)** (Thm 1.4/1.5/7.2, $L=59$) | **`101.87 bits`** classical ($m=43$) · **`~51 bits`** proven PQ in QROM (Chiesa–Manohar–Spooner TCC 2019; `92.23b` reflects PoW-halving only) | **`100.53 bits`** classical ($m=94$) · **`~50 bits`** proven PQ in QROM (`90.80b` PoW-halving only) |
+| **Proven Johnson Query + PoW Component** ($-\log_2(\sqrt{\rho}) \cdot q + \text{pow}$; constructor floor `q * logBlowup + 2 * pow >= 200`, excluding slack & commit phase) | **`102.50 bits`** classical ($33 \times 2.5 + 20$; `~51b` QROM PQ / `92.50b` PoW-halving only) | **`101.00 bits`** classical ($54 \times 1.5 + 20$; `~50.5b` QROM PQ / `91.00b` PoW-halving only) |
+| **Conjectured Capacity Union Bound** | **`173.55 bits`** classical (`~87b` QROM PQ / `173.10b` PoW-halving only) | **`173.55 bits`** classical (`~86b` QROM PQ / `171.58b` PoW-halving only) |
 | **In-Circuit 248-bit Poseidon2 Digests** (`commit_note`, `compress_ff`, `nullifierHash`) | **`~2^124` classical / `~2^83` quantum (BHT)** collision & meet-in-the-middle preimage bounds (ignoring qRAM cost) | **`~2^124` classical / `~2^83` quantum (BHT)** collision & meet-in-the-middle preimage bounds (ignoring qRAM cost) |
-| **Keccak-256 Merkle Digest Collision / Preimage Resistance** | `128 bits` classical collision / `128 bits` PQ preimage (strict 32-byte RFC-6962 `0x00`/`0x01`) | `128 bits` classical collision / `128 bits` PQ preimage (strict 32-byte RFC-6962 `0x00`/`0x01`) |
+| **Keccak-256 Merkle Digest Collision / Preimage Resistance** | `128 bits` classical collision / `~85 bits` BHT (`~102b` CNS) quantum collision / `128 bits` PQ preimage (strict 32-byte RFC-6962 `0x00`/`0x01`) | `128 bits` classical collision / `~85 bits` BHT (`~102b` CNS) quantum collision / `128 bits` PQ preimage (strict 32-byte RFC-6962 `0x00`/`0x01`) |
 
 ---
 

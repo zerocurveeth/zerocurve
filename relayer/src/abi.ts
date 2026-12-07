@@ -29,6 +29,23 @@ export const EIP1559_TX_ENVELOPE_BYTES = 160;
 /** Exact serialized STARK proof byte lengths allowed when pool verifier length is unspecified (`5/7/33/20`). */
 export const ALLOWED_PROOF_BYTES = new Set<number>([DEFAULT_PROOF_BYTES]);
 
+/**
+ * Hardcoded ZeroCurve v0.2 Ext6 (`5/7/33/20`) verifier profile compiled into the vendored
+ * `prover-wasm` Node WASM verifier. Verified against on-chain `StarkVerifier` immutables at
+ * startup whenever `LOCAL_PROOF_VERIFY=true` (`G4V2-03` / `OPUSV2-07`).
+ */
+export const VENDORED_WASM_VERIFIER_PROFILE = {
+  LOG_TRACE_LEN: 10n,
+  LOG_BLOWUP: 5n,
+  FRI_NUM_ROUNDS: 7n,
+  FRI_NUM_QUERIES: 33n,
+  FRI_POW_BITS: 20n,
+  EFFECTIVE_DIGEST_BYTES: 32n,
+  DOMAIN_SHIFT: 3n,
+  EXT_DEGREE: 6n,
+  EXPECTED_PROOF_LEN: BigInt(DEFAULT_PROOF_BYTES),
+} as const;
+
 export const STARK_POOL_ABI = [
   {
     type: 'function',
@@ -173,6 +190,13 @@ export const STARK_VERIFIER_ABI = [
   },
   {
     type: 'function',
+    name: 'LOG_TRACE_LEN',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+  {
+    type: 'function',
     name: 'LOG_BLOWUP',
     stateMutability: 'view',
     inputs: [],
@@ -195,6 +219,27 @@ export const STARK_VERIFIER_ABI = [
   {
     type: 'function',
     name: 'FRI_POW_BITS',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+  {
+    type: 'function',
+    name: 'EFFECTIVE_DIGEST_BYTES',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+  {
+    type: 'function',
+    name: 'DOMAIN_SHIFT',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+  {
+    type: 'function',
+    name: 'EXT_DEGREE',
     stateMutability: 'view',
     inputs: [],
     outputs: [{ name: '', type: 'uint256' }],

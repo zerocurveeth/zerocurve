@@ -61,6 +61,17 @@ export interface PoolOnChainState {
    */
   withdrawalByNullifier: ReadonlyMap<string, WithdrawalLogEntry>;
   withdrawalCount: number;
+  /**
+   * Locally accumulated net pull-payment credits keyed by lowercase recipient address
+   * (sum of `WithdrawalCredited` minus sum of `PendingWithdrawalClaimed`, clamped >= 0n)
+   * so `PendingWithdrawalBanner` makes ZERO per-address `pendingWithdrawals` RPC calls (Audit G4V2-01).
+   */
+  pendingByRecipient: Readonly<Record<string, bigint>>;
+  /**
+   * Lowercase transaction hashes that emitted `WithdrawalCredited` so settlement checks can
+   * distinguish pull-payment credits from direct ETH payouts (Audit OPUSV2-02).
+   */
+  creditedTxHashes: ReadonlySet<string>;
   verifierInfo: VerifierOnChainInfo | null;
   error: string | null;
   lastSyncedAt: number | null;
@@ -79,12 +90,15 @@ const SAFE_TIP_LAG = 12n;
 const MAX_DEPOSIT_LOGS = 1_048_576; // 2^20 depth cap (Audit B-03)
 const EMPTY_SET: ReadonlySet<string> = new Set<string>();
 const EMPTY_WITHDRAWAL_MAP: ReadonlyMap<string, WithdrawalLogEntry> = new Map();
+const EMPTY_PENDING_RECORD: Readonly<Record<string, bigint>> = {};
 
 interface BulkPoolLogs {
   deposits: DepositLogEntry[];
   spentNullifiers: Set<string>;
   withdrawalByNullifier: Map<string, WithdrawalLogEntry>;
   withdrawalCount: number;
+  pendingByRecipient: Record<string, bigint>;
+  creditedTxHashes: Set<string>;
 }
 
 function getErrorText(err: unknown): string {
@@ -141,6 +155,9 @@ export async function fetchPoolLogsChunked(
     const deposits: DepositLogEntry[] = [];
     const spentNullifiers = new Set<string>();
     const withdrawalByNullifier = new Map<string, WithdrawalLogEntry>();
+    const creditedTotals = new Map<string, bigint>();
+    const claimedTotals = new Map<string, bigint>();
+    const creditedTxHashes = new Set<string>();
     const seenLogs = new Set<string>();
     let withdrawalCount = 0;
 
@@ -196,6 +213,17 @@ export async function fetchPoolLogsChunked(
             withdrawalByNullifier.set(lowerNf, { to, txHash: log.transactionHash });
           }
           withdrawalCount += 1;
+        } else if (decoded.eventName === 'WithdrawalCredited') {
+          const { recipient, amount } = decoded.args;
+          if (!recipient || amount === undefined) continue;
+          const lowerRecipient = recipient.toLowerCase();
+          creditedTotals.set(lowerRecipient, (creditedTotals.get(lowerRecipient) ?? 0n) + amount);
+          creditedTxHashes.add(log.transactionHash.toLowerCase());
+        } else if (decoded.eventName === 'PendingWithdrawalClaimed') {
+          const { recipient, amount } = decoded.args;
+          if (!recipient || amount === undefined) continue;
+          const lowerRecipient = recipient.toLowerCase();
+          claimedTotals.set(lowerRecipient, (claimedTotals.get(lowerRecipient) ?? 0n) + amount);
         }
       }
     };
@@ -220,8 +248,24 @@ export async function fetchPoolLogsChunked(
       await processChunk(cursor, 'latest');
     }
 
+    const pendingByRecipient: Record<string, bigint> = {};
+    for (const [addr, credited] of creditedTotals.entries()) {
+      const claimed = claimedTotals.get(addr) ?? 0n;
+      const net = credited > claimed ? credited - claimed : 0n;
+      if (net > 0n) {
+        pendingByRecipient[addr] = net;
+      }
+    }
+
     deposits.sort((a, b) => a.leafIndex - b.leafIndex);
-    return { deposits, spentNullifiers, withdrawalByNullifier, withdrawalCount };
+    return {
+      deposits,
+      spentNullifiers,
+      withdrawalByNullifier,
+      withdrawalCount,
+      pendingByRecipient,
+      creditedTxHashes,
+    };
   };
 
   try {
@@ -256,6 +300,8 @@ function makeEmptySnapshot(
     spentNullifiers: EMPTY_SET,
     withdrawalByNullifier: EMPTY_WITHDRAWAL_MAP,
     withdrawalCount: 0,
+    pendingByRecipient: EMPTY_PENDING_RECORD,
+    creditedTxHashes: EMPTY_SET,
     verifierInfo: null,
     error,
     lastSyncedAt: null,
@@ -451,6 +497,8 @@ async function fetchSinglePoolSnapshot(
       spentNullifiers: logs.spentNullifiers,
       withdrawalByNullifier: logs.withdrawalByNullifier,
       withdrawalCount: logs.withdrawalCount,
+      pendingByRecipient: logs.pendingByRecipient,
+      creditedTxHashes: logs.creditedTxHashes,
       verifierInfo,
       error: null,
       lastSyncedAt: Date.now(),

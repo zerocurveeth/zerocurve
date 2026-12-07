@@ -104,6 +104,10 @@ export function App() {
   // uniformly when deployed on non-local RPC so pasting a note triggers ZERO RPC requests.
   const allPoolsState = useAllPoolsState(wallet.publicClient, deployment);
   const poolState = allPoolsState.pools[denomination];
+  const pendingWithdrawalAmount =
+    wallet.address && poolState.status === 'ready'
+      ? (poolState.pendingByRecipient[wallet.address.toLowerCase()] ?? 0n)
+      : 0n;
 
   useEffect(() => {
     let cancelled = false;
@@ -267,6 +271,8 @@ export function App() {
               deployment={deployment}
               poolState={poolState}
               wallet={wallet}
+              pendingAmount={pendingWithdrawalAmount}
+              onRefreshPool={allPoolsState.refreshAll}
             />
           </section>
 

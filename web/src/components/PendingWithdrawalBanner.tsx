@@ -1,11 +1,7 @@
 import { useEffect, useState } from 'react';
 import { formatEther, type Hex } from 'viem';
 import { STARK_POOL_ABI } from '../abi/starkPool';
-import {
-  isLocalOrigin,
-  isLocalRpcUrl,
-  type NetworkDeployment,
-} from '../config/deployments';
+import type { NetworkDeployment } from '../config/deployments';
 import type { PoolOnChainState } from '../hooks/usePoolState';
 import type { WalletState } from '../hooks/useWallet';
 
@@ -13,79 +9,42 @@ interface PendingWithdrawalBannerProps {
   deployment: NetworkDeployment;
   poolState: PoolOnChainState;
   wallet: WalletState;
+  pendingAmount: bigint;
+  onRefreshPool: () => Promise<unknown>;
 }
 
 /**
- * OPUS-01 pull-payment awareness: queries `pendingWithdrawals(wallet.address)` on the
- * selected pool ONLY when a wallet is explicitly connected and the pool is synced.
+ * OPUS-01 / G4V2-01 pull-payment awareness: reads the locally accumulated pending balance
+ * from bulk-synced `WithdrawalCredited` / `PendingWithdrawalClaimed` pool logs with ZERO
+ * per-address `pendingWithdrawals(address)` RPC queries.
  * Renders nothing when balance is 0 (zero UI clutter).
  */
 export function PendingWithdrawalBanner({
   deployment,
   poolState,
   wallet,
+  pendingAmount,
+  onRefreshPool,
 }: PendingWithdrawalBannerProps) {
-  const [pendingWei, setPendingWei] = useState<bigint>(0n);
   const [claimStage, setClaimStage] = useState<'idle' | 'signing' | 'confirming'>('idle');
   const [claimError, setClaimError] = useState<string | null>(null);
   const [claimedInfo, setClaimedInfo] = useState<{ amountEth: string; txHash: Hex } | null>(null);
 
   const poolAddress = poolState.poolAddress;
   const walletAddress = wallet.address;
-  const poolReady = poolState.status === 'ready';
-  const localRpcPaused = !isLocalOrigin() && isLocalRpcUrl(deployment.defaultRpcUrl);
 
   useEffect(() => {
-    setPendingWei(0n);
     setClaimError(null);
     setClaimedInfo(null);
     setClaimStage('idle');
   }, [walletAddress, poolAddress, deployment.key]);
 
-  useEffect(() => {
-    if (!walletAddress || !poolAddress || !poolReady || localRpcPaused) {
-      return;
-    }
-
-    let cancelled = false;
-    wallet.publicClient
-      .readContract({
-        address: poolAddress,
-        abi: STARK_POOL_ABI,
-        functionName: 'pendingWithdrawals',
-        args: [walletAddress],
-      })
-      .then((amount) => {
-        if (!cancelled) {
-          setPendingWei(typeof amount === 'bigint' ? amount : 0n);
-        }
-      })
-      .catch(() => {
-        // Older v0.1 pools or transient RPC failures silently fall back to 0n
-        if (!cancelled) {
-          setPendingWei(0n);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    walletAddress,
-    poolAddress,
-    poolReady,
-    poolState.lastSyncedAt,
-    localRpcPaused,
-    wallet.publicClient,
-    deployment.key,
-  ]);
-
-  if (pendingWei === 0n && !claimedInfo) {
+  if (pendingAmount === 0n && !claimedInfo) {
     return null;
   }
 
   const handleClaim = async () => {
-    if (!poolAddress || !wallet.walletClient || !walletAddress || pendingWei === 0n) return;
+    if (!poolAddress || !wallet.walletClient || !walletAddress || pendingAmount === 0n) return;
     if (deployment.alphaLocked) {
       setClaimError('Mainnet transfers are locked in this build.');
       return;
@@ -97,7 +56,7 @@ export function PendingWithdrawalBanner({
 
     setClaimError(null);
     setClaimStage('signing');
-    const amountEth = formatEther(pendingWei);
+    const amountEth = formatEther(pendingAmount);
 
     try {
       const hash = await wallet.walletClient.writeContract({
@@ -114,10 +73,13 @@ export function PendingWithdrawalBanner({
         throw new Error('Claim transaction reverted on-chain.');
       }
 
-      setPendingWei(0n);
       setClaimedInfo({ amountEth, txHash: hash });
       setClaimStage('idle');
-      await wallet.refreshBalance();
+      try {
+        await Promise.all([wallet.refreshBalance(), onRefreshPool()]);
+      } catch {
+        // Post-claim refresh errors do not undo the confirmed claim
+      }
     } catch (err) {
       setClaimStage('idle');
       const msg = err instanceof Error ? err.message : String(err);
@@ -127,13 +89,28 @@ export function PendingWithdrawalBanner({
 
   return (
     <div className="border-t border-[var(--zc-border)] bg-[var(--zc-subtle)] px-4 py-3 font-mono text-[11px] sm:px-5">
-      {pendingWei > 0n ? (
+      {claimedInfo ? (
+        <div className="flex items-center justify-between gap-2 text-[var(--zc-accent-text)] tabular-nums">
+          <span>
+            Claimed {claimedInfo.amountEth} ETH ({claimedInfo.txHash.slice(0, 10)}…
+            {claimedInfo.txHash.slice(-6)})
+          </span>
+          <button
+            type="button"
+            onClick={() => setClaimedInfo(null)}
+            className="shrink-0 text-[var(--zc-faint)] transition hover:text-[var(--zc-text)]"
+            aria-label="Dismiss claim confirmation"
+          >
+            ×
+          </button>
+        </div>
+      ) : pendingAmount > 0n ? (
         <div className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2 tabular-nums">
             <div className="min-w-0">
               <span className="text-[var(--zc-muted)]">Pending withdrawal: </span>
               <strong className="font-semibold text-[var(--zc-accent-text)]">
-                {formatEther(pendingWei)} ETH
+                {formatEther(pendingAmount)} ETH
               </strong>
             </div>
             <button
@@ -154,21 +131,6 @@ export function PendingWithdrawalBanner({
           {claimError && (
             <p className="break-words text-[var(--zc-danger-text)]">{claimError}</p>
           )}
-        </div>
-      ) : claimedInfo ? (
-        <div className="flex items-center justify-between gap-2 text-[var(--zc-accent-text)] tabular-nums">
-          <span>
-            Claimed {claimedInfo.amountEth} ETH ({claimedInfo.txHash.slice(0, 10)}…
-            {claimedInfo.txHash.slice(-6)})
-          </span>
-          <button
-            type="button"
-            onClick={() => setClaimedInfo(null)}
-            className="shrink-0 text-[var(--zc-faint)] transition hover:text-[var(--zc-text)]"
-            aria-label="Dismiss claim confirmation"
-          >
-            ×
-          </button>
         </div>
       ) : null}
     </div>

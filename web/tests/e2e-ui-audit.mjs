@@ -34,11 +34,9 @@ import { promisify } from 'node:util';
 import {
   createPublicClient,
   defineChain,
-  encodeAbiParameters,
   formatEther,
   http as viemHttp,
   keccak256,
-  pad,
   parseEther,
   toHex,
 } from 'viem';
@@ -71,10 +69,11 @@ const DEPOSITOR_ADDR = privateKeyToAccount(DEPOSITOR_PK).address;
 const RELAYER_ADDR = privateKeyToAccount(RELAYER_PK).address;
 const BURNER_ADDR = privateKeyToAccount(BURNER_PK).address;
 
-// Forbidden single-nullifier / single-commitment RPC selectors (Audit PRIV-WEB-01)
+// Forbidden single-nullifier / single-commitment / per-address pendingWithdrawals RPC selectors (Audit PRIV-WEB-01, G4V2-01)
 const SELECTOR_NULLIFIER_HASHES = keccak256(toHex('nullifierHashes(bytes32)')).slice(0, 10);
 const SELECTOR_IS_SPENT = keccak256(toHex('isSpent(bytes32)')).slice(0, 10);
 const SELECTOR_COMMITMENTS = keccak256(toHex('commitments(bytes32)')).slice(0, 10);
+const SELECTOR_PENDING_WITHDRAWALS = keccak256(toHex('pendingWithdrawals(address)')).slice(0, 10);
 
 // ---------------------------------------------------------------------------
 // Utility Helpers
@@ -402,6 +401,11 @@ function createRpcTracker(rpcOrigin) {
         (c) =>
           c.method === 'eth_getTransactionReceipt' ||
           c.method === 'eth_getTransactionByHash',
+      );
+    },
+    getPendingWithdrawalCalls(subset = calls) {
+      return subset.filter(
+        (c) => c.method === 'eth_call' && c.selector === SELECTOR_PENDING_WITHDRAWALS,
       );
     },
   };
@@ -808,9 +812,9 @@ async function main() {
       await p.getByText(/Shared-origin IPFS path gateway detected/i).waitFor({ timeout: 3000 });
       await p.getByText(/Custom relayer active/i).waitFor({ timeout: 3000 });
 
-      // Canonical Sepolia 1 ETH pool address (0x8275…b14E) MUST remain active — tampered 0x1111… ignored!
+      // Canonical Sepolia v0.2 1 ETH pool address (0x1C11…7663) MUST remain active — tampered 0x1111… ignored!
       await p.getByRole('radio', { name: '1', exact: true }).click();
-      await p.getByText(/0x8275…b14E/i).waitFor({ timeout: 3000 });
+      await p.getByText(/0x1C11…7663/i).waitFor({ timeout: 3000 });
       assert.equal(await p.getByText(/0x1111/i).count(), 0, 'Tampered localStorage pool override was NOT blocked!');
       assert.equal(
         await p.getByText(/Custom contract addresses active/i).count(),
@@ -1596,10 +1600,17 @@ async function main() {
       assert.equal(await page.getByRole('button', { name: 'Match on-chain' }).isVisible(), true);
 
       // Switch pool by pasting a 0.1 ETH note -> poolState.verifierInfo updates -> must AUTO-ALIGN back to 5/7/33/20!
+      // Also guard G4V2-01: pasting a note with a connected wallet triggers ZERO pendingWithdrawals RPC calls!
+      rpcTracker.mark();
       await page.locator('#zc-note-input').fill(
         'zerocurve-eth-0.1-0x0000000000000000000000000000000000000000000000000000000000000001-0x0000000000000000000000000000000000000000000000000000000000000002',
       );
       await page.waitForTimeout(300);
+      assert.equal(
+        rpcTracker.getPendingWithdrawalCalls(rpcTracker.sinceMark()).length,
+        0,
+        'G4V2-01 VIOLATION: Note paste triggered pendingWithdrawals(address) RPC call',
+      );
       assert.equal(
         await page.getByText(/On-chain verifier expects 5\/7\/33\/20/i).isVisible(),
         false,
@@ -1609,64 +1620,153 @@ async function main() {
       return 'v0.2 Ext6 5/7/33/20 (124,124 B, 101.87b BCIKS20) verified, 0 stale strings, Match on-chain + auto-alignment working';
     });
 
-    await runCheck('T4.3b', 'OPUS-01 Pull-Payment Awareness: hidden when 0, one-click Claim pending withdrawal settles on-chain', async () => {
-      // Hidden when pendingWithdrawals(BURNER_ADDR) === 0
+    await runCheck('T4.3b', 'G4V2-01 / OPUSV2-01 / OPUSV2-02: 0 pendingWithdrawals RPCs, Self-Relay contract guard, Credited banner & local-log Claim', async () => {
+      // Hidden when local WithdrawalCredited balance === 0
       assert.equal(await page.getByRole('button', { name: /Claim pending withdrawal/i }).count(), 0);
 
-      // Credit pendingWithdrawals[BURNER_ADDR] = 0.5 ETH in real v0.2 StarkPool (1 ETH pool, mapping slot 134)
-      const creditWei = parseEther('0.5');
-      const pool1Addr = deployed.pools['1'];
-      const slotKey = keccak256(
-        encodeAbiParameters(
-          [{ type: 'address' }, { type: 'uint256' }],
-          [BURNER_ADDR, 134n],
-        ),
+      // Clear the 0.1 ETH test note from T4.3 and switch denominations while wallet is connected:
+      // G4V2-01 guard: ZERO pendingWithdrawals(address) RPC calls on denomination switches!
+      await page.locator('#zc-note-input').fill('');
+      await page.getByRole('tab', { name: 'Deposit' }).click();
+      rpcTracker.mark();
+      for (const denom of ['0.01', '1', '0.1']) {
+        await page.getByRole('radio', { name: denom, exact: true }).click();
+        await page.waitForTimeout(100);
+      }
+      assert.equal(
+        rpcTracker.getPendingWithdrawalCalls(rpcTracker.sinceMark()).length,
+        0,
+        'G4V2-01 VIOLATION: Denomination switch triggered pendingWithdrawals(address) RPC call',
       );
-      const poolBalBefore = await chainClient.getBalance({ address: pool1Addr });
-      for (const [method, params] of [
-        ['anvil_setBalance', [pool1Addr, toHex(poolBalBefore + creditWei)]],
-        ['anvil_setStorageAt', [pool1Addr, slotKey, pad(toHex(creditWei), { size: 32 })]],
-      ]) {
-        const res = await fetch(anvilRpcUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
-        });
-        const j = await res.json();
-        assert.ok(!j.error, `Anvil RPC ${method} failed: ${JSON.stringify(j.error)}`);
+
+      // Deposit 0.1 ETH from DEPOSITOR_ADDR so we can execute a REAL credited withdrawal to a reverting recipient
+      await mockWallet.setAccount(DEPOSITOR_ADDR);
+      await page.getByRole('radio', { name: '0.1', exact: true }).click();
+      const genBtn = page.getByRole('button', { name: /Generate Note & Deposit/i });
+      if (await genBtn.isVisible()) {
+        await genBtn.click();
+      } else {
+        await page.getByRole('button', { name: /^New$/ }).click();
+      }
+      const noteCreditedRaw = ((await page.locator('.select-all').textContent()) ?? '').trim();
+      assert.match(noteCreditedRaw, /^zerocurve-eth-0\.1-0x[0-9a-f]{64}-0x[0-9a-f]{64}$/);
+      await page.locator('input[type="checkbox"]:visible').first().check();
+      await page.getByRole('button', { name: /Deposit 0\.1 ETH/i }).click();
+      await page.getByText('Deposit Confirmed').waitFor({ timeout: 20_000 });
+      await page.getByText(/^1 deposit$/).waitFor({ timeout: 10_000 });
+
+      // Deploy minimal reverting bytecode (PUSH0 PUSH0 REVERT) at BURNER_ADDR so ETH push fails and emits WithdrawalCredited
+      const setCodeRes = await fetch(anvilRpcUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'anvil_setCode',
+          params: [BURNER_ADDR, '0x5f5ffd'],
+        }),
+      });
+      const setCodeJson = await setCodeRes.json();
+      assert.ok(!setCodeJson.error, `anvil_setCode failed: ${JSON.stringify(setCodeJson.error)}`);
+
+      await page.getByRole('tab', { name: 'Withdraw' }).click();
+      const relDetails = page.locator('details', { hasText: 'Relayer / Advanced' });
+      if ((await relDetails.getAttribute('open')) === null) {
+        await relDetails.locator('summary').click();
       }
 
-      // Clear the 0.1 ETH test note from T4.3 so Deposit tab radio switch to 1 ETH stays on 1 ETH
-      await page.locator('#zc-note-input').fill('');
+      // OPUSV2-01 boundary check: Relayer HTTP mode must issue ZERO eth_getCode calls
+      await page.getByRole('button', { name: 'Relayer HTTP' }).click();
+      rpcTracker.mark();
+      await page.locator('#zc-note-input').fill(noteCreditedRaw);
+      await page.locator('#zc-recipient-input').fill(BURNER_ADDR);
+      await page.waitForTimeout(200);
+      assert.equal(
+        rpcTracker.sinceMark().filter((c) => c.method === 'eth_getCode').length,
+        0,
+        'OPUSV2-01 VIOLATION: Relayer HTTP mode must never issue eth_getCode',
+      );
+      assert.equal(
+        rpcTracker.getPendingWithdrawalCalls(rpcTracker.sinceMark()).length,
+        0,
+        'G4V2-01 VIOLATION: Note paste triggered pendingWithdrawals RPC call',
+      );
 
-      // Switch denomination to 1 ETH so PendingWithdrawalBanner queries pool 1 ETH for connected BURNER_ADDR
-      await page.getByRole('tab', { name: 'Deposit' }).click();
-      await page.getByRole('radio', { name: '1', exact: true }).click();
-      await page.getByText(/Pending withdrawal:\s*0\.5 ETH/i).waitFor({ timeout: 5000 });
+      // Switch to Self-Relay and verify OPUSV2-01 blocks smart-contract recipient until explicitly confirmed
+      await page.getByRole('button', { name: 'Self-Relay' }).click();
+      const selfRelayCheckbox = page.locator('label', { hasText: /I accept the wallet\/IP linkage risk/i }).locator('input[type="checkbox"]');
+      if (!(await selfRelayCheckbox.isChecked())) {
+        await selfRelayCheckbox.check();
+      }
+      const primaryBtn = page.locator('section.zc-card button.h-11.w-full:visible');
+      assert.equal(await primaryBtn.isDisabled(), false);
+      await primaryBtn.click();
+
+      await page.getByText(/Warning: recipient is a smart contract/i).waitFor({ timeout: 5000 });
+      assert.equal(await primaryBtn.isDisabled(), true, 'OPUSV2-01: Must block submission until contract warning is confirmed');
+
+      await page.getByText(/I understand this recipient is a smart contract/i).click();
+      assert.equal(await primaryBtn.isDisabled(), false);
+      await primaryBtn.click();
+
+      // OPUSV2-02: Credited withdrawal must display Credited On-Chain banner instead of Withdrawal Confirmed On-Chain
+      await page
+        .getByText('Credited On-Chain — Claim Required from Recipient Address (Recipient Needs Gas)')
+        .waitFor({ timeout: 120_000 });
+      assert.equal(
+        await page.getByText('Withdrawal Confirmed On-Chain').count(),
+        0,
+        'OPUSV2-02 VIOLATION: Credited withdrawal must not display "Withdrawal Confirmed On-Chain"',
+      );
+
+      // Restore BURNER_ADDR back to an EOA so it can originate claimPendingWithdrawal()
+      const clearCodeRes = await fetch(anvilRpcUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'anvil_setCode',
+          params: [BURNER_ADDR, '0x'],
+        }),
+      });
+      const clearCodeJson = await clearCodeRes.json();
+      assert.ok(!clearCodeJson.error, `anvil_setCode restore failed: ${JSON.stringify(clearCodeJson.error)}`);
+
+      // G4V2-01: Connecting BURNER_ADDR surfaces 0.1 ETH pending balance purely from local logs (0 pendingWithdrawals RPCs!)
+      rpcTracker.mark();
+      await mockWallet.setAccount(BURNER_ADDR);
+      await page.getByText(/Pending withdrawal:\s*0\.1 ETH/i).waitFor({ timeout: 5000 });
+      assert.equal(
+        rpcTracker.getPendingWithdrawalCalls(rpcTracker.sinceMark()).length,
+        0,
+        'G4V2-01 VIOLATION: PendingWithdrawalBanner issued pendingWithdrawals(address) RPC call on wallet connect',
+      );
 
       const claimLayout = await auditViewportLayout(page, 'desktop-1440-pending-claim');
       assert.equal(claimLayout.horizontalOverflowPx, 0);
       assert.equal(claimLayout.overlaps.length, 0);
 
+      const pool01Addr = deployed.pools['0.1'];
       const burnerBalBefore = await chainClient.getBalance({ address: BURNER_ADDR });
       const claimBtn = page.getByRole('button', { name: /Claim pending withdrawal/i });
       assert.equal(await claimBtn.isVisible(), true);
       await claimBtn.click();
 
-      await page.getByText(/Claimed 0\.5 ETH/i).waitFor({ timeout: 15_000 });
+      await page.getByText(/Claimed 0\.1 ETH/i).waitFor({ timeout: 15_000 });
       assert.equal(await page.getByRole('button', { name: /Claim pending withdrawal/i }).count(), 0);
 
       const pendingAfter = await chainClient.readContract({
-        address: pool1Addr,
+        address: pool01Addr,
         abi: [{ type: 'function', name: 'pendingWithdrawals', stateMutability: 'view', inputs: [{ name: '', type: 'address' }], outputs: [{ type: 'uint256' }] }],
         functionName: 'pendingWithdrawals',
         args: [BURNER_ADDR],
       });
       assert.equal(pendingAfter, 0n);
       const burnerBalAfter = await chainClient.getBalance({ address: BURNER_ADDR });
-      assert.ok(burnerBalAfter > burnerBalBefore + parseEther('0.49'), 'Claimed ETH must arrive in wallet');
+      assert.ok(burnerBalAfter > burnerBalBefore + parseEther('0.09'), 'Claimed ETH must arrive in wallet');
 
-      return 'Hidden at 0, surfaced 0.5 ETH pending balance, one-click claimPendingWithdrawal() settled on-chain';
+      return '0 pendingWithdrawals RPCs (G4V2-01), Self-Relay contract guard enforced (OPUSV2-01), Credited On-Chain displayed (OPUSV2-02), and local-log 0.1 ETH claim settled on-chain';
     });
 
     await runCheck('T4.4', 'EIP-6963 multi-provider wallet discovery (2 providers -> picker -> zero passive eth_accounts)', async () => {
@@ -1773,6 +1873,11 @@ async function main() {
       const allRpc = rpcTracker.all();
       assert.equal(rpcTracker.getForbiddenNullifierCalls(allRpc).length, 0);
       assert.equal(rpcTracker.getFilteredLogCalls(allRpc).length, 0);
+      assert.equal(
+        rpcTracker.getPendingWithdrawalCalls(allRpc).length,
+        0,
+        'G4V2-01 VIOLATION: Browser issued per-address pendingWithdrawals(address) eth_call',
+      );
       assert.equal(consoleErrors.length, 0, `Console errors: ${consoleErrors.join(' | ')}`);
       assert.equal(pageErrors.length, 0, `Uncaught pageerrors: ${pageErrors.join(' | ')}`);
 
