@@ -700,14 +700,19 @@ def render_shell(
     active_nav: str,
     body_html: str,
     prefix: str = "",
-    is_doc: bool = False,
+    layout: str = "home",
 ) -> str:
     """Wrap body content in ZeroCurve's pure static HTML5 layout."""
 
     def nav_cls(key: str) -> str:
         return ' class="active"' if active_nav == key else ""
 
-    container_cls = " container-doc" if is_doc else ""
+    if layout == "doc":
+        container_cls = " container-doc"
+    elif layout == "wide":
+        container_cls = " container-wide"
+    else:
+        container_cls = ""
     canary_cls = " canary-perch-active" if active_nav == "canary" else ""
 
     return f"""<!DOCTYPE html>
@@ -722,12 +727,6 @@ def render_shell(
   <link rel="stylesheet" href="{prefix}styles.css">
 </head>
 <body>
-  <div class="notice" role="note">
-    <div class="container{container_cls}">
-      <strong>v0.1.1-alpha</strong> · Pre-audit Sepolia testnet release — do not deposit mainnet ETH.
-    </div>
-  </div>
-
   <header class="site-header">
     <div class="container{container_cls} nav-inner">
       <a class="brand" href="{prefix}index.html">ZeroCurve</a>
@@ -735,10 +734,9 @@ def render_shell(
         <a href="{prefix}litepaper.html"{nav_cls("litepaper")}>Litepaper</a>
         <a href="{prefix}paper.html"{nav_cls("paper")}>Paper</a>
         <a href="{DOCS_URL}" target="_blank" rel="noopener noreferrer">Docs</a>
-        <a href="{prefix}audits.html"{nav_cls("audits")}>Audits</a>
         <a href="{prefix}community.html"{nav_cls("community")}>Community</a>
         <a href="{GITHUB_URL}" target="_blank" rel="noopener noreferrer">GitHub</a>
-        <a class="nav-cta" href="{APP_URL}" target="_blank" rel="noopener noreferrer">Launch Alpha →</a>
+        <a class="nav-cta" href="{APP_URL}" target="_blank" rel="noopener noreferrer">Launch App</a>
       </nav>
     </div>
   </header>
@@ -748,19 +746,8 @@ def render_shell(
   </main>
 
   <footer class="site-footer">
-    <div class="container{container_cls} footer-inner">
-      <div>MIT License · Zero JavaScript · Zero Trackers · Zero Access Logs · Tor Safest Mode</div>
-      <div class="footer-links">
-        <a href="{prefix}litepaper.html">Litepaper</a>
-        <a href="{prefix}paper.html">Paper</a>
-        <a href="{prefix}spec.html">Spec</a>
-        <a href="{prefix}threat-model.html">Threat Model</a>
-        <a href="{prefix}roadmap.html">Roadmap</a>
-        <a href="{prefix}audits.html">Audits</a>
-        <a href="{prefix}community.html">Community</a>
-        <a href="{DOCS_URL}" target="_blank" rel="noopener noreferrer">Docs</a>
-        <a href="{GITHUB_URL}" target="_blank" rel="noopener noreferrer">GitHub</a>
-      </div>
+    <div class="container{container_cls}">
+      <p class="footer-line">MIT License · No JavaScript · No tracking · No server logs</p>
     </div>
   </footer>
 
@@ -842,7 +829,7 @@ def render_doc_page(
         active_nav=active_nav,
         body_html=body,
         prefix=prefix,
-        is_doc=True,
+        layout="doc",
     )
 
 
@@ -850,181 +837,100 @@ def render_doc_page(
 
 
 def build_index_html() -> str:
-    body = f"""    <section class="intro">
+    body = f"""    <section class="home-hero">
       <div class="container">
-        <h1>Curve-free Tornado Cash fork for Ethereum L1.</h1>
-        <p class="intro-copy">
-          ZeroCurve is an immutable fork of Tornado Cash Classic built as an emergency response to the December 6, 2026 Ethereum Foundation BN254 advisory and accelerating AI-assisted classical elliptic-curve cryptanalysis. It preserves Tornado Cash's minimal fixed-denomination ETH pools, 30-root history, relayer fees, and private <code>.txt</code> note UX — with zero admin keys, zero token, and zero trusted setup — while ripping out 100% of its elliptic curves in favor of a raw, 3-layer ZK-blinded STARK over KoalaBear, Poseidon2-16, and Keccak-256 verified directly on Ethereum L1.
+        <h1>ZeroCurve</h1>
+        <p class="home-lead">
+          A fork of Tornado Cash with no elliptic curves. Built as an emergency response to the December 2026 BN254 security warning and accelerating AI-assisted attacks on elliptic-curve cryptography. Same immutable ETH pools and deposit-note privacy, verified on Ethereum L1 with hash-based zero-knowledge proofs.
         </p>
         <div class="action-row">
-          <a class="btn btn-primary" href="{APP_URL}" target="_blank" rel="noopener noreferrer">Launch Alpha (alpha.zerocurve.cash) →</a>
-          <a href="litepaper.html">One-Page Litepaper</a>
-          <span class="action-sep" aria-hidden="true">·</span>
-          <a href="paper.html">Technical Whitepaper</a>
-          <span class="action-sep" aria-hidden="true">·</span>
-          <a href="{DOCS_URL}" target="_blank" rel="noopener noreferrer">Docs</a>
-          <span class="action-sep" aria-hidden="true">·</span>
-          <a href="community.html">Community</a>
-          <span class="action-sep" aria-hidden="true">·</span>
-          <a href="{GITHUB_URL}" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a class="btn btn-primary" href="{APP_URL}" target="_blank" rel="noopener noreferrer">Open Alpha App →</a>
+          <a class="action-link" href="litepaper.html">Read the 1-page litepaper</a>
+          <a class="action-link" href="paper.html">Full technical paper</a>
         </div>
       </div>
     </section>
 
-    <section class="section">
+    <section class="home-section">
       <div class="container">
-        <h2 class="section-heading">Technical Specification</h2>
-        <div class="table-wrap">
-          <table class="spec-table">
-            <tbody>
-              <tr>
-                <td>Proof System</td>
-                <td>Raw L1 DEEP-ALI + Radix-2 FRI ZK-STARK (3-layer ZK blinding, zero SNARK wrapper)</td>
-              </tr>
-              <tr>
-                <td>Field / Hash</td>
-                <td>KoalaBear (p = 2<sup>31</sup> − 2<sup>24</sup> + 1) · Poseidon2-16 (Davies-Meyer + sponge) · Keccak-256</td>
-              </tr>
-              <tr>
-                <td>Soundness</td>
-                <td>5/7/34/20 (logBlowup=5, R=7, ext=𝔽<sub>p⁴</sub>, q=34, PoW=20 · 105.0b Johnson / 111.6b conj. / 69.5b strict BCIKS20)</td>
-              </tr>
-              <tr>
-                <td>Verifier Size</td>
-                <td>18,670 B runtime Solidity bytecode (5,906 B under EIP-170 24,576 B ceiling)</td>
-              </tr>
-              <tr>
-                <td>Proof / L1 Tx Size</td>
-                <td>120,756 B constant proof · ~121.1 KiB EIP-1559 RLP tx (~9.96 KiB under Ethereum 128 KiB P2P cap)</td>
-              </tr>
-              <tr>
-                <td>Browser WASM &amp; Relayer</td>
-                <td>~145 KB gzip Web Worker prover (live Sepolia verified) · stateless zero-IP-log HTTP/.onion reference relayer</td>
-              </tr>
-              <tr>
-                <td>Live Sepolia L1 Gas</td>
-                <td>2.45M–2.56M deposit · 7.89M–8.08M withdraw (witness-independent, includes Prague EIP-7623 calldata)</td>
-              </tr>
-              <tr>
-                <td>Deep Fuzz &amp; Audits</td>
-                <td>28/28 internal findings closed · 42,500+ fuzz &amp; stateful invariant runs (0 bugs) · external audit pending</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        <h2>How it works</h2>
+        <ol class="steps-list">
+          <li><span>Deposit a fixed amount of ETH (<code>0.01</code>, <code>0.1</code>, <code>1</code>, or <code>10 ETH</code>) and save your private note.</span></li>
+          <li><span>Wait for other deposits to enter the pool.</span></li>
+          <li><span>Generate a proof locally in your browser or CLI and withdraw to a fresh address—directly or through a relayer.</span></li>
+        </ol>
       </div>
     </section>
 
-    <section class="section">
+    <section class="home-section">
       <div class="container">
-        <h2 class="section-heading">Live Verified Ethereum Sepolia Contracts (5/7/34/20)</h2>
-        <p class="section-note">
-          Immutable deployments on Ethereum Sepolia (<code>chainId = 11155111</code>, <code>fromBlock = 12285790</code>) with zero admin/owner/upgrade keys, 5/5 Sourcify <code>exact_match</code>, 7/7 settled withdrawals (native Rust + browser WASM + relayed), and 6/6 live red-team attack classes blocked (7 reverted transactions). See <a href="audits/sepolia-live.html">Live Sepolia Verification</a>.
+        <h2>Why curve-free matters</h2>
+        <p>
+          Tornado Cash's contracts are immutable and cannot be upgraded. They depend on BN254—now classically broken—and Baby Jubjub Pedersen commitments, which leak roughly 7× anonymity under discrete-log attacks (<a href="https://ethresear.ch/t/26329" target="_blank" rel="noopener noreferrer">ethresear.ch/t/26329</a>).
         </p>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Contract</th>
-                <th>Sepolia Address</th>
-                <th>Block</th>
-                <th>Verification</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><strong>StarkVerifier</strong> (<code>5/7/34/20</code>)</td>
-                <td class="break-all"><code>0x6C23E6510753DcFa91b56e2b2bA83DB443E4450b</code></td>
-                <td><code>12285790</code></td>
-                <td><a href="https://sepolia.etherscan.io/address/0x6C23E6510753DcFa91b56e2b2bA83DB443E4450b" target="_blank" rel="noopener noreferrer">Etherscan ↗</a> · <a href="https://repo.sourcify.dev/11155111/0x6C23E6510753DcFa91b56e2b2bA83DB443E4450b" target="_blank" rel="noopener noreferrer">Sourcify ↗</a></td>
-              </tr>
-              <tr>
-                <td><strong>StarkPool</strong> <code>0.01 ETH</code></td>
-                <td class="break-all"><code>0x0B8D13DDC194Fdd5C176757860532d219Ba0A92a</code></td>
-                <td><code>12285791</code></td>
-                <td><a href="https://sepolia.etherscan.io/address/0x0B8D13DDC194Fdd5C176757860532d219Ba0A92a" target="_blank" rel="noopener noreferrer">Etherscan ↗</a> · <a href="https://repo.sourcify.dev/11155111/0x0B8D13DDC194Fdd5C176757860532d219Ba0A92a" target="_blank" rel="noopener noreferrer">Sourcify ↗</a></td>
-              </tr>
-              <tr>
-                <td><strong>StarkPool</strong> <code>0.1 ETH</code></td>
-                <td class="break-all"><code>0xB9390846713517c6AEc49F22F744470E02178412</code></td>
-                <td><code>12285792</code></td>
-                <td><a href="https://sepolia.etherscan.io/address/0xB9390846713517c6AEc49F22F744470E02178412" target="_blank" rel="noopener noreferrer">Etherscan ↗</a> · <a href="https://repo.sourcify.dev/11155111/0xB9390846713517c6AEc49F22F744470E02178412" target="_blank" rel="noopener noreferrer">Sourcify ↗</a></td>
-              </tr>
-              <tr>
-                <td><strong>StarkPool</strong> <code>1 ETH</code></td>
-                <td class="break-all"><code>0x8275c14D54eaEa0Dd584e42E4f94c5D2De72b14E</code></td>
-                <td><code>12285793</code></td>
-                <td><a href="https://sepolia.etherscan.io/address/0x8275c14D54eaEa0Dd584e42E4f94c5D2De72b14E" target="_blank" rel="noopener noreferrer">Etherscan ↗</a> · <a href="https://repo.sourcify.dev/11155111/0x8275c14D54eaEa0Dd584e42E4f94c5D2De72b14E" target="_blank" rel="noopener noreferrer">Sourcify ↗</a></td>
-              </tr>
-              <tr>
-                <td><strong>StarkPool</strong> <code>10 ETH</code></td>
-                <td class="break-all"><code>0xE25B21BA34BeFEd23Df965C80D291a861F9d3577</code></td>
-                <td><code>12285794</code></td>
-                <td><a href="https://sepolia.etherscan.io/address/0xE25B21BA34BeFEd23Df965C80D291a861F9d3577" target="_blank" rel="noopener noreferrer">Etherscan ↗</a> · <a href="https://repo.sourcify.dev/11155111/0xE25B21BA34BeFEd23Df965C80D291a861F9d3577" target="_blank" rel="noopener noreferrer">Sourcify ↗</a></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        <p>
+          ZeroCurve removes elliptic curves from every layer—commitments, Merkle tree, nullifiers, and on-chain proofs—relying only on hash functions (Poseidon2 + Keccak-256) and a raw L1 STARK verifier with no trusted setup and no admin keys.
+        </p>
       </div>
     </section>
 
-    <section class="section">
+    <section class="home-section">
       <div class="container">
-        <h2 class="section-heading">Comparison vs. Classic Tornado Cash</h2>
+        <h2>Comparison vs. Classic Tornado Cash</h2>
         <div class="table-wrap">
           <table class="compare-table">
             <thead>
               <tr>
                 <th>Property</th>
                 <th>Classic Tornado Cash</th>
-                <th>ZeroCurve (v0.1.1-alpha)</th>
+                <th class="zc-head">ZeroCurve</th>
               </tr>
             </thead>
             <tbody>
               <tr>
-                <td>Proof System</td>
-                <td>Groth16 SNARK over BN254</td>
-                <td class="zc-col">Native L1 DEEP-ALI + Radix-2 FRI ZK-STARK (no SNARK wrapper)</td>
+                <td>Proof system</td>
+                <td>Groth16 SNARK (BN254)</td>
+                <td class="zc-col">Native L1 ZK-STARK (DEEP-ALI + FRI, no SNARK wrapper)</td>
               </tr>
               <tr>
-                <td>Elliptic Curves</td>
-                <td>BN254 (<code>alt_bn128</code>) + BabyJubjub</td>
-                <td class="zc-col">None (KoalaBear, Poseidon2-16, Keccak-256)</td>
+                <td>Elliptic curves</td>
+                <td>BN254 + Baby Jubjub</td>
+                <td class="zc-col">None (KoalaBear, Poseidon2, Keccak-256)</td>
               </tr>
               <tr>
-                <td>Trusted Setup</td>
-                <td>Multi-party SRS ceremony</td>
-                <td class="zc-col">None (transparent public randomness)</td>
+                <td>Trusted setup</td>
+                <td>Multi-party ceremony</td>
+                <td class="zc-col">None (transparent)</td>
               </tr>
               <tr>
-                <td>Post-Quantum</td>
+                <td>Post-quantum</td>
                 <td>Broken by Shor's algorithm</td>
-                <td class="zc-col">Hash-based PQ design (105b Johnson / 111.6b conj.; 𝔽<sub>p⁵</sub> / 𝔽<sub>p⁶</sub> upgrade path)</td>
+                <td class="zc-col">Hash-based (no curves; 𝔽<sub>p⁵</sub>/𝔽<sub>p⁶</sub> upgrade path)</td>
               </tr>
               <tr>
-                <td>Proof Size</td>
-                <td>256 B constant</td>
-                <td class="zc-col">120,756 B constant (~121.1 KiB RLP tx, strictly &lt; 128 KiB L1 P2P cap)</td>
+                <td>Proof size</td>
+                <td>256 B</td>
+                <td class="zc-col">120,756 B (~121.1 KiB tx, under 128 KiB L1 P2P cap)</td>
               </tr>
               <tr>
-                <td>L1 Withdraw Gas</td>
+                <td>L1 withdraw gas</td>
                 <td>~300K gas</td>
-                <td class="zc-col">7.89M–8.08M live Sepolia gas (witness-independent, fits 30M–36M L1 block)</td>
+                <td class="zc-col">7.89M–8.08M gas (Sepolia, witness-independent)</td>
               </tr>
               <tr>
-                <td>Merkle Tree</td>
-                <td>MiMC / Poseidon depth-20, 30-root ring buffer</td>
-                <td class="zc-col">Poseidon2-16 Davies-Meyer depth-20, 30-root ring buffer, implicit <code>chainId</code> &amp; <code>poolAddress</code></td>
+                <td>Merkle tree</td>
+                <td>MiMC depth-20, 30-root history</td>
+                <td class="zc-col">Poseidon2 depth-20, 30-root history, chain &amp; pool bound</td>
               </tr>
               <tr>
-                <td>Client Privacy</td>
-                <td>Local proving + relayer broadcast</td>
-                <td class="zc-col">Static IPFS UI, bulk local log sync, zero-log HTTP/.onion relayer, AES-256-GCM encrypted backup</td>
+                <td>Client privacy</td>
+                <td>Local proving + relayer</td>
+                <td class="zc-col">Static UI, bulk log sync, zero-log HTTP/.onion relayer</td>
               </tr>
               <tr>
-                <td>Governance / Keys</td>
-                <td>Immutable (zero admin/upgrade keys)</td>
-                <td class="zc-col">Immutable (zero admin, owner, governance, pause, or proxy keys)</td>
+                <td>Governance / keys</td>
+                <td>Immutable (no admin keys)</td>
+                <td class="zc-col">Immutable (no admin, pause, or upgrade keys)</td>
               </tr>
             </tbody>
           </table>
@@ -1032,101 +938,46 @@ def build_index_html() -> str:
       </div>
     </section>
 
-    <section class="section">
+    <section class="home-section">
       <div class="container">
-        <h2 class="section-heading">Documentation &amp; Audits</h2>
-        <div class="dir-grid">
-          <div class="dir-box">
-            <h3>Protocol Documentation</h3>
-            <ul class="dir-list">
-              <li>
-                <a href="litepaper.html">litepaper.html</a>
-                <span class="dir-meta">One-Page Litepaper (2–3 min)</span>
-              </li>
-              <li>
-                <a href="paper.html">paper.html</a>
-                <span class="dir-meta">Full Technical Whitepaper</span>
-              </li>
-              <li>
-                <a href="spec.html">spec.html</a>
-                <span class="dir-meta">Cryptographic Spec (SPEC-ZK)</span>
-              </li>
-              <li>
-                <a href="threat-model.html">threat-model.html</a>
-                <span class="dir-meta">Threat Model &amp; Pre-Mainnet Gates</span>
-              </li>
-              <li>
-                <a href="roadmap.html">roadmap.html</a>
-                <span class="dir-meta">Roadmap &amp; Sepolia Plan</span>
-              </li>
-              <li>
-                <a href="community.html">community.html</a>
-                <span class="dir-meta">Matrix, Forum &amp; Governance</span>
-              </li>
-              <li>
-                <a href="{DOCS_URL}" target="_blank" rel="noopener noreferrer">docs.zerocurve.org ↗</a>
-                <span class="dir-meta">Full Operator &amp; Protocol Docs</span>
-              </li>
-            </ul>
-          </div>
-
-          <div class="dir-box">
-            <h3>Audits, Deep Fuzz &amp; Live Sepolia Verification</h3>
-            <ul class="dir-list">
-              <li>
-                <a href="audits.html">audits.html</a>
-                <span class="dir-meta">Audit Hub &amp; Matrix</span>
-              </li>
-              <li>
-                <a href="audits/sepolia-live.html">sepolia-live.html</a>
-                <span class="dir-meta">Live Sepolia 5/7/34/20 Verification</span>
-              </li>
-              <li>
-                <a href="audits/deep-fuzz.html">deep-fuzz.html</a>
-                <span class="dir-meta">Deep Fuzz &amp; Invariants (42,500+ runs)</span>
-              </li>
-              <li>
-                <a href="audits/final-reaudit-signoff.html">final-reaudit-signoff.html</a>
-                <span class="dir-meta">Sepolia Alpha Sign-Off (28/28)</span>
-              </li>
-              <li>
-                <a href="audits/remediation-summary.html">remediation-summary.html</a>
-                <span class="dir-meta">Wave 2A Matrix (21/21)</span>
-              </li>
-              <li>
-                <a href="audits/crypto-audit.html">crypto-audit.html</a>
-                <span class="dir-meta">Crypto Audit (C-01..C-11)</span>
-              </li>
-              <li>
-                <a href="audits/solidity-audit.html">solidity-audit.html</a>
-                <span class="dir-meta">Solidity &amp; EVM (S-01..S-09)</span>
-              </li>
-              <li>
-                <a href="audits/privacy-parity-audit.html">privacy-parity-audit.html</a>
-                <span class="dir-meta">Privacy Parity (PRIV-WEB-01..07)</span>
-              </li>
-              <li>
-                <a href="audits/prover-stress-report.html">prover-stress-report.html</a>
-                <span class="dir-meta">Prover Stress &amp; Soak (CLI-01)</span>
-              </li>
-            </ul>
-          </div>
-        </div>
+        <h2>Live on Sepolia &amp; read more</h2>
+        <ul class="read-more-list">
+          <li>
+            <span class="read-more-title"><a href="litepaper.html">Litepaper</a></span>
+            3-minute plain-English overview.
+          </li>
+          <li>
+            <span class="read-more-title"><a href="paper.html">Technical Whitepaper</a> <span class="read-more-sep">&amp;</span> <a href="spec.html">Spec</a></span>
+            Full cryptography and L1 verifier details.
+          </li>
+          <li>
+            <span class="read-more-title"><a href="audits.html">Security Audits</a> <span class="read-more-sep">&amp;</span> <a href="audits/sepolia-live.html">Live Sepolia Contracts</a></span>
+            All audit reports, fuzzing results, and verified Sepolia pool addresses.
+          </li>
+          <li>
+            <span class="read-more-title"><a href="community.html">Community</a><span class="read-more-sep">,</span> <a href="{DOCS_URL}" target="_blank" rel="noopener noreferrer">Docs</a> <span class="read-more-sep">&amp;</span> <a href="{GITHUB_URL}" target="_blank" rel="noopener noreferrer">Source</a></span>
+            <code>#zerocurve:matrix.org</code>, GitHub Discussions, and source code.
+          </li>
+        </ul>
+        <p class="sepolia-note">
+          Currently live on Ethereum Sepolia testnet while independent external audits are underway.
+        </p>
       </div>
     </section>"""
 
     return render_shell(
-        title="ZeroCurve — Curve-Free Ethereum L1 Privacy Pools",
-        description="Curve-free, hash-based Ethereum L1 privacy pools verified natively on-chain by a pure Solidity ZK-STARK verifier. Zero BN254. Zero trusted setup. Zero JavaScript.",
+        title="ZeroCurve — Curve-Free Ethereum Privacy Pools",
+        description="A fork of Tornado Cash with no elliptic curves. Immutable ETH pools verified on Ethereum L1 with hash-based zero-knowledge proofs.",
         active_nav="overview",
         body_html=body,
         prefix="",
+        layout="home",
     )
 
 
 def build_audits_hub_html() -> str:
     body = """    <section class="doc-header">
-      <div class="container">
+      <div class="container container-wide">
         <div class="breadcrumb"><a href="index.html">ZeroCurve</a> / <span>Audits</span></div>
         <h1>Security Audits &amp; Red-Team Reports</h1>
         <div class="doc-meta-row">
@@ -1139,7 +990,7 @@ def build_audits_hub_html() -> str:
     </section>
 
     <section class="section">
-      <div class="container">
+      <div class="container container-wide">
         <h2 class="section-heading">Verification Summary</h2>
         <div class="table-wrap">
           <table class="spec-table">
@@ -1171,7 +1022,7 @@ def build_audits_hub_html() -> str:
     </section>
 
     <section class="section">
-      <div class="container">
+      <div class="container container-wide">
         <h2 class="section-heading">Published Reports</h2>
         <p class="section-note">
           Every internal red-team report, deep fuzz &amp; invariant report, live Sepolia verification ledger, remediation matrix, and independent re-audit sign-off is published verbatim below.
@@ -1264,6 +1115,7 @@ def build_audits_hub_html() -> str:
         active_nav="audits",
         body_html=body,
         prefix="",
+        layout="wide",
     )
 
 
@@ -1288,7 +1140,7 @@ def build_canary_html(canary_text: str) -> str:
     escaped_canary = html.escape(canary_text.rstrip("\n"))
 
     body = f"""    <section class="doc-header">
-      <div class="container">
+      <div class="container container-wide">
         <div class="breadcrumb"><a href="index.html">ZeroCurve</a> / <span>Warrant Canary</span></div>
         <h1>PGP-Signed Warrant Canary</h1>
         <div class="doc-meta-row">
@@ -1304,7 +1156,7 @@ def build_canary_html(canary_text: str) -> str:
     </section>
 
     <section class="section">
-      <div class="container">
+      <div class="container container-wide">
         <h2 class="section-heading">Canary Status Summary</h2>
         <div class="table-wrap">
           <table class="spec-table">
@@ -1355,7 +1207,7 @@ def build_canary_html(canary_text: str) -> str:
     </section>
 
     <section class="section">
-      <div class="container">
+      <div class="container container-wide">
         <h2 class="section-heading">Independent CLI Verification</h2>
         <p class="section-note">
           Import the Ed25519 public key and verify the clearsigned statement locally with GnuPG:
@@ -1376,7 +1228,7 @@ torsocks curl -s https://zerocurve.org/canary.txt | gpg --verify</code></pre>
     </section>
 
     <section class="section">
-      <div class="container">
+      <div class="container container-wide">
         <h2 class="section-heading">Verbatim Clearsigned Canary (<a href="canary.txt">/canary.txt</a>)</h2>
         <pre class="code-block"><code>{escaped_canary}</code></pre>
       </div>
@@ -1388,12 +1240,13 @@ torsocks curl -s https://zerocurve.org/canary.txt | gpg --verify</code></pre>
         active_nav="canary",
         body_html=body,
         prefix="",
+        layout="wide",
     )
 
 
 def build_community_html() -> str:
     body = f"""    <section class="doc-header">
-      <div class="container">
+      <div class="container container-wide">
         <div class="breadcrumb"><a href="index.html">ZeroCurve</a> / <span>Community</span></div>
         <h1>Community, Research &amp; Security Disclosure</h1>
         <div class="doc-meta-row">
@@ -1411,7 +1264,7 @@ def build_community_html() -> str:
     </section>
 
     <section class="section">
-      <div class="container">
+      <div class="container container-wide">
         <h2 class="section-heading">Live Privacy Chat &amp; Technical Forums</h2>
         <p class="section-note">
           ZeroCurve is an open-source research and engineering effort with no Discord gatekeeping, no phone-number-bound chats, and no corporate token community. All discussion happens on open, federated, or permanently linkable public channels.
@@ -1454,7 +1307,7 @@ def build_community_html() -> str:
     </section>
 
     <section class="section">
-      <div class="container">
+      <div class="container container-wide">
         <h2 class="section-heading">Governance &amp; Immutability Principle</h2>
         <div class="note-box">
           <h3>Security Commitment: Core ETH Pools Are Immutable Forever</h3>
@@ -1469,7 +1322,7 @@ def build_community_html() -> str:
     </section>
 
     <section class="section">
-      <div class="container">
+      <div class="container container-wide">
         <h2 class="section-heading">Security Research &amp; &ldquo;Break the Verifier&rdquo;</h2>
         <p class="section-note">
           Cryptographers, FRI/STARK researchers, and EVM/Yul auditors are explicitly invited to attempt to break <code>StarkVerifier.sol</code> (Sepolia <code>0x6C23E6510753DcFa91b56e2b2bA83DB443E4450b</code>), <code>Poseidon2Air.sol</code>, <code>StarkPool.sol</code>, <code>prover-zk</code>, or client/relayer privacy guarantees.
@@ -1575,6 +1428,7 @@ def build_community_html() -> str:
         active_nav="community",
         body_html=body,
         prefix="",
+        layout="wide",
     )
 
 

@@ -125,22 +125,22 @@ export function SettingsDrawer({
       aria-label={`Config for ${deployment.shortName}`}
     >
       <div
-        className="flex h-full w-full max-w-md flex-col border-l border-[#1e242a] bg-[#0f1215]"
+        className="flex h-full w-full max-w-md flex-col border-l border-[#1f242d] bg-[#101318]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-[#1e242a] px-4 py-3.5">
+        <div className="flex items-center justify-between border-b border-[#1f242d] px-4 py-3.5">
           <div className="font-mono">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-[#e6ebf0]">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-[#e6edf3]">
               Config · {deployment.shortName}
             </h2>
-            <p className="mt-0.5 text-[11px] text-[#5c6670]">
-              chainId {deployment.chainId} · stored in localStorage only
+            <p className="mt-0.5 text-[11px] text-[#636c76]">
+              chainId {deployment.chainId} · localStorage only
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-[2px] border border-transparent p-1 text-[#8b96a3] hover:border-[#1e242a] hover:text-[#e6ebf0]"
+            className="rounded-[2px] border border-transparent p-1 text-[#8b949e] hover:border-[#1f242d] hover:text-[#e6edf3]"
             aria-label="Close config"
           >
             <X className="h-4 w-4" />
@@ -148,15 +148,15 @@ export function SettingsDrawer({
         </div>
 
         <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4 text-xs">
-          <p className="rounded-[2px] border border-[#1e242a] bg-[#0b0e10] p-2.5 text-[11px] leading-relaxed text-[#8b96a3]">
-            Configured pools sync Deposit &amp; Withdrawal logs uniformly in bulk so nullifier spent
-            checks stay 100% local (0 per-note RPC queries). Point RPC at your own node or Tor{' '}
-            <code className="text-[#d1d8e0]">.onion</code> endpoint for network privacy.
+          <p className="rounded-[2px] border border-[#1f242d] bg-[#0c0f14] p-2.5 text-[11px] leading-relaxed text-[#8b949e]">
+            Pools sync Deposit and Withdrawal logs in bulk so spent checks stay local (0 per-note
+            RPC calls). Use your own node or a Tor <code className="text-[#c9d1d9]">.onion</code>{' '}
+            RPC for network privacy.
           </p>
 
           <div className="space-y-1">
             <label
-              className="block font-mono text-[10px] uppercase tracking-wider text-[#8b96a3]"
+              className="block font-mono text-[10px] uppercase tracking-wider text-[#8b949e]"
               htmlFor="zc-rpc-url"
             >
               RPC URL
@@ -167,21 +167,21 @@ export function SettingsDrawer({
               value={rpcUrl}
               onChange={(e) => setRpcUrl(e.target.value)}
               placeholder={defaults.defaultRpcUrl}
-              className="zc-input h-9 w-full rounded-[2px] px-2.5 font-mono text-xs text-[#e6ebf0]"
+              className="zc-input h-9 w-full rounded-[2px] px-2.5 font-mono text-xs text-[#e6edf3]"
             />
             {rpcPrivacy === 'public-third-party' && (
               <p className="font-mono text-[10px] text-[#c99b4f]">
-                Public third-party RPC can see your IP and request timing. Self-host recommended.
+                Public RPC sees your IP and timing. Self-host recommended.
               </p>
             )}
           </div>
 
           <div className="space-y-1">
             <label
-              className="block font-mono text-[10px] uppercase tracking-wider text-[#8b96a3]"
+              className="block font-mono text-[10px] uppercase tracking-wider text-[#8b949e]"
               htmlFor="zc-relayer-url-setting"
             >
-              Default Relayer URL (optional HTTPS / .onion)
+              Default Relayer URL (HTTPS / .onion)
             </label>
             <input
               id="zc-relayer-url-setting"
@@ -193,23 +193,22 @@ export function SettingsDrawer({
               spellCheck={false}
               autoCorrect="off"
               autoCapitalize="off"
-              className="zc-input h-9 w-full rounded-[2px] px-2.5 font-mono text-xs text-[#e6ebf0] placeholder:text-[#4e5862]"
+              className="zc-input h-9 w-full rounded-[2px] px-2.5 font-mono text-xs text-[#e6edf3] placeholder:text-[#525b66]"
             />
           </div>
 
           {deployment.explorerUrl && (
-            <label className="flex cursor-pointer items-start gap-2 rounded-[2px] border border-[#1e242a] bg-[#0b0e10] p-2.5 text-[#b4bec8] select-none">
+            <label className="flex cursor-pointer items-start gap-2 rounded-[2px] border border-[#1f242d] bg-[#0c0f14] p-2.5 text-[#c9d1d9] select-none">
               <input
                 type="checkbox"
                 checked={enableExplorerLinks}
                 onChange={(e) => setEnableExplorerLinks(e.target.checked)}
-                className="mt-0.5 h-3.5 w-3.5 rounded-[2px] accent-[#10b981]"
+                className="mt-0.5 h-3.5 w-3.5 rounded-[2px] accent-[#3b82f6]"
               />
               <span className="text-[11px] leading-snug">
-                <strong className="font-medium text-[#e6ebf0]">Enable explorer links</strong>
-                <span className="mt-0.5 block text-[#64707c]">
-                  Off by default to avoid Etherscan IP/cookie correlation between deposit and
-                  withdrawal.
+                <strong className="font-medium text-[#e6edf3]">Enable explorer links</strong>
+                <span className="mt-0.5 block text-[#636c76]">
+                  Off by default to prevent explorer IP/cookie correlation.
                 </span>
               </span>
             </label>
@@ -217,7 +216,7 @@ export function SettingsDrawer({
 
           <div className="space-y-1">
             <label
-              className="block font-mono text-[10px] uppercase tracking-wider text-[#8b96a3]"
+              className="block font-mono text-[10px] uppercase tracking-wider text-[#8b949e]"
               htmlFor="zc-verifier-addr"
             >
               StarkVerifier Address
@@ -228,18 +227,18 @@ export function SettingsDrawer({
               value={verifierAddress}
               onChange={(e) => setVerifierAddress(e.target.value)}
               placeholder="0x…"
-              className="zc-input h-9 w-full rounded-[2px] px-2.5 font-mono text-xs text-[#e6ebf0] placeholder:text-[#4e5862]"
+              className="zc-input h-9 w-full rounded-[2px] px-2.5 font-mono text-xs text-[#e6edf3] placeholder:text-[#525b66]"
             />
           </div>
 
           <div className="space-y-2">
-            <div className="font-mono text-[10px] uppercase tracking-wider text-[#8b96a3]">
+            <div className="font-mono text-[10px] uppercase tracking-wider text-[#8b949e]">
               StarkPool Addresses
             </div>
             {DENOMINATIONS.map((denom) => (
               <div key={denom.key} className="space-y-1">
                 <label
-                  className="block font-mono text-[10px] text-[#64707c]"
+                  className="block font-mono text-[10px] text-[#636c76]"
                   htmlFor={`zc-pool-${denom.key}`}
                 >
                   {denom.label}
@@ -252,7 +251,7 @@ export function SettingsDrawer({
                     setPools((prev) => ({ ...prev, [denom.key]: e.target.value }))
                   }
                   placeholder="0x…"
-                  className="zc-input h-8 w-full rounded-[2px] px-2.5 font-mono text-xs text-[#e6ebf0] placeholder:text-[#4e5862]"
+                  className="zc-input h-8 w-full rounded-[2px] px-2.5 font-mono text-xs text-[#e6edf3] placeholder:text-[#525b66]"
                 />
               </div>
             ))}
@@ -260,7 +259,7 @@ export function SettingsDrawer({
 
           <div className="space-y-1">
             <label
-              className="block font-mono text-[10px] uppercase tracking-wider text-[#8b96a3]"
+              className="block font-mono text-[10px] uppercase tracking-wider text-[#8b949e]"
               htmlFor="zc-deploy-block"
             >
               Deployment Start Block
@@ -271,7 +270,7 @@ export function SettingsDrawer({
               value={deployBlock}
               onChange={(e) => setDeployBlock(e.target.value)}
               placeholder="0"
-              className="zc-input h-9 w-full rounded-[2px] px-2.5 font-mono text-xs text-[#e6ebf0]"
+              className="zc-input h-9 w-full rounded-[2px] px-2.5 font-mono text-xs text-[#e6edf3]"
             />
           </div>
 
@@ -282,14 +281,14 @@ export function SettingsDrawer({
           )}
         </div>
 
-        <div className="flex items-center justify-between border-t border-[#1e242a] px-4 py-3 font-mono text-xs">
+        <div className="flex items-center justify-between border-t border-[#1f242d] px-4 py-3 font-mono text-xs">
           <button
             type="button"
             onClick={() => {
               onResetNetwork(network);
               onClose();
             }}
-            className="h-9 rounded-[3px] border border-[#1e242a] bg-[#0b0e10] px-3 text-[#8b96a3] transition hover:border-[#2c353e] hover:text-[#e6ebf0]"
+            className="h-9 rounded-[3px] border border-[#1f242d] bg-[#0c0f14] px-3 text-[#8b949e] transition hover:border-[#2d3440] hover:text-[#e6edf3]"
           >
             Reset
           </button>
@@ -297,7 +296,7 @@ export function SettingsDrawer({
           <button
             type="button"
             onClick={handleSave}
-            className="h-9 rounded-[3px] bg-[#10b981] px-4 font-semibold text-[#06100c] transition hover:bg-[#34d399]"
+            className="h-9 rounded-[3px] bg-[#3b82f6] px-4 font-semibold text-white transition hover:bg-[#2563eb]"
           >
             Save
           </button>

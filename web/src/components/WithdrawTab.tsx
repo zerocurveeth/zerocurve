@@ -769,14 +769,14 @@ export function WithdrawTab({
     <div className="space-y-4">
       {deployment.alphaLocked && (
         <div className="rounded-[3px] border border-[#993942]/50 bg-[#170c0e] px-3 py-2 text-[11px] text-[#e06c75]">
-          Mainnet withdrawals are locked in this pre-audit build. Use Sepolia or local Anvil.
+          Mainnet withdrawals are locked. Switch to Sepolia or local Anvil.
         </div>
       )}
 
       {/* Note Input */}
       <div className="space-y-1.5">
         <div className="flex items-center justify-between font-mono text-[11px]">
-          <label htmlFor="zc-note-input" className="uppercase tracking-wider text-[#8b96a3]">
+          <label htmlFor="zc-note-input" className="uppercase tracking-wider text-[#8b949e]">
             Note
           </label>
           <div className="flex items-center gap-2.5">
@@ -785,7 +785,7 @@ export function WithdrawTab({
                 type="button"
                 onClick={() => void allPoolsState.refreshAll()}
                 disabled={allPoolsState.isAnyLoading}
-                className="inline-flex items-center gap-1 rounded-[2px] border border-[#1e242a] bg-[#0b0e10] px-1.5 py-0.5 text-[10px] text-[#8b96a3] transition hover:border-[#2c353e] hover:text-[#e6ebf0] disabled:opacity-50"
+                className="inline-flex items-center gap-1 rounded-[2px] border border-[#1f242d] bg-[#0c0f14] px-1.5 py-0.5 text-[10px] text-[#8b949e] transition hover:border-[#2d3440] hover:text-[#e6edf3] disabled:opacity-50"
                 title="Sync all pool Deposit & Withdrawal logs uniformly"
                 aria-label="Sync pool state"
               >
@@ -805,7 +805,7 @@ export function WithdrawTab({
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-1 text-[#8b96a3] transition hover:text-[#34d399]"
+              className="inline-flex items-center gap-1 text-[#8b949e] transition hover:text-[#58a6ff]"
             >
               <Upload className="h-3 w-3" />
               <span>.enc.json</span>
@@ -813,7 +813,7 @@ export function WithdrawTab({
             <button
               type="button"
               onClick={() => setShowNoteText((v) => !v)}
-              className="inline-flex items-center gap-1 text-[#64707c] transition hover:text-[#d1d8e0]"
+              className="inline-flex items-center gap-1 text-[#636c76] transition hover:text-[#c9d1d9]"
             >
               {showNoteText ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
               <span>{showNoteText ? 'Mask' : 'Show'}</span>
@@ -833,13 +833,13 @@ export function WithdrawTab({
           autoCapitalize="off"
           data-1p-ignore="true"
           data-lpignore="true"
-          className="zc-input h-10 w-full rounded-[3px] px-3 font-mono text-xs text-[#e6ebf0] placeholder:text-[#4e5862]"
+          className="zc-input h-10 w-full rounded-[3px] px-3 font-mono text-xs text-[#e6edf3] placeholder:text-[#525b66]"
         />
 
         {/* Encrypted Backup Unlock (Audit PRIV-WEB-05 & B-10) */}
         {pendingEncryptedRaw && (
-          <div className="space-y-2 rounded-[3px] border border-[#1e242a] bg-[#0b0e10] p-2.5">
-            <div className="font-mono text-[10px] uppercase tracking-wider text-[#34d399]">
+          <div className="space-y-2 rounded-[3px] border border-[#1f242d] bg-[#0c0f14] p-2.5">
+            <div className="font-mono text-[10px] uppercase tracking-wider text-[#e6edf3]">
               Unlock Encrypted Backup (AES-256-GCM)
             </div>
             <div className="flex gap-1.5">
@@ -854,13 +854,13 @@ export function WithdrawTab({
                 autoCapitalize="off"
                 data-1p-ignore="true"
                 data-lpignore="true"
-                className="zc-input h-8 flex-1 rounded-[2px] px-2.5 font-mono text-xs text-[#e6ebf0]"
+                className="zc-input h-8 flex-1 rounded-[2px] px-2.5 font-mono text-xs text-[#e6edf3]"
               />
               <button
                 type="button"
                 onClick={() => void handleDecryptImportedBackup()}
                 disabled={isDecrypting || !importPassphrase}
-                className="h-8 rounded-[2px] bg-[#10b981] px-3 font-mono text-[11px] font-semibold text-[#06100c] hover:bg-[#34d399] disabled:opacity-45"
+                className="h-8 rounded-[2px] bg-[#3b82f6] px-3 font-mono text-[11px] font-semibold text-white hover:bg-[#2563eb] disabled:opacity-45"
               >
                 {isDecrypting ? '…' : 'Unlock'}
               </button>
@@ -871,7 +871,7 @@ export function WithdrawTab({
                   setImportPassphrase('');
                   setImportError(null);
                 }}
-                className="h-8 rounded-[2px] border border-[#1e242a] px-2.5 font-mono text-[11px] text-[#8b96a3] hover:text-[#e6ebf0]"
+                className="h-8 rounded-[2px] border border-[#1f242d] px-2.5 font-mono text-[11px] text-[#8b949e] hover:text-[#e6edf3]"
               >
                 ×
               </button>
@@ -899,7 +899,7 @@ export function WithdrawTab({
                   inspection.isSpent === true
                     ? 'text-[#e06c75]'
                     : inspection.leafIndex !== null
-                      ? 'text-[#34d399]'
+                      ? 'text-[#58a6ff]'
                       : 'text-[#c99b4f]'
                 }
               >
@@ -915,21 +915,21 @@ export function WithdrawTab({
               </span>
 
               {inspection.isSpent !== null && (
-                <span className="text-[10px] text-[#5c6670]">local log check · 0 RPC</span>
+                <span className="text-[10px] text-[#636c76]">local log check · 0 RPC</span>
               )}
             </div>
 
             {inspection.leafIndex !== null && inspection.isSpent !== true && (
               <p
                 className={`text-[11px] leading-snug ${
-                  (inspection.subsequentDeposits ?? 0) < 5 ? 'text-[#c99b4f]' : 'text-[#64707c]'
+                  (inspection.subsequentDeposits ?? 0) < 5 ? 'text-[#c99b4f]' : 'text-[#636c76]'
                 }`}
               >
                 {inspection.subsequentDeposits ?? 0} subsequent deposit
                 {inspection.subsequentDeposits === 1 ? '' : 's'} since #{inspection.leafIndex}
                 {(inspection.subsequentDeposits ?? 0) < 5
                   ? ' — wait ≥5 deposits and withdraw to a fresh address.'
-                  : ' · withdraw to a fresh address via relayer or offline export.'}
+                  : ' · use a fresh address via relayer or export.'}
               </p>
             )}
           </div>
@@ -939,10 +939,10 @@ export function WithdrawTab({
       {/* Recipient Address */}
       <div className="space-y-1.5">
         <div className="flex items-center justify-between font-mono text-[11px]">
-          <label htmlFor="zc-recipient-input" className="uppercase tracking-wider text-[#8b96a3]">
+          <label htmlFor="zc-recipient-input" className="uppercase tracking-wider text-[#8b949e]">
             Recipient Address
           </label>
-          <span className="text-[#5c6670]">Fresh EOA</span>
+          <span className="text-[#636c76]">Fresh EOA</span>
         </div>
 
         <input
@@ -957,7 +957,7 @@ export function WithdrawTab({
           autoCapitalize="off"
           data-1p-ignore="true"
           data-lpignore="true"
-          className="zc-input h-10 w-full rounded-[3px] px-3 font-mono text-xs text-[#e6ebf0] placeholder:text-[#4e5862]"
+          className="zc-input h-10 w-full rounded-[3px] px-3 font-mono text-xs text-[#e6edf3] placeholder:text-[#525b66]"
         />
 
         {recipientInput.trim() && !validRecipient && (
@@ -966,13 +966,13 @@ export function WithdrawTab({
       </div>
 
       {/* Collapsible Relayer / Advanced */}
-      <details className="group rounded-[3px] border border-[#1e242a] bg-[#0b0e10]">
-        <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2.5 font-mono text-[11px] text-[#8b96a3] select-none hover:text-[#e6ebf0]">
+      <details className="group rounded-[3px] border border-[#1f242d] bg-[#0c0f14]">
+        <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2.5 font-mono text-[11px] text-[#8b949e] select-none hover:text-[#e6edf3]">
           <span className="inline-flex items-center gap-1.5">
-            <ChevronRight className="h-3.5 w-3.5 text-[#5c6670] transition-transform group-open:rotate-90" />
+            <ChevronRight className="h-3.5 w-3.5 text-[#636c76] transition-transform group-open:rotate-90" />
             <span>Relayer / Advanced</span>
           </span>
-          <span className="text-[10px] text-[#5c6670]">
+          <span className="text-[10px] text-[#636c76]">
             {broadcastMode === 'relayer'
               ? relayerUrlInput.trim()
                 ? 'Relayer'
@@ -985,10 +985,10 @@ export function WithdrawTab({
           </span>
         </summary>
 
-        <div className="space-y-3.5 border-t border-[#1e242a] px-3 py-3 text-xs">
+        <div className="space-y-3.5 border-t border-[#1f242d] px-3 py-3 text-xs">
           {/* Broadcast Transport Mode (Audit PRIV-WEB-02 & PRIV-WEB-03) */}
           <div className="space-y-1.5">
-            <div className="font-mono text-[10px] uppercase tracking-wider text-[#64707c]">
+            <div className="font-mono text-[10px] uppercase tracking-wider text-[#636c76]">
               Broadcast Transport
             </div>
             <div className="grid grid-cols-3 gap-1.5 font-mono text-[11px]">
@@ -1005,8 +1005,8 @@ export function WithdrawTab({
                   onClick={() => setBroadcastMode(m.id)}
                   className={`h-8 rounded-[2px] border px-2 transition ${
                     broadcastMode === m.id
-                      ? 'border-[#10b981] bg-[#10b981]/10 text-[#34d399]'
-                      : 'border-[#1e242a] bg-[#090b0c] text-[#8b96a3] hover:border-[#2c353e] hover:text-[#e6ebf0]'
+                      ? 'border-[#3b82f6] bg-[#3b82f6]/10 text-[#e6edf3]'
+                      : 'border-[#1f242d] bg-[#0a0c10] text-[#8b949e] hover:border-[#2d3440] hover:text-[#e6edf3]'
                   }`}
                 >
                   {m.label}
@@ -1021,9 +1021,9 @@ export function WithdrawTab({
               <div className="space-y-1">
                 <label
                   htmlFor="zc-relayer-url"
-                  className="block font-mono text-[10px] uppercase tracking-wider text-[#64707c]"
+                  className="block font-mono text-[10px] uppercase tracking-wider text-[#636c76]"
                 >
-                  Relayer URL (HTTPS / .onion · no cookies)
+                  Relayer URL (HTTPS / .onion)
                 </label>
                 <div className="flex gap-1.5">
                   <input
@@ -1042,20 +1042,20 @@ export function WithdrawTab({
                     autoCapitalize="off"
                     data-1p-ignore="true"
                     data-lpignore="true"
-                    className="zc-input h-8 flex-1 rounded-[2px] px-2.5 font-mono text-xs text-[#e6ebf0] placeholder:text-[#4e5862]"
+                    className="zc-input h-8 flex-1 rounded-[2px] px-2.5 font-mono text-xs text-[#e6edf3] placeholder:text-[#525b66]"
                   />
                   <button
                     type="button"
                     onClick={() => void handleFetchRelayerQuote()}
                     disabled={fetchingQuote || !relayerUrlInput.trim()}
-                    className="h-8 shrink-0 rounded-[2px] border border-[#10b981]/50 bg-[#10b981]/10 px-2.5 font-mono text-[10px] font-medium text-[#34d399] transition hover:bg-[#10b981]/20 disabled:cursor-not-allowed disabled:opacity-40"
+                    className="h-8 shrink-0 rounded-[2px] border border-[#3b82f6]/50 bg-[#3b82f6]/10 px-2.5 font-mono text-[10px] font-medium text-[#58a6ff] transition hover:bg-[#3b82f6]/20 disabled:cursor-not-allowed disabled:opacity-40"
                     title="Query relayer GET /status for relayer address and live minimum fee"
                   >
                     {fetchingQuote ? '…' : 'Fetch Quote'}
                   </button>
                 </div>
                 {relayerQuoteNote && (
-                  <p className="font-mono text-[10px] text-[#34d399]">{relayerQuoteNote}</p>
+                  <p className="font-mono text-[10px] text-[#58a6ff]">{relayerQuoteNote}</p>
                 )}
                 {relayerQuoteError && (
                   <p className="font-mono text-[10px] text-[#e06c75]">{relayerQuoteError}</p>
@@ -1066,7 +1066,7 @@ export function WithdrawTab({
                 <div className="col-span-2 space-y-1">
                   <label
                     htmlFor="zc-relayer-input"
-                    className="block font-mono text-[10px] uppercase tracking-wider text-[#64707c]"
+                    className="block font-mono text-[10px] uppercase tracking-wider text-[#636c76]"
                   >
                     Relayer Address
                   </label>
@@ -1082,13 +1082,13 @@ export function WithdrawTab({
                     autoCapitalize="off"
                     data-1p-ignore="true"
                     data-lpignore="true"
-                    className="zc-input h-8 w-full rounded-[2px] px-2.5 font-mono text-xs text-[#e6ebf0] placeholder:text-[#4e5862]"
+                    className="zc-input h-8 w-full rounded-[2px] px-2.5 font-mono text-xs text-[#e6edf3] placeholder:text-[#525b66]"
                   />
                 </div>
                 <div className="space-y-1">
                   <label
                     htmlFor="zc-fee-input"
-                    className="block font-mono text-[10px] uppercase tracking-wider text-[#64707c]"
+                    className="block font-mono text-[10px] uppercase tracking-wider text-[#636c76]"
                   >
                     Fee (ETH)
                   </label>
@@ -1100,21 +1100,21 @@ export function WithdrawTab({
                     placeholder="0"
                     autoComplete="off"
                     spellCheck={false}
-                    className="zc-input h-8 w-full rounded-[2px] px-2.5 font-mono text-xs text-[#e6ebf0]"
+                    className="zc-input h-8 w-full rounded-[2px] px-2.5 font-mono text-xs text-[#e6edf3]"
                   />
                 </div>
               </div>
 
               {/* Standardized Fee Tiers (Audit PRIV-WEB-02) */}
               <div className="flex flex-wrap items-center justify-between gap-1.5 font-mono text-[10px]">
-                <span className="text-[#5c6670]">Fee tier:</span>
+                <span className="text-[#636c76]">Fee tier:</span>
                 <div className="flex gap-1">
                   {STANDARD_RELAYER_FEE_BPS.map((tier) => (
                     <button
                       key={tier.label}
                       type="button"
                       onClick={() => applyStandardFeeBps(tier.bps)}
-                      className="rounded-[2px] border border-[#1e242a] bg-[#090b0c] px-2 py-0.5 text-[#8b96a3] transition hover:border-[#2c353e] hover:text-[#34d399]"
+                      className="rounded-[2px] border border-[#1f242d] bg-[#0a0c10] px-2 py-0.5 text-[#8b949e] transition hover:border-[#2d3440] hover:text-[#58a6ff]"
                     >
                       {tier.label}
                     </button>
@@ -1122,7 +1122,7 @@ export function WithdrawTab({
                   <button
                     type="button"
                     onClick={() => setFeeEthInput('0')}
-                    className="rounded-[2px] border border-[#1e242a] bg-[#090b0c] px-2 py-0.5 text-[#64707c] hover:text-[#d1d8e0]"
+                    className="rounded-[2px] border border-[#1f242d] bg-[#0a0c10] px-2 py-0.5 text-[#636c76] hover:text-[#c9d1d9]"
                   >
                     0
                   </button>
@@ -1133,15 +1133,15 @@ export function WithdrawTab({
 
           {broadcastMode === 'export' && (
             <div className="space-y-2">
-              <p className="text-[11px] leading-relaxed text-[#8b96a3]">
-                Proves wallet-lessly in a Web Worker and exports raw ABI calldata + JSON for
-                Flashbots Protect, Tor CLI, or a separate broadcaster.
+              <p className="text-[11px] leading-relaxed text-[#8b949e]">
+                Proves locally without a wallet and exports calldata + JSON for an external
+                broadcaster.
               </p>
               <div className="grid grid-cols-3 gap-2">
                 <div className="col-span-2 space-y-1">
                   <label
                     htmlFor="zc-export-relayer"
-                    className="block font-mono text-[10px] uppercase tracking-wider text-[#64707c]"
+                    className="block font-mono text-[10px] uppercase tracking-wider text-[#636c76]"
                   >
                     Optional Relayer
                   </label>
@@ -1157,13 +1157,13 @@ export function WithdrawTab({
                     autoCapitalize="off"
                     data-1p-ignore="true"
                     data-lpignore="true"
-                    className="zc-input h-8 w-full rounded-[2px] px-2.5 font-mono text-xs text-[#e6ebf0] placeholder:text-[#4e5862]"
+                    className="zc-input h-8 w-full rounded-[2px] px-2.5 font-mono text-xs text-[#e6edf3] placeholder:text-[#525b66]"
                   />
                 </div>
                 <div className="space-y-1">
                   <label
                     htmlFor="zc-export-fee"
-                    className="block font-mono text-[10px] uppercase tracking-wider text-[#64707c]"
+                    className="block font-mono text-[10px] uppercase tracking-wider text-[#636c76]"
                   >
                     Fee (ETH)
                   </label>
@@ -1173,7 +1173,7 @@ export function WithdrawTab({
                     value={feeEthInput}
                     onChange={(e) => setFeeEthInput(e.target.value)}
                     placeholder="0"
-                    className="zc-input h-8 w-full rounded-[2px] px-2.5 font-mono text-xs text-[#e6ebf0]"
+                    className="zc-input h-8 w-full rounded-[2px] px-2.5 font-mono text-xs text-[#e6edf3]"
                   />
                 </div>
               </div>
@@ -1190,7 +1190,7 @@ export function WithdrawTab({
                   <li key={idx}>{w}</li>
                 ))}
               </ul>
-              <label className="flex cursor-pointer items-start gap-2 pt-1 text-[#e6ebf0] select-none">
+              <label className="flex cursor-pointer items-start gap-2 pt-1 text-[#e6edf3] select-none">
                 <input
                   type="checkbox"
                   checked={selfRelayRiskAccepted}
@@ -1215,15 +1215,15 @@ export function WithdrawTab({
           )}
 
           {netPayoutEth !== null && relayerFeeValid && (
-            <div className="flex items-center justify-between font-mono text-[11px] text-[#8b96a3]">
+            <div className="flex items-center justify-between font-mono text-[11px] text-[#8b949e]">
               <span>Net recipient payout</span>
-              <span className="text-[#e6ebf0]">{netPayoutEth} ETH</span>
+              <span className="text-[#e6edf3]">{netPayoutEth} ETH</span>
             </div>
           )}
 
           {/* STARK Security Profile */}
-          <div className="space-y-1.5 border-t border-[#1e242a] pt-3">
-            <div className="font-mono text-[10px] uppercase tracking-wider text-[#64707c]">
+          <div className="space-y-1.5 border-t border-[#1f242d] pt-3">
+            <div className="font-mono text-[10px] uppercase tracking-wider text-[#636c76]">
               STARK Soundness Profile
             </div>
             <div className="grid grid-cols-2 gap-1.5 font-mono text-[11px]">
@@ -1237,14 +1237,14 @@ export function WithdrawTab({
                     onClick={() => setProfileId(id)}
                     className={`rounded-[2px] border px-2.5 py-2 text-left transition ${
                       active
-                        ? 'border-[#10b981] bg-[#10b981]/10 text-[#34d399]'
-                        : 'border-[#1e242a] bg-[#090b0c] text-[#8b96a3] hover:border-[#2c353e]'
+                        ? 'border-[#3b82f6] bg-[#3b82f6]/10 text-[#e6edf3]'
+                        : 'border-[#1f242d] bg-[#0a0c10] text-[#8b949e] hover:border-[#2d3440]'
                     }`}
                   >
                     <div className="font-medium">
                       {prof.logBlowup}/{prof.friRounds}/{prof.friQueries}/{prof.friPowBits}
                     </div>
-                    <div className="mt-0.5 text-[10px] text-[#64707c]">
+                    <div className="mt-0.5 text-[10px] text-[#636c76]">
                       {prof.approxProofKb} · {prof.approxGas}
                     </div>
                   </button>
@@ -1258,7 +1258,7 @@ export function WithdrawTab({
                   <button
                     type="button"
                     onClick={() => setProfileId(matchingOnChainProfileId)}
-                    className="shrink-0 underline hover:text-[#e6ebf0]"
+                    className="shrink-0 underline hover:text-[#e6edf3]"
                   >
                     Match on-chain
                   </button>
@@ -1269,31 +1269,31 @@ export function WithdrawTab({
 
           {/* Raw Proof / Calldata JSON Export (also surfaced in progress area when ready) */}
           {proofResult && withdrawalPayload && (
-            <div className="space-y-1.5 border-t border-[#1e242a] pt-3">
-              <div className="font-mono text-[10px] uppercase tracking-wider text-[#64707c]">
+            <div className="space-y-1.5 border-t border-[#1f242d] pt-3">
+              <div className="font-mono text-[10px] uppercase tracking-wider text-[#636c76]">
                 Raw Proof &amp; Calldata Export
               </div>
               <div className="grid grid-cols-3 gap-1.5 font-mono text-[10px]">
                 <button
                   type="button"
                   onClick={() => void handleCopyCalldata()}
-                  className="flex h-8 items-center justify-center gap-1 rounded-[2px] border border-[#1e242a] bg-[#090b0c] text-[#d1d8e0] hover:border-[#2c353e]"
+                  className="flex h-8 items-center justify-center gap-1 rounded-[2px] border border-[#1f242d] bg-[#0a0c10] text-[#c9d1d9] hover:border-[#2d3440]"
                 >
-                  {copiedCalldata ? <Check className="h-3 w-3 text-[#34d399]" /> : <Copy className="h-3 w-3" />}
+                  {copiedCalldata ? <Check className="h-3 w-3 text-[#58a6ff]" /> : <Copy className="h-3 w-3" />}
                   <span>Calldata</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => void handleCopyPayloadJson()}
-                  className="flex h-8 items-center justify-center gap-1 rounded-[2px] border border-[#1e242a] bg-[#090b0c] text-[#d1d8e0] hover:border-[#2c353e]"
+                  className="flex h-8 items-center justify-center gap-1 rounded-[2px] border border-[#1f242d] bg-[#0a0c10] text-[#c9d1d9] hover:border-[#2d3440]"
                 >
-                  {copiedJson ? <Check className="h-3 w-3 text-[#34d399]" /> : <Copy className="h-3 w-3" />}
+                  {copiedJson ? <Check className="h-3 w-3 text-[#58a6ff]" /> : <Copy className="h-3 w-3" />}
                   <span>Copy JSON</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleDownloadPayloadJson}
-                  className="flex h-8 items-center justify-center gap-1 rounded-[2px] border border-[#10b981]/50 bg-[#10b981]/10 text-[#34d399] hover:bg-[#10b981]/20"
+                  className="flex h-8 items-center justify-center gap-1 rounded-[2px] border border-[#3b82f6]/50 bg-[#3b82f6]/10 text-[#58a6ff] hover:bg-[#3b82f6]/20"
                 >
                   {downloadedJson ? <Check className="h-3 w-3" /> : <Download className="h-3 w-3" />}
                   <span>Save JSON</span>
@@ -1306,9 +1306,9 @@ export function WithdrawTab({
 
       {/* Web Worker Proving Progress Bar */}
       {(proving || proofResult || !wasmStatus?.bundled) && (
-        <div className="space-y-2 rounded-[3px] border border-[#1e242a] bg-[#0b0e10] p-3 font-mono text-[11px]">
+        <div className="space-y-2 rounded-[3px] border border-[#1f242d] bg-[#0c0f14] p-3 font-mono text-[11px]">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[#8b96a3]">
+            <span className="text-[#8b949e]">
               {proving
                 ? latestProgress?.message ?? 'Running STARK prover in Web Worker…'
                 : proofResult
@@ -1316,14 +1316,14 @@ export function WithdrawTab({
                   : 'WASM prover artifact pending (prover-wasm/pkg)'}
             </span>
             {(proving || proofResult) && (
-              <span className="shrink-0 text-[#34d399]">{progressPct}%</span>
+              <span className="shrink-0 text-[#58a6ff]">{progressPct}%</span>
             )}
           </div>
 
           {(proving || proofResult) && (
-            <div className="h-1 w-full overflow-hidden rounded-[1px] bg-[#1a2026]">
+            <div className="h-1 w-full overflow-hidden rounded-[1px] bg-[#181d24]">
               <div
-                className="h-full bg-[#10b981] transition-all duration-300"
+                className="h-full bg-[#3b82f6] transition-all duration-300"
                 style={{ width: `${progressPct}%` }}
               />
             </div>
@@ -1331,7 +1331,7 @@ export function WithdrawTab({
 
           {proofResult && withdrawalPayload && (
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[10px]">
-              <span className="text-[#64707c]">
+              <span className="text-[#636c76]">
                 {proofResult.johnsonSecurityBits}b Johnson / {proofResult.securityBits}b conj.
                 {proofResult.locallyVerified ? ' · verified locally' : ''}
               </span>
@@ -1339,14 +1339,14 @@ export function WithdrawTab({
                 <button
                   type="button"
                   onClick={() => void handleCopyCalldata()}
-                  className="text-[#8b96a3] underline decoration-[#2a323b] underline-offset-2 hover:text-[#34d399]"
+                  className="text-[#8b949e] underline decoration-[#2d3440] underline-offset-2 hover:text-[#58a6ff]"
                 >
                   {copiedCalldata ? 'Copied calldata' : 'Copy calldata'}
                 </button>
                 <button
                   type="button"
                   onClick={handleDownloadPayloadJson}
-                  className="text-[#34d399] underline decoration-[#10b981]/40 underline-offset-2 hover:text-[#6ee7b7]"
+                  className="text-[#58a6ff] underline decoration-[#3b82f6]/40 underline-offset-2 hover:text-[#93c5fd]"
                 >
                   {downloadedJson ? 'Saved JSON' : 'Download JSON'}
                 </button>
@@ -1373,21 +1373,21 @@ export function WithdrawTab({
         type="button"
         onClick={() => void handlePrimaryAction()}
         disabled={primaryDisabled}
-        className="h-11 w-full rounded-[3px] bg-[#10b981] font-mono text-xs font-semibold uppercase tracking-wider text-[#06100c] transition hover:bg-[#34d399] disabled:cursor-not-allowed disabled:bg-[#1a2026] disabled:text-[#5c6670]"
+        className="h-11 w-full rounded-[3px] bg-[#3b82f6] font-mono text-xs font-semibold uppercase tracking-wider text-white transition hover:bg-[#2563eb] disabled:cursor-not-allowed disabled:bg-[#181d24] disabled:text-[#636c76]"
       >
         {primaryLabel}
       </button>
 
       {/* Withdrawal Receipt (Audit PRIV-WEB-06: Explorer link gated) */}
       {txStage === 'confirmed' && (txHash || relayerStatusNote) && (
-        <div className="space-y-1.5 rounded-[3px] border border-[#10b981]/40 bg-[#0b1310] p-3 font-mono text-[11px]">
-          <div className="text-[#34d399]">
+        <div className="space-y-1.5 rounded-[3px] border border-[#3b82f6]/35 bg-[#0c111a] p-3 font-mono text-[11px]">
+          <div className="text-[#58a6ff]">
             {txHash ? 'Withdrawal Confirmed On-Chain' : 'Withdrawal Accepted by Relayer'}
           </div>
-          {relayerStatusNote && <p className="text-[#8b96a3]">{relayerStatusNote}</p>}
+          {relayerStatusNote && <p className="text-[#8b949e]">{relayerStatusNote}</p>}
           {txHash && (
             <>
-              <div className="flex items-center justify-between gap-2 text-[#8b96a3]">
+              <div className="flex items-center justify-between gap-2 text-[#8b949e]">
                 <span>Tx:</span>
                 <div className="flex items-center gap-2">
                   {deployment.explorerUrl &&
@@ -1396,7 +1396,7 @@ export function WithdrawTab({
                       href={`${deployment.explorerUrl}/tx/${txHash}`}
                       target="_blank"
                       rel="noreferrer noopener"
-                      className="inline-flex items-center gap-1 text-[#34d399] hover:underline"
+                      className="inline-flex items-center gap-1 text-[#58a6ff] hover:underline"
                     >
                       <span>
                         {txHash.slice(0, 10)}…{txHash.slice(-8)}
@@ -1404,7 +1404,7 @@ export function WithdrawTab({
                       <ExternalLink className="h-3 w-3" />
                     </a>
                   ) : (
-                    <span className="text-[#d1d8e0]">
+                    <span className="text-[#c9d1d9]">
                       {txHash.slice(0, 10)}…{txHash.slice(-8)}
                     </span>
                   )}
@@ -1416,21 +1416,21 @@ export function WithdrawTab({
                         setTimeout(() => setTxHashCopied(false), 2000);
                       });
                     }}
-                    className="text-[#64707c] hover:text-[#e6ebf0]"
+                    className="text-[#636c76] hover:text-[#e6edf3]"
                     title="Copy tx hash"
                   >
-                    {txHashCopied ? <Check className="h-3 w-3 text-[#34d399]" /> : <Copy className="h-3 w-3" />}
+                    {txHashCopied ? <Check className="h-3 w-3 text-[#58a6ff]" /> : <Copy className="h-3 w-3" />}
                   </button>
                 </div>
               </div>
 
               {deployment.explorerUrl && !deployment.enableExplorerLinks && !revealExplorerLink && (
-                <div className="flex items-center justify-between gap-2 pt-1 text-[10px] text-[#8b96a3]">
-                  <span>Explorer link hidden to avoid IP/cookie correlation.</span>
+                <div className="flex items-center justify-between gap-2 pt-1 text-[10px] text-[#8b949e]">
+                  <span>Explorer link hidden for privacy.</span>
                   <button
                     type="button"
                     onClick={() => setRevealExplorerLink(true)}
-                    className="text-[#c99b4f] underline hover:text-[#e6ebf0]"
+                    className="text-[#c99b4f] underline hover:text-[#e6edf3]"
                   >
                     Reveal
                   </button>

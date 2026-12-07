@@ -25,19 +25,18 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryS
   render(): ReactNode {
     if (this.state.hasError) {
       return (
-        <div className="flex min-h-screen items-center justify-center bg-[#090b0c] px-4 text-[#e6ebf0]">
-          <div className="w-full max-w-md space-y-3 rounded-[3px] border border-[#993942]/50 bg-[#0f1215] p-5 font-mono text-xs">
+        <div className="flex min-h-screen items-center justify-center bg-[#0a0c10] px-4 text-[#e6edf3]">
+          <div className="w-full max-w-md space-y-3 rounded-[3px] border border-[#993942]/50 bg-[#101318] p-5 font-mono text-xs">
             <div className="text-sm font-semibold text-[#e06c75]">
               ZeroCurve UI encountered an unexpected error
             </div>
-            <p className="leading-relaxed text-[#8b96a3]">
-              Your funds and offline secret notes are unaffected. Reload the application to recover
-              cleanly.
+            <p className="leading-relaxed text-[#8b949e]">
+              Your funds and offline secret notes are unaffected. Reload to recover cleanly.
             </p>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="h-9 rounded-[3px] bg-[#10b981] px-4 font-semibold uppercase tracking-wider text-[#06100c] transition hover:bg-[#34d399]"
+              className="h-9 rounded-[3px] bg-[#3b82f6] px-4 font-semibold uppercase tracking-wider text-white transition hover:bg-[#2563eb]"
             >
               Reload App
             </button>

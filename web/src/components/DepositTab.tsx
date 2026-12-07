@@ -348,16 +348,16 @@ export function DepositTab({
     <div className="space-y-4">
       {deployment.alphaLocked && (
         <div className="rounded-[3px] border border-[#993942]/50 bg-[#170c0e] px-3 py-2 text-[11px] text-[#e06c75]">
-          Mainnet deposits are locked in this pre-audit build. Use Sepolia or local Anvil.
+          Mainnet deposits are locked. Switch to Sepolia or local Anvil.
         </div>
       )}
 
       {/* Asset + Amount */}
       <div className="space-y-2">
         <div className="flex items-center justify-between font-mono text-[11px]">
-          <span className="uppercase tracking-wider text-[#8b96a3]">Amount</span>
-          <span className="text-[#5c6670]">
-            Asset: <span className="text-[#d1d8e0]">ETH</span>
+          <span className="uppercase tracking-wider text-[#8b949e]">Amount</span>
+          <span className="text-[#636c76]">
+            Asset: <span className="text-[#c9d1d9]">ETH</span>
           </span>
         </div>
 
@@ -373,8 +373,8 @@ export function DepositTab({
                 onClick={() => onSelectDenomination(item.key)}
                 className={`h-10 rounded-[3px] border font-mono text-sm font-medium transition ${
                   active
-                    ? 'border-[#10b981] bg-[#10b981]/10 text-[#34d399]'
-                    : 'border-[#1e242a] bg-[#0b0e10] text-[#b4bec8] hover:border-[#2c353e] hover:text-[#e6ebf0]'
+                    ? 'border-[#3b82f6] bg-[#3b82f6]/10 text-[#e6edf3]'
+                    : 'border-[#1f242d] bg-[#0c0f14] text-[#8b949e] hover:border-[#2d3440] hover:text-[#e6edf3]'
                 }`}
               >
                 {item.shortLabel}
@@ -385,13 +385,13 @@ export function DepositTab({
       </div>
 
       {/* Single-row pool metadata */}
-      <div className="flex items-center justify-between gap-2 border-y border-[#1e242a] py-2.5 font-mono text-[11px] text-[#8b96a3]">
+      <div className="flex items-center justify-between gap-2 border-y border-[#1f242d] py-2.5 font-mono text-[11px] text-[#8b949e]">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
           {poolState.status === 'ready' ? (
             <>
               <span>
                 Anonymity set:{' '}
-                <strong className="font-medium text-[#e6ebf0]">
+                <strong className="font-medium text-[#e6edf3]">
                   {anonymityCount !== null
                     ? `${anonymityCount.toLocaleString()} deposit${anonymityCount === 1 ? '' : 's'}`
                     : '—'}
@@ -399,8 +399,8 @@ export function DepositTab({
               </span>
               {poolState.poolAddress && (
                 <>
-                  <span className="text-[#3a434d]">·</span>
-                  <span className="text-[#64707c]" title={poolState.poolAddress}>
+                  <span className="text-[#2d3440]">·</span>
+                  <span className="text-[#636c76]" title={poolState.poolAddress}>
                     {shortAddr(poolState.poolAddress)}
                   </span>
                 </>
@@ -411,20 +411,20 @@ export function DepositTab({
           ) : poolState.status === 'unconfigured' ? (
             <>
               <span>
-                Anonymity set: <span className="text-[#5c6670]">—</span>
+                Anonymity set: <span className="text-[#636c76]">—</span>
               </span>
-              <span className="text-[#3a434d]">·</span>
-              <span className="text-[#64707c]">Not yet deployed</span>
+              <span className="text-[#2d3440]">·</span>
+              <span className="text-[#636c76]">Not deployed</span>
             </>
           ) : poolState.status === 'local-rpc-paused' ? (
             <>
               <span>
-                Anonymity set: <span className="text-[#5c6670]">—</span>
+                Anonymity set: <span className="text-[#636c76]">—</span>
               </span>
               {poolState.poolAddress && (
                 <>
-                  <span className="text-[#3a434d]">·</span>
-                  <span className="text-[#64707c]" title={poolState.poolAddress}>
+                  <span className="text-[#2d3440]">·</span>
+                  <span className="text-[#636c76]" title={poolState.poolAddress}>
                     {shortAddr(poolState.poolAddress)}
                   </span>
                 </>
@@ -437,8 +437,8 @@ export function DepositTab({
               </span>
               {poolState.poolAddress && (
                 <>
-                  <span className="text-[#3a434d]">·</span>
-                  <span className="text-[#64707c]">{shortAddr(poolState.poolAddress)}</span>
+                  <span className="text-[#2d3440]">·</span>
+                  <span className="text-[#636c76]">{shortAddr(poolState.poolAddress)}</span>
                 </>
               )}
             </>
@@ -450,7 +450,7 @@ export function DepositTab({
             <button
               type="button"
               onClick={onOpenSettings}
-              className="text-[#8b96a3] underline decoration-[#2c353e] underline-offset-2 transition hover:text-[#34d399]"
+              className="text-[#8b949e] underline decoration-[#2d3440] underline-offset-2 transition hover:text-[#58a6ff]"
             >
               Config
             </button>
@@ -460,7 +460,7 @@ export function DepositTab({
               type="button"
               onClick={() => void poolState.refresh()}
               disabled={poolState.status === 'loading'}
-              className="inline-flex items-center gap-1 rounded-[2px] border border-[#1e242a] bg-[#0b0e10] px-2 py-1 text-[10px] text-[#8b96a3] transition hover:border-[#2c353e] hover:text-[#e6ebf0] disabled:opacity-50"
+              className="inline-flex items-center gap-1 rounded-[2px] border border-[#1f242d] bg-[#0c0f14] px-2 py-1 text-[10px] text-[#8b949e] transition hover:border-[#2d3440] hover:text-[#e6edf3] disabled:opacity-50"
               title="Sync all pool Deposit & Withdrawal logs uniformly"
               aria-label="Sync pool state"
             >
@@ -475,10 +475,10 @@ export function DepositTab({
 
       {/* Explicit note when local Anvil RPC is selected on a public HTTPS origin */}
       {poolState.status === 'local-rpc-paused' && (
-        <p className="font-mono text-[11px] leading-relaxed text-[#8b96a3]">
-          Local Anvil RPC (<code className="text-[#b4bec8]">127.0.0.1:8545</code>) is for local
-          runs (<code className="text-[#b4bec8]">localhost:4173</code>). Click{' '}
-          <strong className="font-medium text-[#d1d8e0]">Sync</strong> to query manually.
+        <p className="font-mono text-[11px] leading-relaxed text-[#8b949e]">
+          Local Anvil RPC (<code className="text-[#c9d1d9]">127.0.0.1:8545</code>) paused on public
+          origin. Click <strong className="font-medium text-[#e6edf3]">Sync</strong> to query
+          manually.
         </p>
       )}
 
@@ -495,7 +495,7 @@ export function DepositTab({
                 type="button"
                 onClick={() => void wallet.connect()}
                 disabled={wallet.isConnecting}
-                className="h-11 w-full rounded-[3px] bg-[#10b981] font-mono text-xs font-semibold uppercase tracking-wider text-[#06100c] transition hover:bg-[#34d399] disabled:opacity-50"
+                className="h-11 w-full rounded-[3px] bg-[#3b82f6] font-mono text-xs font-semibold uppercase tracking-wider text-white transition hover:bg-[#2563eb] disabled:opacity-50"
               >
                 {wallet.isConnecting ? 'Connecting…' : 'Connect Wallet'}
               </button>
@@ -504,7 +504,7 @@ export function DepositTab({
                   type="button"
                   onClick={() => void handleGenerateNote()}
                   disabled={isGenerating}
-                  className="font-mono text-[11px] text-[#64707c] underline decoration-[#2a323b] underline-offset-2 transition hover:text-[#b4bec8]"
+                  className="font-mono text-[11px] text-[#8b949e] underline decoration-[#2d3440] underline-offset-2 transition hover:text-[#58a6ff]"
                 >
                   {isGenerating ? 'Generating note…' : 'Generate note offline without connecting'}
                 </button>
@@ -515,20 +515,20 @@ export function DepositTab({
               type="button"
               onClick={() => void handleGenerateNote()}
               disabled={isGenerating || deployment.alphaLocked}
-              className="h-11 w-full rounded-[3px] bg-[#10b981] font-mono text-xs font-semibold uppercase tracking-wider text-[#06100c] transition hover:bg-[#34d399] disabled:cursor-not-allowed disabled:bg-[#1a2026] disabled:text-[#5c6670]"
+              className="h-11 w-full rounded-[3px] bg-[#3b82f6] font-mono text-xs font-semibold uppercase tracking-wider text-white transition hover:bg-[#2563eb] disabled:cursor-not-allowed disabled:bg-[#181d24] disabled:text-[#636c76]"
             >
               {isGenerating ? 'Generating Note…' : `Generate Note & Deposit (${denomCfg.label})`}
             </button>
           )}
         </div>
       ) : (
-        <div className="space-y-3 rounded-[3px] border border-[#1e242a] bg-[#0b0e10] p-3.5">
+        <div className="space-y-3 rounded-[3px] border border-[#1f242d] bg-[#0c0f14] p-3.5">
           <div className="flex items-center justify-between font-mono text-[11px]">
-            <span className="uppercase tracking-wider text-[#34d399]">Backup Secret Note</span>
-            <span className="text-[#5c6670]">Sole withdrawal key</span>
+            <span className="uppercase tracking-wider text-[#e6edf3]">Backup Secret Note</span>
+            <span className="text-[#636c76]">Sole withdrawal key</span>
           </div>
 
-          <div className="rounded-[2px] border border-[#1e242a] bg-[#090b0c] p-2.5 font-mono text-[11px] leading-relaxed break-all text-[#d1d8e0] select-all">
+          <div className="rounded-[2px] border border-[#1f242d] bg-[#0a0c10] p-2.5 font-mono text-[11px] leading-relaxed break-all text-[#c9d1d9] select-all">
             {note.raw}
           </div>
 
@@ -537,12 +537,12 @@ export function DepositTab({
             <button
               type="button"
               onClick={() => void handleCopyNote()}
-              className="flex h-8 items-center justify-center gap-1.5 rounded-[2px] border border-[#1e242a] bg-[#0f1215] px-2 text-[#d1d8e0] transition hover:border-[#2c353e] hover:text-white"
+              className="flex h-8 items-center justify-center gap-1.5 rounded-[2px] border border-[#1f242d] bg-[#101318] px-2 text-[#c9d1d9] transition hover:border-[#2d3440] hover:text-[#e6edf3]"
             >
               {copied ? (
                 <>
-                  <Check className="h-3 w-3 text-[#34d399]" />
-                  <span className="text-[#34d399]">Copied</span>
+                  <Check className="h-3 w-3 text-[#58a6ff]" />
+                  <span className="text-[#58a6ff]">Copied</span>
                 </>
               ) : (
                 <>
@@ -557,8 +557,8 @@ export function DepositTab({
               onClick={() => setShowEncryptBox((v) => !v)}
               className={`flex h-8 items-center justify-center gap-1.5 rounded-[2px] border px-2 transition ${
                 showEncryptBox || downloadedEncrypted
-                  ? 'border-[#10b981]/60 bg-[#10b981]/10 text-[#34d399]'
-                  : 'border-[#1e242a] bg-[#0f1215] text-[#d1d8e0] hover:border-[#2c353e]'
+                  ? 'border-[#3b82f6]/60 bg-[#3b82f6]/10 text-[#58a6ff]'
+                  : 'border-[#1f242d] bg-[#101318] text-[#c9d1d9] hover:border-[#2d3440]'
               }`}
               title="Download AES-256-GCM encrypted backup (PBKDF2 600k)"
             >
@@ -569,7 +569,7 @@ export function DepositTab({
             <button
               type="button"
               onClick={handleDownloadPlaintextNote}
-              className="flex h-8 items-center justify-center gap-1.5 rounded-[2px] border border-[#1e242a] bg-[#0f1215] px-2 text-[#8b96a3] transition hover:border-[#2c353e] hover:text-[#e6ebf0]"
+              className="flex h-8 items-center justify-center gap-1.5 rounded-[2px] border border-[#1f242d] bg-[#101318] px-2 text-[#8b949e] transition hover:border-[#2d3440] hover:text-[#e6edf3]"
               title="Download plaintext zerocurve-note.txt"
             >
               {downloadedPlaintext ? (
@@ -588,8 +588,8 @@ export function DepositTab({
 
           {/* Inline AES-256-GCM encrypted backup box (Audit PRIV-WEB-05, UI-02, B-10) */}
           {showEncryptBox && (
-            <div className="space-y-2 rounded-[2px] border border-[#1e242a] bg-[#090b0c] p-2.5">
-              <div className="flex items-center justify-between font-mono text-[10px] text-[#64707c]">
+            <div className="space-y-2 rounded-[2px] border border-[#1f242d] bg-[#0a0c10] p-2.5">
+              <div className="flex items-center justify-between font-mono text-[10px] text-[#636c76]">
                 <span>PBKDF2-SHA256 (600k) · AES-256-GCM</span>
                 <span>zerocurve-backup.enc.json</span>
               </div>
@@ -607,7 +607,7 @@ export function DepositTab({
                 autoCapitalize="off"
                 data-1p-ignore="true"
                 data-lpignore="true"
-                className="zc-input h-8 w-full rounded-[2px] px-2.5 font-mono text-xs text-[#e6ebf0] placeholder:text-[#5c6670]"
+                className="zc-input h-8 w-full rounded-[2px] px-2.5 font-mono text-xs text-[#e6edf3] placeholder:text-[#525b66]"
               />
               <div className="flex gap-1.5">
                 <input
@@ -624,7 +624,7 @@ export function DepositTab({
                   autoCapitalize="off"
                   data-1p-ignore="true"
                   data-lpignore="true"
-                  className="zc-input h-8 flex-1 rounded-[2px] px-2.5 font-mono text-xs text-[#e6ebf0] placeholder:text-[#5c6670]"
+                  className="zc-input h-8 flex-1 rounded-[2px] px-2.5 font-mono text-xs text-[#e6edf3] placeholder:text-[#525b66]"
                 />
                 <button
                   type="button"
@@ -634,7 +634,7 @@ export function DepositTab({
                     backupPassphrase.length < 8 ||
                     backupPassphrase !== confirmPassphrase
                   }
-                  className="h-8 rounded-[2px] border border-[#10b981]/60 bg-[#10b981]/15 px-3 font-mono text-[11px] font-medium text-[#34d399] transition hover:bg-[#10b981]/25 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="h-8 rounded-[2px] border border-[#3b82f6]/60 bg-[#3b82f6]/15 px-3 font-mono text-[11px] font-medium text-[#58a6ff] transition hover:bg-[#3b82f6]/25 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   {isEncrypting ? '…' : 'Save'}
                 </button>
@@ -653,7 +653,7 @@ export function DepositTab({
               <button
                 type="button"
                 onClick={() => void clearClipboardNow()}
-                className="underline hover:text-[#e6ebf0]"
+                className="underline hover:text-[#e6edf3]"
               >
                 Clear now
               </button>
@@ -666,7 +666,7 @@ export function DepositTab({
               <button
                 type="button"
                 onClick={() => void clearClipboardNow()}
-                className="shrink-0 underline hover:text-[#e6ebf0]"
+                className="shrink-0 underline hover:text-[#e6edf3]"
               >
                 Clear now
               </button>
@@ -674,18 +674,18 @@ export function DepositTab({
           )}
 
           {clipboardClearedMsg && (
-            <p className="font-mono text-[11px] text-[#34d399]">Clipboard cleared.</p>
+            <p className="font-mono text-[11px] text-[#58a6ff]">Clipboard cleared.</p>
           )}
 
           {/* Mandatory backup confirmation */}
-          <label className="flex cursor-pointer items-start gap-2 pt-0.5 text-xs text-[#b4bec8] select-none">
+          <label className="flex cursor-pointer items-start gap-2 pt-0.5 text-xs text-[#c9d1d9] select-none">
             <input
               type="checkbox"
               checked={backupConfirmed}
               onChange={(e) => setBackupConfirmed(e.target.checked)}
-              className="mt-0.5 h-3.5 w-3.5 rounded-[2px] border-[#2c353e] bg-[#090b0c] accent-[#10b981]"
+              className="mt-0.5 h-3.5 w-3.5 rounded-[2px] border-[#2d3440] bg-[#0a0c10] accent-[#3b82f6]"
             />
-            <span>I have backed up this secret note offline. Lost notes cannot be recovered.</span>
+            <span>I saved this note offline. Lost notes cannot be recovered.</span>
           </label>
 
           {/* Submit row */}
@@ -694,7 +694,7 @@ export function DepositTab({
               type="button"
               onClick={() => void handleGenerateNote()}
               disabled={txStage === 'signing' || txStage === 'confirming'}
-              className="h-10 rounded-[3px] border border-[#1e242a] bg-[#0f1215] px-3 font-mono text-xs text-[#8b96a3] transition hover:border-[#2c353e] hover:text-[#e6ebf0] disabled:opacity-40"
+              className="h-10 rounded-[3px] border border-[#1f242d] bg-[#101318] px-3 font-mono text-xs text-[#8b949e] transition hover:border-[#2d3440] hover:text-[#e6edf3] disabled:opacity-40"
             >
               New
             </button>
@@ -709,7 +709,7 @@ export function DepositTab({
                 txStage === 'confirming' ||
                 txStage === 'confirmed'
               }
-              className="h-10 flex-1 rounded-[3px] bg-[#10b981] px-4 font-mono text-xs font-semibold uppercase tracking-wider text-[#06100c] transition hover:bg-[#34d399] disabled:cursor-not-allowed disabled:bg-[#1a2026] disabled:text-[#5c6670]"
+              className="h-10 flex-1 rounded-[3px] bg-[#3b82f6] px-4 font-mono text-xs font-semibold uppercase tracking-wider text-white transition hover:bg-[#2563eb] disabled:cursor-not-allowed disabled:bg-[#181d24] disabled:text-[#636c76]"
             >
               {txStage === 'signing' && 'Confirm in Wallet…'}
               {txStage === 'confirming' && 'Confirming on L1…'}
@@ -737,8 +737,8 @@ export function DepositTab({
 
       {/* Confirmed Receipt (Audit PRIV-WEB-06: Explorer link gated) */}
       {receipt && (
-        <div className="space-y-1.5 rounded-[3px] border border-[#10b981]/40 bg-[#0b1310] p-3 font-mono text-[11px]">
-          <div className="flex items-center justify-between text-[#34d399]">
+        <div className="space-y-1.5 rounded-[3px] border border-[#3b82f6]/35 bg-[#0c111a] p-3 font-mono text-[11px]">
+          <div className="flex items-center justify-between text-[#58a6ff]">
             <span>Deposit Confirmed</span>
             <span>
               {receipt.leafIndex !== null ? `Leaf #${receipt.leafIndex}` : 'Recorded'} · Block{' '}
@@ -746,7 +746,7 @@ export function DepositTab({
             </span>
           </div>
 
-          <div className="flex items-center justify-between gap-2 text-[#8b96a3]">
+          <div className="flex items-center justify-between gap-2 text-[#8b949e]">
             <span>Tx:</span>
             <div className="flex items-center gap-2">
               {deployment.explorerUrl && (deployment.enableExplorerLinks || revealExplorerLink) ? (
@@ -754,7 +754,7 @@ export function DepositTab({
                   href={`${deployment.explorerUrl}/tx/${receipt.txHash}`}
                   target="_blank"
                   rel="noreferrer noopener"
-                  className="inline-flex items-center gap-1 text-[#34d399] hover:underline"
+                  className="inline-flex items-center gap-1 text-[#58a6ff] hover:underline"
                 >
                   <span>
                     {receipt.txHash.slice(0, 10)}…{receipt.txHash.slice(-8)}
@@ -762,7 +762,7 @@ export function DepositTab({
                   <ExternalLink className="h-3 w-3" />
                 </a>
               ) : (
-                <span className="text-[#d1d8e0]">
+                <span className="text-[#c9d1d9]">
                   {receipt.txHash.slice(0, 10)}…{receipt.txHash.slice(-8)}
                 </span>
               )}
@@ -774,21 +774,21 @@ export function DepositTab({
                     setTimeout(() => setTxHashCopied(false), 2000);
                   });
                 }}
-                className="text-[#64707c] hover:text-[#e6ebf0]"
+                className="text-[#636c76] hover:text-[#e6edf3]"
                 title="Copy tx hash"
               >
-                {txHashCopied ? <Check className="h-3 w-3 text-[#34d399]" /> : <Copy className="h-3 w-3" />}
+                {txHashCopied ? <Check className="h-3 w-3 text-[#58a6ff]" /> : <Copy className="h-3 w-3" />}
               </button>
             </div>
           </div>
 
           {deployment.explorerUrl && !deployment.enableExplorerLinks && !revealExplorerLink && (
-            <div className="flex items-center justify-between gap-2 pt-1 text-[10px] text-[#8b96a3]">
-              <span>Explorer link hidden to avoid IP/cookie correlation.</span>
+            <div className="flex items-center justify-between gap-2 pt-1 text-[10px] text-[#8b949e]">
+              <span>Explorer link hidden for privacy.</span>
               <button
                 type="button"
                 onClick={() => setRevealExplorerLink(true)}
-                className="text-[#c99b4f] underline hover:text-[#e6ebf0]"
+                className="text-[#c99b4f] underline hover:text-[#e6edf3]"
               >
                 Reveal
               </button>

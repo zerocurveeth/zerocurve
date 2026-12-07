@@ -15,6 +15,7 @@ import html
 import os
 import posixpath
 import re
+import secrets
 import shutil
 import sys
 from dataclasses import dataclass
@@ -92,8 +93,12 @@ Cryptographers, FRI/STARK researchers, and EVM/Yul auditors are invited to attem
 | --- | --- | --- |
 | **ZK-STARK Specification** | Exact wire format, KoalaBear constants, Poseidon2 AIR & soundness bounds | [SPEC-ZK.md](SPEC-ZK.md) |
 | **Technical Whitepaper** | Full math, 3-layer ZK proof sketch, BCIKS20 bounds & Sepolia benchmarks | [ZEROCURVE_PAPER.md](docs/paper/ZEROCURVE_PAPER.md) |
+| **Privacy Research Dossier** | Tornado Cash, post-quantum ZK, deanonymization & late-2026 `ethresear.ch` frontier | [PRIVACY_RESEARCH_DOSSIER.md](docs/research/PRIVACY_RESEARCH_DOSSIER.md) |
 | **Threat Model** | Adversary model, assumptions & mandatory pre-mainnet security gates | [THREAT_MODEL.md](docs/THREAT_MODEL.md) |
-| **Audit Hub (zerocurve.org)** | Complete audit overview & verification matrix (`28/28` internal closed) | [zerocurve.org/audits.html](https://zerocurve.org/audits.html) |
+| **Audit Hub (zerocurve.org)** | Complete audit overview & verification matrix | [zerocurve.org/audits.html](https://zerocurve.org/audits.html) |
+| **Round 2 Red-Team Audit** | Adversarial review of `5/7/34/20` contracts, prover, relayer & browser privacy (`R2-01..R2-10`) | [REDTEAM_ROUND2.md](docs/audits/REDTEAM_ROUND2.md) |
+| **Blue-Team Defense Audit** | Defense-in-depth review across L1 gas resilience, relayer liveness, browser & OpSec (`B-01..B-17`) | [BLUETEAM_AUDIT.md](docs/audits/BLUETEAM_AUDIT.md) |
+| **Browser UI/UX QA Audit** | Playwright E2E browser audit against Anvil, live relayer & WASM Web Worker (`UI-01..UI-14`) | [UI_UX_AUDIT.md](docs/audits/UI_UX_AUDIT.md) |
 | **Live Sepolia Verification** | `5/7/34/20` deployment ledger, 5/5 Sourcify `exact_match`, 7/7 withdrawals & reverts | [SEPOLIA_LIVE_VERIFICATION.md](docs/audits/SEPOLIA_LIVE_VERIFICATION.md) |
 | **Deep Fuzz & Invariants** | `42,500+` automated fuzz, wire-mutation & stateful invariant runs (`0` bugs) | [DEEP_FUZZ_REPORT.md](docs/audits/DEEP_FUZZ_REPORT.md) |
 | **Final Re-Audit Sign-Off** | Wave 2B independent re-audit confirming all findings closed | [FINAL_REAUDIT_SIGNOFF.md](docs/audits/FINAL_REAUDIT_SIGNOFF.md) |
@@ -128,7 +133,7 @@ class SectionSpec:
 SECTIONS: List[SectionSpec] = [
     SectionSpec("Getting Started"),
     SectionSpec("Cryptography & Protocol"),
-    SectionSpec("Security Audits", badge="28/28 Closed"),
+    SectionSpec("Security Audits"),
 ]
 
 PAGES: List[PageSpec] = [
@@ -198,7 +203,35 @@ PAGES: List[PageSpec] = [
         src_path="docs/THREAT_MODEL.md",
         description="ZeroCurve threat model, cryptographic assumptions, adversary capabilities, and pre-mainnet security gates.",
     ),
-    # Security Audits (28/28 Closed)
+    PageSpec(
+        section="Cryptography & Protocol",
+        nav_title="Privacy Research Dossier",
+        out_path="research-dossier.html",
+        src_path="docs/research/PRIVACY_RESEARCH_DOSSIER.md",
+        description="Research dossier covering Tornado Cash, Ethereum privacy pools, post-quantum and AI-resistant ZK cryptography, deanonymization literature, and late-2026 ethresear.ch frontier.",
+    ),
+    # Security Audits
+    PageSpec(
+        section="Security Audits",
+        nav_title="Round 2 Red-Team Audit",
+        out_path="audits/redteam-round2.html",
+        src_path="docs/audits/REDTEAM_ROUND2.md",
+        description="Independent Round 2 red-team security audit of the hardened 5/7/34/20 ZeroCurve contracts, prover, relayer, and browser client.",
+    ),
+    PageSpec(
+        section="Security Audits",
+        nav_title="Blue-Team Defense Audit",
+        out_path="audits/blueteam-audit.html",
+        src_path="docs/audits/BLUETEAM_AUDIT.md",
+        description="Independent blue-team defense-in-depth audit covering L1 gas resilience, relayer liveness, hostile RPC/relayer defenses, static renderers, and OpSec.",
+    ),
+    PageSpec(
+        section="Security Audits",
+        nav_title="Browser UI/UX QA Audit",
+        out_path="audits/ui-ux-audit.html",
+        src_path="docs/audits/UI_UX_AUDIT.md",
+        description="End-to-end real-browser Playwright UI/UX and functional QA audit of the ZeroCurve web client against Anvil, relayer, and WASM proving.",
+    ),
     PageSpec(
         section="Security Audits",
         nav_title="Live Sepolia Verification",
@@ -750,15 +783,20 @@ def render_math(expr: str, display: bool = False) -> str:
 # ---------------------------------------------------------------------------
 
 def slugify(text: str) -> str:
-    # Strip markdown formatting & inline code backticks
+    # Strip markdown formatting & inline code backticks (GFM-compatible heading slug)
     plain = re.sub(r"`([^`]+)`", r"\1", text)
     plain = re.sub(r"\$\$?([^$]+)\$\$?", r"\1", plain)
     plain = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", plain)
     plain = re.sub(r"[*_~]", "", plain)
     plain = plain.lower().strip()
-    plain = re.sub(r"[^a-z0-9\s-]", "", plain)
-    plain = re.sub(r"[\s-]+", "-", plain).strip("-")
-    return plain or "section"
+    out: List[str] = []
+    for ch in plain:
+        if ch == " ":
+            out.append("-")
+        elif ch == "-" or ch.isalnum():
+            out.append(ch)
+    slug = "".join(out).strip("-")
+    return slug or "section"
 
 
 def strip_md_to_plain(text: str) -> str:
@@ -859,10 +897,16 @@ class MarkdownRenderer:
     def resolve_href(self, href: str) -> Tuple[str, bool]:
         """Resolve a markdown link href -> (final_href, is_external)."""
         href = href.strip()
-        if href.startswith(("http://", "https://", "mailto:")):
-            return href, True
         if href.startswith("#"):
             return href, False
+
+        # Explicit URL scheme allowlist (reject javascript:, vbscript:, data:, etc.)
+        m_scheme = re.match(r"^([a-zA-Z][a-zA-Z0-9+.-]*):", href)
+        if m_scheme:
+            scheme = m_scheme.group(1).lower()
+            if scheme in ("http", "https", "mailto"):
+                return href, True
+            return "#", False
 
         # Split fragment
         if "#" in href:
@@ -876,6 +920,8 @@ class MarkdownRenderer:
         repo_rel = posixpath.normpath(posixpath.join(src_dir, path_part))
         if repo_rel.startswith("./"):
             repo_rel = repo_rel[2:]
+        if repo_rel == ".." or repo_rel.startswith("../"):
+            return "#", False
 
         if repo_rel in SRC_TO_OUT:
             target_out = SRC_TO_OUT[repo_rel]
@@ -888,9 +934,10 @@ class MarkdownRenderer:
 
     def render_inline(self, text: str) -> str:
         placeholders: Dict[str, str] = {}
+        token_prefix = f"\x00ZC{secrets.token_hex(6)}_"
 
         def stash(val: str) -> str:
-            key = f"\x00PH{len(placeholders)}\x00"
+            key = f"{token_prefix}{len(placeholders)}\x00"
             placeholders[key] = val
             return key
 
@@ -926,7 +973,7 @@ class MarkdownRenderer:
 
         # 5. Restore placeholders (multi-pass for nested links containing code/math)
         for _ in range(3):
-            if "\x00PH" not in out:
+            if token_prefix not in out:
                 break
             for k, v in placeholders.items():
                 if k in out:
@@ -1241,7 +1288,11 @@ class MarkdownRenderer:
 
         def align_attr(idx: int) -> str:
             a = aligns[idx] if idx < len(aligns) else "left"
-            return f' style="text-align:{a}"' if a != "left" else ""
+            if a == "center":
+                return ' class="ta-center"'
+            if a == "right":
+                return ' class="ta-right"'
+            return ""
 
         th_cells = "".join(
             f"<th{align_attr(idx)}>{self.render_inline(headers[idx] if idx < len(headers) else '')}</th>"
@@ -1269,47 +1320,56 @@ class MarkdownRenderer:
 # ---------------------------------------------------------------------------
 
 FAVICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
-  <rect width="32" height="32" rx="7" fill="#0a0c10"/>
-  <rect x="1" y="1" width="30" height="30" rx="6" stroke="#161b22" stroke-width="1.5"/>
-  <path d="M9 9.5H23L10 22.5H23" stroke="#10b981" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="23" cy="9.5" r="2.2" fill="#22d3ee"/>
-  <circle cx="9" cy="22.5" r="2.2" fill="#10b981"/>
+  <rect width="32" height="32" rx="4" fill="#0a0c10"/>
+  <rect x="1" y="1" width="30" height="30" rx="3" stroke="#1f242d" stroke-width="1.5"/>
+  <path d="M9 9.5H23L10 22.5H23" stroke="#58a6ff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="23" cy="9.5" r="2.1" fill="#e6edf3"/>
+  <circle cx="9" cy="22.5" r="2.1" fill="#3b82f6"/>
 </svg>
 """
 
-LOGO_MARK_SVG = """<svg class="brand-mark" width="24" height="24" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-  <rect x="1" y="1" width="30" height="30" rx="7" fill="#0d131a" stroke="#1f2937" stroke-width="1.5"/>
-  <path d="M9 10H23L10 22H23" stroke="#10b981" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="23" cy="10" r="2.1" fill="#22d3ee"/>
-  <circle cx="9" cy="22" r="2.1" fill="#10b981"/>
+LOGO_MARK_SVG = """<svg class="brand-mark" width="22" height="22" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+  <rect x="1" y="1" width="30" height="30" rx="4" fill="#101318" stroke="#1f242d" stroke-width="1.5"/>
+  <path d="M9 10H23L10 22H23" stroke="#58a6ff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="23" cy="10" r="2.1" fill="#e6edf3"/>
+  <circle cx="9" cy="22" r="2.1" fill="#3b82f6"/>
 </svg>"""
 
-STYLESHEET = """/* ZeroCurve Docs — Pure Static, Zero-JS, Tor-Browser-Safest Cypherpunk GitDoc Theme */
+CANARY_SVG = (
+    '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
+    '<path fill="currentColor" fill-rule="evenodd" d="M12.2 6.6C13.4 3.6 17.8 3.6 19 6l3 .9-3 1.4'
+    'c-.6 1.1.2 4.7-2.6 6.9-1.8 1.3-4.4 1.4-6.6.9L2.2 19.2l1.2-2.4-1.4.1 5.4-4.3c2-2.4 3.6-4.4 '
+    '4.8-6Zm4.3-1.2a0.75 0.75 0 1 0 0 1.5a0.75 0.75 0 1 0 0-1.5Z"/>'
+    '<path fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="square" '
+    'd="M12.4 16l-1 4.1M14.6 15.8l.6 4.3M9.2 20.2h8.4"/>'
+    "</svg>"
+)
+
+STYLESHEET = """/* ZeroCurve Docs — Pure Static, Zero-JS, Tor-Browser-Safest Technical Manual Theme */
 :root {
   --bg: #0a0c10;
-  --bg-elev: #0e1218;
-  --bg-code: #0d1117;
-  --bg-card: #0d1117;
-  --bg-hover: rgba(255, 255, 255, 0.035);
-  --border: #161b22;
-  --border-strong: #242c37;
+  --panel: #101318;
+  --panel-alt: #141920;
+  --bg-hover: rgba(255, 255, 255, 0.03);
+  --border: #1f242d;
+  --border-strong: #2d3542;
   --text: #e6edf3;
   --text-secondary: #c9d1d9;
   --text-muted: #8b949e;
   --text-dim: #6e7681;
-  --emerald: #10b981;
-  --emerald-bright: #34d399;
-  --emerald-soft: rgba(16, 185, 129, 0.12);
-  --emerald-border: rgba(16, 185, 129, 0.35);
-  --cyan: #22d3ee;
-  --cyan-soft: rgba(34, 211, 238, 0.10);
-  --cyan-border: rgba(34, 211, 238, 0.32);
-  --amber: #f59e0b;
-  --amber-soft: rgba(245, 158, 11, 0.09);
-  --amber-border: rgba(245, 158, 11, 0.40);
-  --topbar-h: 58px;
+  --blue: #58a6ff;
+  --blue-hover: #79b8ff;
+  --blue-border: #3b82f6;
+  --blue-soft: rgba(59, 130, 246, 0.09);
+  --blue-soft-hover: rgba(59, 130, 246, 0.16);
+  --blue-border-soft: rgba(59, 130, 246, 0.35);
+  --warn: #d29922;
+  --warn-soft: rgba(210, 153, 34, 0.07);
+  --warn-border: rgba(210, 153, 34, 0.25);
+  --topbar-h: 54px;
   --sidebar-w: 272px;
   --toc-w: 244px;
+  --radius: 4px;
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", "Liberation Sans", sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", "DejaVu Sans Mono", monospace;
   --font-math: Cambria, "STIX Two Math", "Latin Modern Math", "DejaVu Serif", Georgia, serif;
@@ -1324,7 +1384,7 @@ html {
   color: var(--text);
   font-family: var(--font-sans);
   font-size: 15px;
-  line-height: 1.65;
+  line-height: 1.68;
   -webkit-text-size-adjust: 100%;
   scroll-behavior: smooth;
 }
@@ -1336,19 +1396,24 @@ body {
   min-height: 100vh;
 }
 
+::selection {
+  background: rgba(59, 130, 246, 0.25);
+  color: var(--text);
+}
+
 a {
-  color: var(--cyan);
+  color: var(--blue);
   text-decoration: none;
 }
 
 a:hover {
-  color: var(--emerald-bright);
+  color: var(--blue-hover);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 
 :focus-visible {
-  outline: 2px solid var(--cyan);
+  outline: 2px solid var(--blue-border);
   outline-offset: 2px;
 }
 
@@ -1357,8 +1422,8 @@ a:hover {
   position: absolute;
   left: -9999px;
   top: 0;
-  background: var(--emerald);
-  color: #04120d;
+  background: var(--blue-border);
+  color: #ffffff;
   font-weight: 600;
   padding: 8px 14px;
   z-index: 200;
@@ -1366,7 +1431,7 @@ a:hover {
 .skip-link:focus {
   left: 12px;
   top: 10px;
-  border-radius: 6px;
+  border-radius: var(--radius);
 }
 
 /* ---------------- Top Bar ---------------- */
@@ -1375,7 +1440,7 @@ a:hover {
   top: 0;
   z-index: 100;
   height: var(--topbar-h);
-  background: rgba(10, 12, 16, 0.94);
+  background: rgba(10, 12, 16, 0.96);
   border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
@@ -1394,11 +1459,12 @@ a:hover {
 .brand-link {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   color: var(--text);
+  font-family: var(--font-mono);
   font-weight: 700;
-  font-size: 1rem;
-  letter-spacing: -0.015em;
+  font-size: 0.94rem;
+  letter-spacing: -0.02em;
   white-space: nowrap;
 }
 .brand-link:hover {
@@ -1411,18 +1477,6 @@ a:hover {
   display: block;
 }
 
-.version-pill {
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: var(--emerald-bright);
-  background: var(--emerald-soft);
-  border: 1px solid var(--emerald-border);
-  padding: 2px 8px;
-  border-radius: 999px;
-  white-space: nowrap;
-}
-
 .topbar-nav {
   display: flex;
   align-items: center;
@@ -1432,10 +1486,11 @@ a:hover {
 
 .topbar-link {
   color: var(--text-muted);
-  font-size: 0.88rem;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
   font-weight: 500;
-  padding: 6px 11px;
-  border-radius: 6px;
+  padding: 6px 10px;
+  border-radius: var(--radius);
   white-space: nowrap;
   transition: color 0.12s ease, background 0.12s ease;
 }
@@ -1446,18 +1501,22 @@ a:hover {
 }
 
 .topbar-cta {
-  color: #041510;
-  background: linear-gradient(135deg, var(--emerald), var(--cyan));
-  font-size: 0.85rem;
-  font-weight: 700;
-  padding: 6px 13px;
-  border-radius: 7px;
+  color: var(--blue);
+  background: var(--blue-soft);
+  border: 1px solid var(--blue-border);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 5px 11px;
+  border-radius: var(--radius);
   white-space: nowrap;
   margin-left: 4px;
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
 }
 .topbar-cta:hover {
-  color: #020c09;
-  filter: brightness(1.08);
+  color: var(--text);
+  background: var(--blue-soft-hover);
+  border-color: var(--blue);
   text-decoration: none;
 }
 
@@ -1465,7 +1524,7 @@ a:hover {
 .mobile-nav-bar {
   display: none;
   border-bottom: 1px solid var(--border);
-  background: var(--bg-elev);
+  background: var(--panel);
 }
 
 .mobile-nav-details > summary {
@@ -1476,7 +1535,7 @@ a:hover {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  font-size: 0.88rem;
+  font-size: 0.86rem;
   font-weight: 600;
   color: var(--text);
   user-select: none;
@@ -1496,7 +1555,7 @@ a:hover {
   font-weight: 500;
 }
 .mobile-nav-current {
-  color: var(--emerald-bright);
+  color: var(--blue);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1517,7 +1576,7 @@ a:hover {
   background: var(--bg);
 }
 
-/* ---------------- 3-Column GitBook Shell ---------------- */
+/* ---------------- 3-Column Technical Manual Shell ---------------- */
 .doc-shell {
   display: grid;
   grid-template-columns: var(--sidebar-w) minmax(0, 1fr) var(--toc-w);
@@ -1555,7 +1614,8 @@ a:hover {
 }
 
 .nav-group-title {
-  font-size: 0.72rem;
+  font-family: var(--font-mono);
+  font-size: 0.71rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -1566,11 +1626,11 @@ a:hover {
   font-family: var(--font-mono);
   font-size: 0.65rem;
   font-weight: 600;
-  color: var(--emerald-bright);
-  background: var(--emerald-soft);
-  border: 1px solid var(--emerald-border);
+  color: var(--text-muted);
+  background: var(--panel);
+  border: 1px solid var(--border);
   padding: 1px 6px;
-  border-radius: 999px;
+  border-radius: var(--radius);
   white-space: nowrap;
 }
 
@@ -1586,13 +1646,13 @@ a:hover {
 
 .nav-link {
   display: block;
-  padding: 7px 11px;
-  border-radius: 6px;
+  padding: 6px 11px;
+  border-radius: var(--radius);
   border-left: 2px solid transparent;
-  font-size: 0.89rem;
+  font-size: 0.87rem;
   font-weight: 450;
   color: var(--text-secondary);
-  line-height: 1.35;
+  line-height: 1.38;
   transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
 }
 
@@ -1603,9 +1663,9 @@ a:hover {
 }
 
 .nav-link.active {
-  background: var(--emerald-soft);
-  border-left-color: var(--emerald);
-  color: var(--cyan);
+  background: var(--blue-soft);
+  border-left-color: var(--blue-border);
+  color: var(--blue);
   font-weight: 600;
 }
 
@@ -1616,16 +1676,7 @@ a:hover {
   font-family: var(--font-mono);
   font-size: 0.72rem;
   color: var(--text-dim);
-  line-height: 1.5;
-}
-.sidebar-footer .opsec-dot {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--emerald);
-  margin-right: 6px;
-  vertical-align: middle;
+  line-height: 1.55;
 }
 
 /* ---------------- Center Content Pane ---------------- */
@@ -1655,10 +1706,12 @@ a:hover {
   display: inline-flex;
   align-items: center;
   gap: 7px;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
   color: var(--text-muted);
 }
 .breadcrumb-section {
-  color: var(--emerald-bright);
+  color: var(--text-secondary);
   font-weight: 600;
 }
 .breadcrumb-sep {
@@ -1669,14 +1722,14 @@ a:hover {
   font-family: var(--font-mono);
   font-size: 0.74rem;
   color: var(--text-muted);
-  background: var(--bg-code);
+  background: var(--panel);
   border: 1px solid var(--border);
   padding: 2px 8px;
-  border-radius: 5px;
+  border-radius: var(--radius);
 }
 .source-chip:hover {
-  color: var(--cyan);
-  border-color: var(--cyan-border);
+  color: var(--blue);
+  border-color: var(--blue-border-soft);
   text-decoration: none;
 }
 
@@ -1684,15 +1737,16 @@ a:hover {
 .mobile-toc {
   display: none;
   margin: 0 0 22px;
-  background: var(--bg-elev);
+  background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
 }
 .mobile-toc > summary {
   list-style: none;
   cursor: pointer;
   padding: 10px 14px;
-  font-size: 0.8rem;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -1724,29 +1778,29 @@ a:hover {
 }
 
 .doc-article h1 {
-  font-size: 1.92rem;
+  font-size: 1.88rem;
   margin: 0 0 18px;
   padding-bottom: 14px;
   border-bottom: 1px solid var(--border);
 }
 
 .doc-article h2 {
-  font-size: 1.38rem;
+  font-size: 1.34rem;
   margin: 38px 0 14px;
   padding-bottom: 8px;
   border-bottom: 1px solid var(--border);
 }
 
 .doc-article h3 {
-  font-size: 1.12rem;
+  font-size: 1.1rem;
   margin: 26px 0 10px;
-  color: #e6edf3;
+  color: var(--text);
 }
 
 .doc-article h4 {
-  font-size: 0.98rem;
+  font-size: 0.96rem;
   margin: 20px 0 8px;
-  color: var(--emerald-bright);
+  color: var(--text-secondary);
 }
 
 .heading-anchor {
@@ -1762,7 +1816,7 @@ a:hover {
 .doc-article h4:hover .heading-anchor,
 .heading-anchor:focus {
   opacity: 1;
-  color: var(--emerald);
+  color: var(--blue);
   text-decoration: none;
 }
 
@@ -1772,7 +1826,7 @@ a:hover {
 }
 
 .doc-article strong {
-  color: #f3f7fb;
+  color: #f0f6fc;
   font-weight: 650;
 }
 
@@ -1825,9 +1879,9 @@ a:hover {
   top: 4px;
   width: 16px;
   height: 16px;
-  border-radius: 4px;
+  border-radius: 3px;
   border: 1.5px solid var(--border-strong);
-  background: var(--bg-code);
+  background: var(--panel);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1837,47 +1891,50 @@ a:hover {
 }
 
 .task-box.task-checked {
-  border-color: var(--emerald);
-  background: var(--emerald-soft);
-  color: var(--emerald-bright);
+  border-color: var(--blue-border);
+  background: var(--blue-soft);
+  color: var(--blue);
 }
 
 /* Callouts & Blockquotes */
 .callout {
   margin: 18px 0;
   padding: 14px 18px;
-  border-left: 3px solid var(--border-strong);
-  background: var(--bg-elev);
-  border-radius: 0 8px 8px 0;
+  border-left: 2px solid var(--border-strong);
+  background: var(--panel);
+  border-top: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 0 var(--radius) var(--radius) 0;
   color: var(--text-secondary);
 }
 .callout p:last-child {
   margin-bottom: 0;
 }
 .callout-warn {
-  border-left-color: var(--amber);
-  background: var(--amber-soft);
-  border-top: 1px solid rgba(245, 158, 11, 0.16);
-  border-right: 1px solid rgba(245, 158, 11, 0.16);
-  border-bottom: 1px solid rgba(245, 158, 11, 0.16);
+  border-left-color: var(--warn);
+  background: var(--warn-soft);
+  border-top-color: var(--warn-border);
+  border-right-color: var(--warn-border);
+  border-bottom-color: var(--warn-border);
 }
 .callout-info {
-  border-left-color: var(--emerald);
-  background: var(--emerald-soft);
-  border-top: 1px solid rgba(16, 185, 129, 0.18);
-  border-right: 1px solid rgba(16, 185, 129, 0.18);
-  border-bottom: 1px solid rgba(16, 185, 129, 0.18);
+  border-left-color: var(--blue-border);
+  background: var(--blue-soft);
+  border-top-color: rgba(59, 130, 246, 0.20);
+  border-right-color: rgba(59, 130, 246, 0.20);
+  border-bottom-color: rgba(59, 130, 246, 0.20);
 }
 
 /* Inline Code & Fenced Code Blocks */
 .doc-article code {
   font-family: var(--font-mono);
   font-size: 0.85em;
-  background: #131922;
+  background: var(--panel);
   border: 1px solid var(--border);
-  color: #a5f3fc;
+  color: var(--text);
   padding: 1.5px 5.5px;
-  border-radius: 5px;
+  border-radius: 3px;
   word-break: break-word;
 }
 
@@ -1885,14 +1942,14 @@ a:hover {
 .doc-article h2 code,
 .doc-article h3 code {
   font-size: 0.84em;
-  color: var(--cyan);
+  color: var(--text);
 }
 
 .code-block {
   margin: 16px 0 20px;
-  background: var(--bg-code);
+  background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
   overflow: hidden;
 }
 
@@ -1901,17 +1958,17 @@ a:hover {
   align-items: center;
   justify-content: space-between;
   padding: 6px 14px;
-  background: #0f141c;
+  background: var(--panel-alt);
   border-bottom: 1px solid var(--border);
 }
 
 .code-lang {
   font-family: var(--font-mono);
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: var(--emerald-bright);
+  color: var(--text-muted);
 }
 
 .code-block pre {
@@ -1921,7 +1978,7 @@ a:hover {
   font-family: var(--font-mono);
   font-size: 0.83rem;
   line-height: 1.58;
-  color: #dbe7f3;
+  color: var(--text-secondary);
   scrollbar-width: thin;
   scrollbar-color: var(--border-strong) transparent;
 }
@@ -1941,8 +1998,8 @@ a:hover {
   margin: 18px 0 22px;
   overflow-x: auto;
   border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--bg-code);
+  border-radius: var(--radius);
+  background: var(--panel);
   scrollbar-width: thin;
   scrollbar-color: var(--border-strong) transparent;
 }
@@ -1950,12 +2007,12 @@ a:hover {
 .doc-article table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.875rem;
+  font-size: 0.87rem;
   line-height: 1.5;
 }
 
 .doc-article thead th {
-  background: #10161f;
+  background: var(--panel-alt);
   color: #f0f6fc;
   font-weight: 650;
   text-align: left;
@@ -1976,28 +2033,36 @@ a:hover {
 }
 
 .doc-article tbody tr:nth-child(even) {
-  background: rgba(255, 255, 255, 0.015);
+  background: rgba(255, 255, 255, 0.012);
 }
 
 .doc-article tbody tr:hover {
-  background: rgba(16, 185, 129, 0.045);
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.ta-center {
+  text-align: center !important;
+}
+
+.ta-right {
+  text-align: right !important;
 }
 
 /* ---------------- Pure-CSS Static Math Typography ---------------- */
 .math-inline {
   font-family: var(--font-math);
   font-size: 1.02em;
-  color: #edf5fc;
+  color: var(--text);
   white-space: normal;
 }
 
 .math-display {
   margin: 16px 0 20px;
   padding: 15px 18px;
-  background: #0c1017;
+  background: var(--panel);
   border: 1px solid var(--border);
-  border-left: 3px solid var(--cyan);
-  border-radius: 0 8px 8px 0;
+  border-left: 2px solid var(--blue-border);
+  border-radius: 0 var(--radius) var(--radius) 0;
   font-family: var(--font-math);
   font-size: 1.04rem;
   line-height: 1.85;
@@ -2029,7 +2094,7 @@ a:hover {
 
 .math-bb, .math-cal {
   font-style: normal;
-  color: var(--cyan);
+  color: var(--text);
 }
 
 .math-tilde {
@@ -2090,14 +2155,14 @@ a:hover {
 }
 .math-num {
   padding: 0 4px 2px;
-  border-bottom: 1px solid #9fb3c8;
+  border-bottom: 1px solid var(--text-muted);
 }
 .math-den {
   padding: 2px 4px 0;
 }
 
 .math-sqrt {
-  border-top: 1px solid #9fb3c8;
+  border-top: 1px solid var(--text-muted);
   padding: 0 2px;
 }
 
@@ -2121,11 +2186,11 @@ a:hover {
 }
 .math-ub-body {
   padding-bottom: 3px;
-  border-bottom: 1.5px solid var(--emerald-border);
+  border-bottom: 1.5px solid var(--border-strong);
 }
 .math-ub-label {
   font-size: 0.74em;
-  color: var(--emerald-bright);
+  color: var(--text-muted);
   padding-top: 3px;
   line-height: 1.25;
 }
@@ -2140,7 +2205,7 @@ a:hover {
 }
 .math-xarrow-lbl {
   font-size: 0.72em;
-  color: var(--emerald-bright);
+  color: var(--text-muted);
 }
 .math-xarrow-sym {
   font-size: 1.08em;
@@ -2169,7 +2234,7 @@ a:hover {
   gap: 18px;
 }
 
-/* ---------------- Previous / Next GitBook Cards ---------------- */
+/* ---------------- Previous / Next Cards ---------------- */
 .pager {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2184,15 +2249,15 @@ a:hover {
   flex-direction: column;
   gap: 4px;
   padding: 14px 16px;
-  background: var(--bg-card);
+  background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: var(--radius);
   text-decoration: none;
   transition: border-color 0.14s ease, background 0.14s ease;
 }
 .pager-card:hover {
-  border-color: var(--emerald);
-  background: #0f151d;
+  border-color: var(--blue-border);
+  background: var(--panel-alt);
   text-decoration: none;
 }
 
@@ -2207,43 +2272,45 @@ a:hover {
 
 .pager-dir {
   font-family: var(--font-mono);
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   font-weight: 600;
   color: var(--text-muted);
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
 .pager-section {
-  font-size: 0.76rem;
-  color: var(--emerald-bright);
+  font-size: 0.75rem;
+  color: var(--text-dim);
 }
 .pager-title {
-  font-size: 0.96rem;
+  font-size: 0.94rem;
   font-weight: 650;
   color: var(--text);
 }
 .pager-card:hover .pager-title {
-  color: var(--cyan);
+  color: var(--blue);
 }
 
 /* ---------------- Footer ---------------- */
 .doc-footer {
   margin-top: 34px;
   padding-top: 18px;
+  padding-bottom: 12px;
   border-top: 1px solid var(--border);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px 16px;
-  font-size: 0.78rem;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
   color: var(--text-dim);
 }
 .doc-footer a {
   color: var(--text-muted);
 }
 .doc-footer a:hover {
-  color: var(--cyan);
+  color: var(--blue);
 }
 
 /* ---------------- Right Sidebar ("On this page") ---------------- */
@@ -2253,13 +2320,14 @@ a:hover {
   height: calc(100vh - var(--topbar-h));
   overflow-y: auto;
   border-left: 1px solid var(--border);
-  padding: 24px 16px 28px;
+  padding: 24px 16px 44px;
   scrollbar-width: thin;
   scrollbar-color: var(--border-strong) transparent;
 }
 
 .toc-heading {
-  font-size: 0.72rem;
+  font-family: var(--font-mono);
+  font-size: 0.71rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -2289,8 +2357,8 @@ a:hover {
   overflow-wrap: anywhere;
 }
 .toc-link:hover {
-  color: var(--cyan);
-  border-left-color: var(--emerald);
+  color: var(--blue);
+  border-left-color: var(--blue-border);
   text-decoration: none;
 }
 
@@ -2300,13 +2368,46 @@ a:hover {
   color: var(--text-dim);
 }
 .toc-link.toc-l3:hover {
-  color: var(--emerald-bright);
+  color: var(--blue);
 }
 
 .toc-empty {
   font-size: 0.8rem;
   color: var(--text-dim);
   margin: 0;
+}
+
+/* ---------------- Discreet Warrant Canary Easter-Egg ---------------- */
+.canary-perch {
+  position: fixed;
+  right: 16px;
+  bottom: 14px;
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  color: #525b66;
+  opacity: 0.45;
+  text-decoration: none;
+  transition: color 180ms ease, opacity 180ms ease;
+}
+.canary-perch svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+}
+.canary-perch:hover,
+.canary-perch:focus-visible {
+  color: #d4a72c;
+  opacity: 0.95;
+  text-decoration: none;
+}
+.canary-perch:focus-visible {
+  outline: 1px solid #d4a72c;
+  outline-offset: 2px;
+  border-radius: 3px;
 }
 
 /* ---------------- Responsive Breakpoints ---------------- */
@@ -2321,7 +2422,7 @@ a:hover {
     display: block;
   }
   .content-wrap {
-    padding: 26px 32px 48px;
+    padding: 26px 32px 52px;
   }
 }
 
@@ -2336,7 +2437,7 @@ a:hover {
     display: block;
   }
   .content-wrap {
-    padding: 22px 20px 44px;
+    padding: 22px 20px 52px;
   }
   .topbar {
     padding: 0 14px;
@@ -2347,18 +2448,15 @@ a:hover {
 }
 
 @media (max-width: 640px) {
-  .version-pill {
-    display: none;
-  }
   .topbar-cta {
-    padding: 5px 10px;
-    font-size: 0.8rem;
+    padding: 5px 9px;
+    font-size: 0.76rem;
   }
   .doc-article h1 {
-    font-size: 1.55rem;
+    font-size: 1.5rem;
   }
   .doc-article h2 {
-    font-size: 1.22rem;
+    font-size: 1.2rem;
   }
   .pager {
     grid-template-columns: 1fr;
@@ -2366,6 +2464,9 @@ a:hover {
   .pager-next {
     grid-column: 1;
     text-align: left;
+  }
+  .doc-footer {
+    padding-bottom: 24px;
   }
 }
 """
@@ -2482,6 +2583,7 @@ def render_page_html(idx: int, body_html: str, toc: List[Tuple[int, str, str]]) 
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none';">
   <meta name="description" content="{html.escape(page.description, quote=True)}">
   <title>{html.escape(title_str)}</title>
   <link rel="canonical" href="{html.escape(canonical_url, quote=True)}">
@@ -2497,12 +2599,11 @@ def render_page_html(idx: int, body_html: str, toc: List[Tuple[int, str, str]]) 
         {LOGO_MARK_SVG}
         <span>{html.escape(SITE_NAME)}</span>
       </a>
-      <span class="version-pill">{html.escape(SITE_VERSION)}</span>
     </div>
     <nav class="topbar-nav" aria-label="External links">
       <a class="topbar-link topbar-link-hide-sm" href="{HOME_URL}" target="_blank" rel="noopener noreferrer">Home</a>
       <a class="topbar-link" href="{GITHUB_URL}" target="_blank" rel="noopener noreferrer">GitHub</a>
-      <a class="topbar-cta" href="{APP_URL}" target="_blank" rel="noopener noreferrer">Launch Alpha App &rarr;</a>
+      <a class="topbar-cta" href="{APP_URL}" target="_blank" rel="noopener noreferrer">Launch App &rarr;</a>
     </nav>
   </header>
 
@@ -2532,8 +2633,8 @@ def render_page_html(idx: int, body_html: str, toc: List[Tuple[int, str, str]]) 
         {nav_html}
       </nav>
       <div class="sidebar-footer">
-        <div><span class="opsec-dot" aria-hidden="true"></span>100% Static &middot; Zero JS</div>
-        <div>Tor Browser Safest Mode Ready</div>
+        <div>Static HTML &middot; Zero JS</div>
+        <div>Tor Safest Mode Ready</div>
       </div>
     </aside>
 
@@ -2575,6 +2676,8 @@ def render_page_html(idx: int, body_html: str, toc: List[Tuple[int, str, str]]) 
       </nav>
     </aside>
   </div>
+
+  <a class="canary-perch" href="{HOME_URL}/canary.html" target="_blank" rel="noopener noreferrer" aria-label="Warrant Canary" title="Warrant Canary · PGP signed">{CANARY_SVG}</a>
 </body>
 </html>
 """
