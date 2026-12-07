@@ -8,10 +8,11 @@ static website into site/dist/ from ZeroCurve's Markdown documentation.
 from __future__ import annotations
 
 import html
+import posixpath
 import re
 import shutil
 from pathlib import Path
-from typing import List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from markdown_it import MarkdownIt
 
@@ -22,6 +23,25 @@ DIST_DIR = SITE_DIR / "dist"
 APP_URL = "https://alpha.zerocurve.cash"
 DOCS_URL = "https://docs.zerocurve.org"
 GITHUB_URL = "https://github.com/zerocurve-eth/zerocurve-eth"
+
+# Map repo-relative Markdown paths to built site/dist/ HTML paths so internal
+# relative links across papers, specs, and audit reports never break.
+SITE_DOC_MAP: Dict[str, str] = {
+    "docs/paper/ZEROCURVE_LITEPAPER.md": "litepaper.html",
+    "docs/paper/ZEROCURVE_PAPER.md": "paper.html",
+    "SPEC-ZK.md": "spec.html",
+    "docs/THREAT_MODEL.md": "threat-model.html",
+    "docs/ROADMAP.md": "roadmap.html",
+    "docs/TESTNET_DEPLOY_PLAN.md": "roadmap.html#part-sepolia",
+    "docs/audits/SEPOLIA_LIVE_VERIFICATION.md": "audits/sepolia-live.html",
+    "docs/audits/DEEP_FUZZ_REPORT.md": "audits/deep-fuzz.html",
+    "docs/audits/FINAL_REAUDIT_SIGNOFF.md": "audits/final-reaudit-signoff.html",
+    "docs/audits/REMEDIATION_SUMMARY.md": "audits/remediation-summary.html",
+    "docs/audits/CRYPTO_AUDIT.md": "audits/crypto-audit.html",
+    "docs/audits/SOLIDITY_AUDIT.md": "audits/solidity-audit.html",
+    "docs/audits/PRIVACY_PARITY_AUDIT.md": "audits/privacy-parity-audit.html",
+    "docs/audits/PROVER_STRESS_REPORT.md": "audits/prover-stress-report.html",
+}
 
 # ==================== STATIC LATEX-TO-HTML MATH ENGINE ====================
 
@@ -555,10 +575,54 @@ def _slugify(text: str, seen: dict[str, int]) -> str:
     return slug if count == 0 else f"{slug}-{count + 1}"
 
 
+def _rewrite_relative_hrefs(
+    rendered_html: str,
+    src_rel: Optional[str],
+    out_rel: Optional[str],
+) -> str:
+    """Rewrite relative Markdown links to built site/dist/ HTML pages or GitHub blobs."""
+    if not src_rel or not out_rel:
+        return rendered_html
+
+    src_dir = posixpath.dirname(src_rel)
+    out_dir = posixpath.dirname(out_rel) or "."
+
+    def _rep_href(m: re.Match[str]) -> str:
+        href = html.unescape(m.group(1)).strip()
+        if not href or href.startswith(("http://", "https://", "mailto:", "#")):
+            return m.group(0)
+        if "#" in href:
+            path_part, frag = href.split("#", 1)
+            frag_suffix = "#" + frag
+        else:
+            path_part, frag_suffix = href, ""
+
+        repo_rel = posixpath.normpath(posixpath.join(src_dir, path_part))
+        if repo_rel.startswith("./"):
+            repo_rel = repo_rel[2:]
+
+        if repo_rel in SITE_DOC_MAP:
+            target = SITE_DOC_MAP[repo_rel]
+            if "#" in target:
+                target_path, target_frag = target.split("#", 1)
+                final_frag = frag_suffix or ("#" + target_frag)
+            else:
+                target_path, final_frag = target, frag_suffix
+            rel_target = posixpath.relpath(target_path, out_dir)
+            return f'href="{html.escape(rel_target + final_frag, quote=True)}"'
+
+        gh_url = f"{GITHUB_URL}/blob/main/{repo_rel}{frag_suffix}"
+        return f'href="{html.escape(gh_url, quote=True)}" target="_blank" rel="noopener noreferrer"'
+
+    return re.sub(r'href="([^"]+)"', _rep_href, rendered_html)
+
+
 def render_markdown_doc(
     md_text: str,
     strip_first_h1: bool = True,
     slug_prefix: str = "",
+    src_rel: Optional[str] = None,
+    out_rel: Optional[str] = None,
 ) -> Tuple[str, List[Tuple[int, str, str]]]:
     """Render Markdown with static LaTeX math, heading IDs, TOC entries, and responsive tables."""
     prepared, block_maths, inline_maths = _extract_math(md_text)
@@ -601,6 +665,9 @@ def render_markdown_doc(
         return f'<h{level} id="{full_slug}">{inner}</h{level}>'
 
     rendered = re.sub(r"<h([234])>(.*?)</h\1>", _add_heading_id, rendered, flags=re.S)
+
+    # Rewrite relative Markdown links cleanly
+    rendered = _rewrite_relative_hrefs(rendered, src_rel=src_rel, out_rel=out_rel)
 
     # Wrap tables for clean horizontal scrolling on mobile
     rendered = rendered.replace("<table>", '<div class="table-wrap"><table>')
@@ -650,6 +717,7 @@ def render_shell(
     <div class="container{container_cls} nav-inner">
       <a class="brand" href="{prefix}index.html">ZeroCurve</a>
       <nav class="nav-links" aria-label="Primary">
+        <a href="{prefix}litepaper.html"{nav_cls("litepaper")}>Litepaper</a>
         <a href="{prefix}paper.html"{nav_cls("paper")}>Paper</a>
         <a href="{DOCS_URL}" target="_blank" rel="noopener noreferrer">Docs</a>
         <a href="{prefix}audits.html"{nav_cls("audits")}>Audits</a>
@@ -668,6 +736,7 @@ def render_shell(
     <div class="container{container_cls} footer-inner">
       <div>MIT License · Zero JavaScript · Zero Trackers · Zero Access Logs · Tor Safest Mode</div>
       <div class="footer-links">
+        <a href="{prefix}litepaper.html">Litepaper</a>
         <a href="{prefix}paper.html">Paper</a>
         <a href="{prefix}spec.html">Spec</a>
         <a href="{prefix}threat-model.html">Threat Model</a>
@@ -766,17 +835,19 @@ def render_doc_page(
 def build_index_html() -> str:
     body = f"""    <section class="intro">
       <div class="container">
-        <h1>Curve-free Ethereum L1 privacy pools.</h1>
+        <h1>Curve-free Tornado Cash fork for Ethereum L1.</h1>
         <p class="intro-copy">
-          Following the December 6, 2026 BN254 advisory, ZeroCurve replaces elliptic-curve SNARKs with a raw hash-based, 3-layer ZK-blinded STARK over KoalaBear, Poseidon2-16, and Keccak-256 verified directly on Ethereum L1. Zero BN254, zero BLS12-381, and zero trusted setup — preserving immutable fixed-denomination deposit, private note, and constant-footprint withdrawal UX.
+          ZeroCurve is an immutable fork of Tornado Cash Classic built as an emergency response to the December 6, 2026 Ethereum Foundation BN254 advisory and accelerating AI-assisted classical elliptic-curve cryptanalysis. It preserves Tornado Cash's minimal fixed-denomination ETH pools, 30-root history, relayer fees, and private <code>.txt</code> note UX — with zero admin keys, zero token, and zero trusted setup — while ripping out 100% of its elliptic curves in favor of a raw, 3-layer ZK-blinded STARK over KoalaBear, Poseidon2-16, and Keccak-256 verified directly on Ethereum L1.
         </p>
         <div class="action-row">
           <a class="btn btn-primary" href="{APP_URL}" target="_blank" rel="noopener noreferrer">Launch Alpha (alpha.zerocurve.cash) →</a>
-          <a href="paper.html">Read Whitepaper</a>
+          <a href="litepaper.html">One-Page Litepaper</a>
           <span class="action-sep" aria-hidden="true">·</span>
-          <a href="{DOCS_URL}" target="_blank" rel="noopener noreferrer">Documentation (docs.zerocurve.org)</a>
+          <a href="paper.html">Technical Whitepaper</a>
           <span class="action-sep" aria-hidden="true">·</span>
-          <a href="{GITHUB_URL}" target="_blank" rel="noopener noreferrer">Source Code</a>
+          <a href="{DOCS_URL}" target="_blank" rel="noopener noreferrer">Docs</a>
+          <span class="action-sep" aria-hidden="true">·</span>
+          <a href="{GITHUB_URL}" target="_blank" rel="noopener noreferrer">GitHub</a>
         </div>
       </div>
     </section>
@@ -829,7 +900,7 @@ def build_index_html() -> str:
       <div class="container">
         <h2 class="section-heading">Live Verified Ethereum Sepolia Contracts (5/7/34/20)</h2>
         <p class="section-note">
-          Immutable deployments on Ethereum Sepolia (<code>chainId = 11155111</code>, <code>fromBlock = 12285790</code>) with zero admin/owner/upgrade keys, 5/5 Sourcify <code>exact_match</code>, 7/7 settled withdrawals (native Rust + browser WASM + relayed), and 7/7 live red-team attack reverts. See <a href="audits/sepolia-live.html">Live Sepolia Verification</a>.
+          Immutable deployments on Ethereum Sepolia (<code>chainId = 11155111</code>, <code>fromBlock = 12285790</code>) with zero admin/owner/upgrade keys, 5/5 Sourcify <code>exact_match</code>, 7/7 settled withdrawals (native Rust + browser WASM + relayed), and 6/6 live red-team attack classes blocked (7 reverted transactions). See <a href="audits/sepolia-live.html">Live Sepolia Verification</a>.
         </p>
         <div class="table-wrap">
           <table>
@@ -950,8 +1021,12 @@ def build_index_html() -> str:
             <h3>Protocol Documentation</h3>
             <ul class="dir-list">
               <li>
+                <a href="litepaper.html">litepaper.html</a>
+                <span class="dir-meta">One-Page Litepaper (2–3 min)</span>
+              </li>
+              <li>
                 <a href="paper.html">paper.html</a>
-                <span class="dir-meta">Technical Whitepaper</span>
+                <span class="dir-meta">Full Technical Whitepaper</span>
               </li>
               <li>
                 <a href="spec.html">spec.html</a>
@@ -1052,7 +1127,7 @@ def build_audits_hub_html() -> str:
               </tr>
               <tr>
                 <td>Live Sepolia Verification</td>
-                <td>5 / 5 Sourcify <code>exact_match</code> · 7 / 7 deposits · 7 / 7 withdrawals (incl. WASM + relayed) · 7 / 7 attack reverts</td>
+                <td>5 / 5 Sourcify <code>exact_match</code> · 7 / 7 deposits · 7 / 7 withdrawals (incl. WASM + relayed) · 6 / 6 attack classes (7 reverts)</td>
               </tr>
               <tr>
                 <td>Deep Fuzz &amp; Invariants</td>
@@ -1321,11 +1396,21 @@ def build_site() -> None:
     # 2. Core single-document pages
     single_docs = [
         {
+            "src": REPO_ROOT / "docs/paper/ZEROCURVE_LITEPAPER.md",
+            "out": DIST_DIR / "litepaper.html",
+            "page_title": "One-Page Litepaper",
+            "heading": "ZeroCurve Litepaper: Emergency Curve-Free Privacy for Ethereum",
+            "description": "Plain-English 2-minute overview of ZeroCurve: a minimal, immutable Tornado Cash Classic fork built without elliptic curves in response to the December 6, 2026 BN254 advisory.",
+            "active_nav": "litepaper",
+            "breadcrumbs": [("ZeroCurve", "index.html"), ("Litepaper", None)],
+            "meta": ["Source: docs/paper/ZEROCURVE_LITEPAPER.md", "Read Time: 2–3 min", "Version: v0.1.1-alpha (Sepolia Only)"],
+        },
+        {
             "src": REPO_ROOT / "docs/paper/ZEROCURVE_PAPER.md",
             "out": DIST_DIR / "paper.html",
             "page_title": "Technical Whitepaper",
-            "heading": "ZeroCurve: A Curve-Free, Post-Quantum Ethereum L1 Privacy Pool with Tornado Cash Privacy Parity",
-            "description": "ZeroCurve v0.1 technical paper covering BN254 deprecation, Poseidon2 Davies-Meyer commitments, 3-layer ZK STARKs, BCIKS20 soundness bounds, and Tornado Cash privacy parity.",
+            "heading": "ZeroCurve: A Curve-Free, Post-Quantum Fork of Tornado Cash Verified Directly on Ethereum L1",
+            "description": "ZeroCurve v0.1.1-alpha technical whitepaper covering the Dec 2026 AI/BN254 threat, Tornado Cash fork architecture, Poseidon2 Davies-Meyer commitments, 3-layer ZK STARKs, BCIKS20 soundness bounds, and live Sepolia verification.",
             "active_nav": "paper",
             "breadcrumbs": [("ZeroCurve", "index.html"), ("Whitepaper", None)],
             "meta": ["Source: docs/paper/ZEROCURVE_PAPER.md", "Date: 2026-12-07", "Version: v0.1.1-alpha (Live Sepolia 5/7/34/20)"],
@@ -1354,7 +1439,14 @@ def build_site() -> None:
 
     for doc in single_docs:
         raw_md = doc["src"].read_text(encoding="utf-8")
-        prose_html, toc = render_markdown_doc(raw_md, strip_first_h1=True)
+        src_rel = doc["src"].relative_to(REPO_ROOT).as_posix()
+        out_rel = doc["out"].relative_to(DIST_DIR).as_posix()
+        prose_html, toc = render_markdown_doc(
+            raw_md,
+            strip_first_h1=True,
+            src_rel=src_rel,
+            out_rel=out_rel,
+        )
         page_html = render_doc_page(
             page_title=doc["page_title"],
             heading=doc["heading"],
@@ -1373,10 +1465,18 @@ def build_site() -> None:
     sepolia_md = (REPO_ROOT / "docs/TESTNET_DEPLOY_PLAN.md").read_text(encoding="utf-8")
 
     roadmap_html, roadmap_toc = render_markdown_doc(
-        roadmap_md, strip_first_h1=True, slug_prefix="roadmap-"
+        roadmap_md,
+        strip_first_h1=True,
+        slug_prefix="roadmap-",
+        src_rel="docs/ROADMAP.md",
+        out_rel="roadmap.html",
     )
     sepolia_html, sepolia_toc = render_markdown_doc(
-        sepolia_md, strip_first_h1=True, slug_prefix="sepolia-"
+        sepolia_md,
+        strip_first_h1=True,
+        slug_prefix="sepolia-",
+        src_rel="docs/TESTNET_DEPLOY_PLAN.md",
+        out_rel="roadmap.html",
     )
 
     combined_prose = (
@@ -1486,7 +1586,14 @@ def build_site() -> None:
 
     for doc in audit_docs:
         raw_md = doc["src"].read_text(encoding="utf-8")
-        prose_html, toc = render_markdown_doc(raw_md, strip_first_h1=True)
+        src_rel = doc["src"].relative_to(REPO_ROOT).as_posix()
+        out_rel = doc["out"].relative_to(DIST_DIR).as_posix()
+        prose_html, toc = render_markdown_doc(
+            raw_md,
+            strip_first_h1=True,
+            src_rel=src_rel,
+            out_rel=out_rel,
+        )
         page_html = render_doc_page(
             page_title=doc["page_title"],
             heading=doc["heading"],

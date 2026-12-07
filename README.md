@@ -1,9 +1,10 @@
 # ZeroCurve (`zerocurve-eth`)
 
-**Curve-free, post-quantum, immutable Ethereum L1 fixed-denomination ETH privacy pool verified directly on-chain by a pure Solidity ZK-STARK verifier (zero BN254, zero elliptic curves, zero pairings, zero trusted setup).**
+**An immutable fork of Tornado Cash Classic built as an emergency response to the December 6, 2026 AI-assisted classical elliptic-curve / BN254 threat — verified directly on Ethereum L1 by a pure Solidity ZK-STARK verifier (zero BN254, zero elliptic curves, zero pairings, zero trusted setup).**
 
 - **Repository:** `https://github.com/zerocurve-eth/zerocurve-eth`
 - **Release:** `v0.1.1-alpha` (Live Ethereum Sepolia `5/7/34/20` `< 128 KiB` L1-P2P deployment, 42,500+ deep fuzz/invariant runs, zero-log reference relayer, OG static UI, and PGP warrant canary)
+- **Start Reading:** [One-Page Litepaper (2–3 min plain English)](./docs/paper/ZEROCURVE_LITEPAPER.md) · [Full Technical Whitepaper](./docs/paper/ZEROCURVE_PAPER.md)
 - **Live Sites:** [zerocurve.org](https://zerocurve.org) · [alpha.zerocurve.cash](https://alpha.zerocurve.cash) · [docs.zerocurve.org](https://docs.zerocurve.org)
 - **PGP Warrant Canary:** [zerocurve.org/canary.txt](https://zerocurve.org/canary.txt) · Key: [zerocurve.org/pgp.txt](https://zerocurve.org/pgp.txt) · Fingerprint: `66485DA3363CD04CD8EC4AB9D44C1E248EDC5BCE`
 
@@ -15,7 +16,7 @@
 
 ## Live Verified Ethereum Sepolia Deployment (`v0.1.1-alpha`, `5/7/34/20`)
 
-Deployed on **Ethereum Sepolia (`chainId = 11155111`)** at blocks `12285790`–`12285794` (`fromBlock = 12285790`). All **5 / 5** contracts are verified **`exact_match`** (`creationMatch` + `runtimeMatch`) on Sourcify, immutable from genesis (zero admin/owner/pause/upgrade keys), and live-verified across 7 deposits, 7 settled withdrawals (including browser WASM + relayed payouts to brand-new zero-ETH recipients), and 7 live on-chain red-team attack reverts.
+Deployed on **Ethereum Sepolia (`chainId = 11155111`)** at blocks `12285790`–`12285794` (`fromBlock = 12285790`). All **5 / 5** contracts are verified **`exact_match`** (`creationMatch` + `runtimeMatch`) on Sourcify, immutable from genesis (zero admin/owner/pause/upgrade keys), and live-verified across 7 deposits, 7 settled withdrawals (including browser WASM + relayed payouts to brand-new zero-ETH recipients), and 6/6 live on-chain red-team attack classes (7 reverted transactions).
 
 | Contract | Denomination | Sepolia Address | Block | Verification |
 | --- | --- | --- | --- | --- |
@@ -32,7 +33,8 @@ Deployed on **Ethereum Sepolia (`chainId = 11155111`)** at blocks `12285790`–`
 
 ## Design Principles
 
-- **Zero BN254 / zero elliptic curves:** Built in direct response to the **December 6, 2026 Ethereum Foundation BN254 security advisory**. Uses zero pairings, zero elliptic-curve precompiles (`0x06`/`0x07`/`0x08`), zero BN254/BLS12-381 wrappers, and zero trusted setup ceremonies.
+- **Tornado Cash Classic Fork & Emergency Response:** Direct minimal fork of **Tornado Cash Classic** built as an urgent open-source response to the **December 6, 2026 Ethereum Foundation BN254 security advisory** (following Justin Drake's December 3 "cryptographic war mode" warning on accelerating AI-assisted classical elliptic-curve cryptanalysis). Preserves Tornado Cash's immutable fixed-denomination ETH pools, 30-root ring buffer, nullifier double-spend guard, relayer fee design, and `deposit -> .txt note -> withdraw` UX (zero admin keys, zero token, zero VC), while ripping out 100% of its vulnerable BN254 Groth16 / Pedersen curve stack.
+- **Zero BN254 / zero elliptic curves:** Uses zero pairings, zero elliptic-curve precompiles (`0x06`/`0x07`/`0x08`), zero BN254/BLS12-381 wrappers, and zero trusted setup ceremonies — resilient against both classical AI-assisted elliptic-curve attacks and future quantum computers.
 - **Pure hash-based ZK-STARK verification directly on L1:**
   - **Field:** KoalaBear ($p = 2^{31} - 2^{24} + 1 = \text{0x7f000001}$) and quartic extension $\mathbb{F}_{p^4} = \mathbb{F}_p[X]/(X^4 - 3)$.
   - **Hardened Poseidon2 hash suite:** Plonky3-compatible width-16 `Poseidon2KoalaBear16` with domain-separated **2-permutation sponge** note commitments (`IV_COMMIT`), **Davies-Meyer feed-forward** (`P(L || R) + L + R`) Merkle compression & nullifier hashing, and nothing-up-my-sleeve `ZERO_VALUE` empty leaves.
@@ -47,8 +49,9 @@ Deployed on **Ethereum Sepolia (`chainId = 11155111`)** at blocks `12285790`–`
 
 ## Documentation, Audits & Launch Materials
 
+- **One-Page Litepaper (Plain English, 2–3 min read):** [docs/paper/ZEROCURVE_LITEPAPER.md](./docs/paper/ZEROCURVE_LITEPAPER.md)
+- **Full Technical Whitepaper (Math, Proofs & Benchmarks):** [docs/paper/ZEROCURVE_PAPER.md](./docs/paper/ZEROCURVE_PAPER.md)
 - **Cryptographic Specification:** [SPEC-ZK.md](./SPEC-ZK.md)
-- **Technical Whitepaper:** [docs/paper/ZEROCURVE_PAPER.md](./docs/paper/ZEROCURVE_PAPER.md)
 - **Live Ethereum Sepolia Verification (`5/7/34/20`):** [docs/audits/SEPOLIA_LIVE_VERIFICATION.md](./docs/audits/SEPOLIA_LIVE_VERIFICATION.md)
 - **Deep Cryptographic Fuzzing & Invariant Report (42,500+ runs, 0 bugs):** [docs/audits/DEEP_FUZZ_REPORT.md](./docs/audits/DEEP_FUZZ_REPORT.md)
 - **Red-Team Re-Audit & Sepolia Alpha Sign-Off (28/28 closed):** [docs/audits/FINAL_REAUDIT_SIGNOFF.md](./docs/audits/FINAL_REAUDIT_SIGNOFF.md)
@@ -108,7 +111,7 @@ Canonical L1-P2P Alpha default profile (`Deploy.s.sol` & live Sepolia): `logTrac
 | Live Sepolia `StarkPool.deposit()` gas (Depth 20) | **2.45M – 2.56M gas** (Foundry: **2.17M gas**) |
 | Live Sepolia `StarkPool.withdraw()` gas (all 7 txs) | **7.89M – 8.08M gas** (`7.89M` warm recipient / `8.07M–8.08M` brand-new EOA; Foundry: **7.87M**, Verifier: **5.77M**) |
 | Deep Fuzz & Stateful Invariants (`DEEP_FUZZ_REPORT.md`) | **42,500+ runs** (30,000 Foundry fuzz + 12,500 stateful invariant calls + 2,317 Rust wire mutations) — **0 bugs** |
-| Live Ethereum Sepolia Verification (`SEPOLIA_LIVE_VERIFICATION.md`) | **5/5** Sourcify `exact_match`, **7/7** deposit roots bit-exact, **7/7** withdrawals settled, **7/7** red-team attacks reverted |
+| Live Ethereum Sepolia Verification (`SEPOLIA_LIVE_VERIFICATION.md`) | **5/5** Sourcify `exact_match`, **7/7** deposit roots bit-exact, **7/7** withdrawals settled, **6/6** attack classes blocked (**7** reverts) |
 
 ---
 

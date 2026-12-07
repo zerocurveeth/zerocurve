@@ -6,18 +6,20 @@
 
 ## 1. Technical `ethresear.ch` Post Draft
 
-**Title:** ZeroCurve (`v0.1.1-alpha`): A Curve-Free, Pure-Solidity L1 ZK-STARK Privacy Pool Live on Sepolia (Zero BN254, `< 128 KiB` P2P-Safe, 3-Layer ZK)
+**Title:** ZeroCurve (`v0.1.1-alpha`): An Emergency Curve-Free Fork of Tornado Cash Verified Directly on Ethereum L1 (Zero BN254, `< 128 KiB` P2P-Safe, 3-Layer ZK)
 
-### Context: The December 6, 2026 BN254 Advisory & the Wrapper-SNARK Trap
+### Context: The December 2026 AI Cryptanalysis Threat, BN254 Advisory & the Wrapper-SNARK Trap
 
-Following the December 6, 2026 Ethereum Foundation advisory warning against long-lived reliance on BN254 (`alt_bn128`), immutable Ethereum L1 privacy pools face a sharp asymmetry: unlike rollups with upgradeable verifiers, an immutable pool cannot swap out its verifier once governance is burned. If BN254 soundness falls—via classical TNFS advances, AI-assisted cryptanalysis, or quantum Shor's algorithm—an adversary can forge a single withdrawal proof and drain 100% of locked ETH.
+Following Justin Drake's December 3, 2026 "cryptographic war mode" warning on accelerating AI-assisted classical cryptanalysis against elliptic curves and the **December 6, 2026 Ethereum Foundation BN254 security advisory**, immutable Ethereum L1 privacy pools face an acute asymmetry: unlike rollups with upgradeable verifiers, an immutable pool like Tornado Cash Classic burned all governance keys by design and cannot swap out its BN254 verifier in place. If BN254 soundness falls—via AI-assisted classical algebraic attacks, TNFS advances, or quantum Shor's algorithm—an adversary can forge a withdrawal proof and drain 100% of locked ETH in a single block.
 
 Wrapping a hash-based STARK inside a BN254 Groth16/PLONK verifier does not remove this exposure: the soundness of a wrapped verifier is bounded above by the outer curve. Breaking BN254 lets an attacker forge the outer proof without ever producing a valid inner STARK.
 
-**ZeroCurve (`zerocurve-eth` `v0.1.1-alpha`)** explores the direct alternative: an immutable, fixed-denomination ETH privacy pool (`StarkPool.sol`) verified **natively on Ethereum L1 in pure Solidity + Yul (`StarkVerifier.sol`)** with **zero elliptic curves, zero pairings, zero `0x06`/`0x07`/`0x08` precompiles, and zero trusted setup**.
+**ZeroCurve (`zerocurve-eth` `v0.1.1-alpha`)** is an **urgent open-source fork of Tornado Cash Classic** built as an emergency response to this threat. It preserves Tornado Cash's minimal, immutable fixed-denomination ETH pools, 30-root ring buffer, nullifier double-spend guard, relayer fee design, and `deposit -> .txt note -> withdraw` UX (zero admin keys, zero token, zero VC), while ripping out 100% of its vulnerable BN254 Groth16 / Pedersen curve stack and verifying a **curve-free, hash-only 3-layer ZK-STARK natively on Ethereum L1 in pure Solidity + Yul (`StarkVerifier.sol`)** with **zero elliptic curves, zero pairings, zero `0x06`/`0x07`/`0x08` precompiles, and zero trusted setup**.
 
 - **Repository:** `https://github.com/zerocurve-eth/zerocurve-eth` (MIT)
-- **Website & Whitepaper (0 JS, Tor Safest Mode):** `https://zerocurve.org` · `https://docs.zerocurve.org`
+- **One-Page Litepaper (2–3 min read):** `https://zerocurve.org/litepaper.html` (`docs/paper/ZEROCURVE_LITEPAPER.md`)
+- **Full Technical Whitepaper:** `https://zerocurve.org/paper.html` (`docs/paper/ZEROCURVE_PAPER.md`)
+- **Website & Docs (0 JS, Tor Safest Mode):** `https://zerocurve.org` · `https://docs.zerocurve.org`
 - **Static IPFS Alpha UI (Sepolia Only):** `https://alpha.zerocurve.cash`
 - **PGP Warrant Canary:** `https://zerocurve.org/canary.txt` (`66485DA3363CD04CD8EC4AB9D44C1E248EDC5BCE`)
 
@@ -89,7 +91,7 @@ Deployed at blocks `12285790`–`12285794` (`chainId = 11155111`, zero admin/own
 | `StarkPool` `1 ETH` | `0x8275c14D54eaEa0Dd584e42E4f94c5D2De72b14E` | [Sourcify (`exact_match`)](https://repo.sourcify.dev/11155111/0x8275c14D54eaEa0Dd584e42E4f94c5D2De72b14E) |
 | `StarkPool` `10 ETH` | `0xE25B21BA34BeFEd23Df965C80D291a861F9d3577` | [Sourcify (`exact_match`)](https://repo.sourcify.dev/11155111/0xE25B21BA34BeFEd23Df965C80D291a861F9d3577) |
 
-Full transaction ledger (7/7 deposit root matches across EVM/CLI/WASM, 7/7 settled withdrawals including browser `prover-wasm` + relayed zero-ETH payouts, 7/7 live red-team attack reverts): `docs/audits/SEPOLIA_LIVE_VERIFICATION.md`.
+Full transaction ledger (7/7 deposit root matches across EVM/CLI/WASM, 7/7 settled withdrawals including browser `prover-wasm` + relayed zero-ETH payouts, 6/6 live attack classes / 7 reverted transactions): `docs/audits/SEPOLIA_LIVE_VERIFICATION.md`.
 
 ---
 
@@ -110,18 +112,18 @@ Open an issue or PR at `https://github.com/zerocurve-eth/zerocurve-eth` (or encr
 **1/6**
 ZeroCurve `v0.1.1-alpha` is live on Ethereum Sepolia.
 
-A curve-free, post-quantum, immutable ETH privacy pool verified directly on L1 by a pure Solidity ZK-STARK verifier.
+An immutable fork of Tornado Cash Classic built as an emergency response to the Dec 6, 2026 AI-assisted classical elliptic-curve / BN254 threat — verified directly on L1 by a pure Solidity ZK-STARK verifier.
 
-Zero BN254. Zero elliptic curves. Zero trusted setup. Zero admin keys.
+Zero BN254. Zero elliptic curves. Zero trusted setup. Zero admin keys. Zero token.
 
 Pre-audit Sepolia testnet only — do not use on mainnet.
 
 **2/6**
-Why no BN254 — and no STARK-in-SNARK wrapper?
+Why fork Tornado Cash without BN254 — and without a STARK-in-SNARK wrapper?
 
-After the Dec 6, 2026 BN254 advisory, immutable pools can't upgrade verifiers once keys are burned. Wrapping a STARK in a BN254 Groth16/PLONK verifier doesn't save you: breaking the outer curve forges withdrawals without touching the inner STARK.
+After Justin Drake's Dec 3 "cryptographic war mode" warning on AI-assisted cryptanalysis and the Dec 6 EF BN254 advisory, immutable legacy pools can't patch their verifiers in place. Wrapping a STARK inside a BN254 Groth16/PLONK verifier doesn't save you either: breaking the outer curve forges withdrawals without touching the inner STARK.
 
-ZeroCurve verifies the raw STARK directly in 18.6 KB of Solidity.
+ZeroCurve keeps Tornado Cash's minimal ETH pool + `.txt` note UX, rips out 100% of its elliptic curves, and verifies the raw STARK directly in 18.6 KB of Solidity.
 
 **3/6**
 Stack:
@@ -145,14 +147,15 @@ Switching constructor params to `5/7/34/20` (zero Solidity edits):
 Transparency over hype:
 - 28/28 internal red-team findings (including a critical raw Poseidon2 inversion bug & client RPC leaks) disclosed verbatim & closed
 - 42,500+ deep fuzz & stateful invariant runs: 0 bugs
-- 5/5 Sepolia contracts Sourcify `exact_match`; 7/7 live withdrawals (incl. browser WASM + relayed) & 7/7 live attack reverts
+- 5/5 Sepolia contracts Sourcify `exact_match`; 7/7 live withdrawals (incl. browser WASM + relayed) & 6/6 live attack classes blocked (7 reverts)
 - Zero external human audits yet. Not mainnet ready.
 
 **6/6**
-Try to break the verifier, inspect every contract & audit report, or verify the PGP warrant canary:
+Read the 2-minute Litepaper, try to break the verifier, inspect every contract & audit report, or verify the PGP warrant canary:
 
+- One-Page Litepaper: https://zerocurve.org/litepaper.html
+- Technical Whitepaper: https://zerocurve.org/paper.html
 - Code: https://github.com/zerocurve-eth/zerocurve-eth
-- Site (0 JS, Tor Safest): https://zerocurve.org
-- Docs: https://docs.zerocurve.org
+- Site & Docs (0 JS, Tor Safest): https://zerocurve.org · https://docs.zerocurve.org
 - Alpha UI (Sepolia): https://alpha.zerocurve.cash
 - Canary: https://zerocurve.org/canary.txt (`66485DA3363CD04CD8EC4AB9D44C1E248EDC5BCE`)

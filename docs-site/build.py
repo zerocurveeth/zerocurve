@@ -66,7 +66,14 @@ PAGES: List[PageSpec] = [
         nav_title="Overview",
         out_path="index.html",
         src_path="README.md",
-        description="ZeroCurve overview: curve-free, post-quantum, immutable Ethereum L1 ETH privacy pool verified directly on-chain by a pure Solidity ZK-STARK verifier.",
+        description="ZeroCurve overview: minimal, immutable Tornado Cash Classic fork built without elliptic curves as an emergency response to the Dec 6, 2026 BN254 advisory.",
+    ),
+    PageSpec(
+        section="Getting Started",
+        nav_title="One-Page Litepaper",
+        out_path="litepaper.html",
+        src_path="docs/paper/ZEROCURVE_LITEPAPER.md",
+        description="Plain-English 2-minute overview of ZeroCurve: a minimal, immutable Tornado Cash Classic fork built without elliptic curves in response to the Dec 6, 2026 BN254 advisory.",
     ),
     PageSpec(
         section="Getting Started",
@@ -2464,7 +2471,7 @@ def render_page_html(idx: int, body_html: str, toc: List[Tuple[int, str, str]]) 
         {pager_html}
 
         <footer class="doc-footer">
-          <span>ZeroCurve {html.escape(SITE_VERSION)} &middot; Curve-Free Post-Quantum Ethereum L1 Privacy Pool</span>
+          <span>ZeroCurve {html.escape(SITE_VERSION)} &middot; Curve-Free Tornado Cash Fork for Ethereum L1</span>
           <span>
             <a href="{HOME_URL}" target="_blank" rel="noopener noreferrer">zerocurve.org</a> &middot;
             <a href="{APP_URL}" target="_blank" rel="noopener noreferrer">alpha.zerocurve.cash</a> &middot;
