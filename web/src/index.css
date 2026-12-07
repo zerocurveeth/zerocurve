@@ -58,3 +58,30 @@
   outline: none;
   border-color: var(--accent);
 }
+
+.zc-canary-perch {
+  position: fixed;
+  right: 16px;
+  bottom: 14px;
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  color: #525b66;
+  opacity: 0.45;
+  transition: color 180ms ease, opacity 180ms ease;
+}
+
+.zc-canary-perch:hover,
+.zc-canary-perch:focus-visible {
+  color: #d4a72c;
+  opacity: 0.95;
+}
+
+.zc-canary-perch:focus-visible {
+  outline: 1px solid #d4a72c;
+  outline-offset: 2px;
+  border-radius: 2px;
+}

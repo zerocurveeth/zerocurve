@@ -99,7 +99,7 @@ export function App() {
         onOpenSettings={() => setSettingsOpen(true)}
       />
 
-      <main className="mx-auto flex w-full max-w-[460px] flex-1 flex-col justify-center px-4 py-8 sm:py-12">
+      <main className="mx-auto flex w-full max-w-[460px] flex-1 flex-col justify-center px-4 pt-8 pb-12 sm:py-12">
         <div className="w-full space-y-3">
           {/* Primary Deposit | Withdraw Card */}
           <section className="zc-card rounded-[3px]">
@@ -179,7 +179,7 @@ export function App() {
       </main>
 
       <footer className="border-t border-[#1e242a] bg-[#090b0c]">
-        <div className="mx-auto flex max-w-[920px] flex-wrap items-center justify-center gap-x-3 gap-y-1.5 px-4 py-3.5 font-mono text-[11px] text-[#5c6670]">
+        <div className="mx-auto flex max-w-[920px] flex-wrap items-center justify-center gap-x-3 gap-y-1.5 px-4 pt-3.5 pb-10 font-mono text-[11px] text-[#5c6670] sm:py-3.5">
           <a
             href="https://docs.zerocurve.org"
             target="_blank"
@@ -219,6 +219,37 @@ export function App() {
           <span>Zero BN254 · Curve-Free STARK</span>
         </div>
       </footer>
+
+      <a
+        href="https://zerocurve.org/canary.html"
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="Warrant Canary"
+        title="Warrant Canary · PGP signed"
+        className="zc-canary-perch"
+      >
+        <svg
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          className="block h-[18px] w-[18px]"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <path
+            fill="currentColor"
+            fillRule="evenodd"
+            d="M12.2 6.6C13.4 3.6 17.8 3.6 19 6l3 .9-3 1.4c-.6 1.1.2 4.7-2.6 6.9-1.8 1.3-4.4 1.4-6.6.9L2.2 19.2l1.2-2.4-1.4.1 5.4-4.3c2-2.4 3.6-4.4 4.8-6Zm4.3-1.2a0.75 0.75 0 1 0 0 1.5a0.75 0.75 0 1 0 0-1.5Z"
+          />
+          <path
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.25"
+            strokeLinecap="square"
+            d="M12.4 16l-1 4.1M14.6 15.8l.6 4.3M9.2 20.2h8.4"
+          />
+        </svg>
+      </a>
 
       <SettingsDrawer
         open={settingsOpen}

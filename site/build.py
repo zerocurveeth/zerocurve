@@ -682,6 +682,17 @@ def render_markdown_doc(
 # ==================== PAGE CHROME & TEMPLATES ====================
 
 
+CANARY_SVG = (
+    '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
+    '<path fill="currentColor" fill-rule="evenodd" d="M12.2 6.6C13.4 3.6 17.8 3.6 19 6l3 .9-3 1.4'
+    'c-.6 1.1.2 4.7-2.6 6.9-1.8 1.3-4.4 1.4-6.6.9L2.2 19.2l1.2-2.4-1.4.1 5.4-4.3c2-2.4 3.6-4.4 '
+    '4.8-6Zm4.3-1.2a0.75 0.75 0 1 0 0 1.5a0.75 0.75 0 1 0 0-1.5Z"/>'
+    '<path fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="square" '
+    'd="M12.4 16l-1 4.1M14.6 15.8l.6 4.3M9.2 20.2h8.4"/>'
+    "</svg>"
+)
+
+
 def render_shell(
     *,
     title: str,
@@ -697,6 +708,7 @@ def render_shell(
         return ' class="active"' if active_nav == key else ""
 
     container_cls = " container-doc" if is_doc else ""
+    canary_cls = " canary-perch-active" if active_nav == "canary" else ""
 
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -725,7 +737,6 @@ def render_shell(
         <a href="{DOCS_URL}" target="_blank" rel="noopener noreferrer">Docs</a>
         <a href="{prefix}audits.html"{nav_cls("audits")}>Audits</a>
         <a href="{prefix}community.html"{nav_cls("community")}>Community</a>
-        <a href="{prefix}canary.html"{nav_cls("canary")}>Canary</a>
         <a href="{GITHUB_URL}" target="_blank" rel="noopener noreferrer">GitHub</a>
         <a class="nav-cta" href="{APP_URL}" target="_blank" rel="noopener noreferrer">Launch Alpha →</a>
       </nav>
@@ -747,12 +758,13 @@ def render_shell(
         <a href="{prefix}roadmap.html">Roadmap</a>
         <a href="{prefix}audits.html">Audits</a>
         <a href="{prefix}community.html">Community</a>
-        <a href="{prefix}canary.html">Canary</a>
         <a href="{DOCS_URL}" target="_blank" rel="noopener noreferrer">Docs</a>
         <a href="{GITHUB_URL}" target="_blank" rel="noopener noreferrer">GitHub</a>
       </div>
     </div>
   </footer>
+
+  <a class="canary-perch{canary_cls}" href="{prefix}canary.html" aria-label="Warrant Canary" title="Warrant Canary · PGP signed">{CANARY_SVG}</a>
 </body>
 </html>
 """

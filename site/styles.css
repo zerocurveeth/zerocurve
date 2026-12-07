@@ -388,7 +388,7 @@ tbody tr:hover { background: var(--panel-alt); }
   margin-top: auto;
   border-top: 1px solid var(--border);
   background: var(--bg);
-  padding: 1.3rem 0;
+  padding: 1.3rem 0 2.25rem;
   font: 0.76rem/1.5 var(--font-mono);
   color: var(--muted);
 }
@@ -396,6 +396,40 @@ tbody tr:hover { background: var(--panel-alt); }
 .footer-links { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; }
 .footer-links a { color: var(--muted); }
 .footer-links a:hover { color: var(--accent); text-decoration: none; }
+
+/* Discreet Warrant Canary Easter-Egg */
+.canary-perch {
+  position: fixed;
+  right: 16px;
+  bottom: 14px;
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  color: #525b66;
+  opacity: 0.45;
+  text-decoration: none;
+  transition: color 180ms ease, opacity 180ms ease;
+}
+.canary-perch svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+}
+.canary-perch:hover,
+.canary-perch:focus-visible,
+.canary-perch.canary-perch-active {
+  color: #d4a72c;
+  opacity: 0.95;
+  text-decoration: none;
+}
+.canary-perch:focus-visible {
+  outline: 1px solid #d4a72c;
+  outline-offset: 2px;
+  border-radius: var(--radius);
+}
 
 /* Responsive */
 @media (max-width: 960px) {
@@ -409,4 +443,5 @@ tbody tr:hover { background: var(--panel-alt); }
   .dir-grid { grid-template-columns: minmax(0, 1fr); }
   .spec-table td:first-child, .compare-table td:first-child { white-space: normal; }
   .action-sep { display: none; }
+  .site-footer { padding-bottom: 2.75rem; }
 }
