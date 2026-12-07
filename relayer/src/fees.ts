@@ -1,0 +1,83 @@
+export interface FeeQuoteInput {
+  denominationWei: bigint;
+  estimatedGas: bigint;
+  maxFeePerGas: bigint;
+  relayerFeeBps: number;
+  minFeeWeiFloor: bigint;
+  gasPriceMultiplierBps: number;
+}
+
+export interface FeeQuote {
+  estimatedGas: bigint;
+  effectiveGasPriceWei: bigint;
+  estimatedGasCostWei: bigint;
+  serviceFeeWei: bigint;
+  minFeeWei: bigint;
+}
+
+export interface FeeCheckResult {
+  ok: boolean;
+  requiredFeeWei: bigint;
+  shortfallWei: bigint;
+}
+
+/**
+ * Default conservative gas baseline for ZeroCurve v0.1 STARK profiles:
+ *   - 5/7/34/20 (120,756 B proof, L1 P2P-safe): ~7.87M actual gas -> 8.2M baseline
+ */
+export function baselineGasForProofBytes(
+  proofBytes: number | null,
+  override: bigint | null = null,
+): bigint {
+  if (override !== null) return override;
+  if (proofBytes === 120_756 || proofBytes === null) return 8_200_000n;
+  return 9_500_000n;
+}
+
+export function computeFeeQuote(input: FeeQuoteInput): FeeQuote {
+  const effectiveGasPriceWei =
+    (input.maxFeePerGas * BigInt(input.gasPriceMultiplierBps) + 9_999n) / 10_000n;
+  const estimatedGasCostWei = input.estimatedGas * effectiveGasPriceWei;
+  const serviceFeeWei = (input.denominationWei * BigInt(input.relayerFeeBps)) / 10_000n;
+  const dynamicFloor = estimatedGasCostWei + serviceFeeWei;
+  const minFeeWei =
+    dynamicFloor > input.minFeeWeiFloor ? dynamicFloor : input.minFeeWeiFloor;
+
+  return {
+    estimatedGas: input.estimatedGas,
+    effectiveGasPriceWei,
+    estimatedGasCostWei,
+    serviceFeeWei,
+    minFeeWei,
+  };
+}
+
+export function checkFeeSufficiency(offeredFeeWei: bigint, quote: FeeQuote): FeeCheckResult {
+  if (offeredFeeWei >= quote.minFeeWei) {
+    return { ok: true, requiredFeeWei: quote.minFeeWei, shortfallWei: 0n };
+  }
+  return {
+    ok: false,
+    requiredFeeWei: quote.minFeeWei,
+    shortfallWei: quote.minFeeWei - offeredFeeWei,
+  };
+}
+
+/**
+ * Add a 15% safety margin on top of `estimateContractGas`, enforcing a strict ceiling
+ * to protect the relayer against gas-griefing recipient contracts.
+ */
+export function computeGasLimitWithMargin(
+  estimatedGas: bigint,
+  maxWithdrawGas: bigint,
+): { ok: true; gasLimit: bigint } | { ok: false; error: string } {
+  if (estimatedGas > maxWithdrawGas) {
+    return {
+      ok: false,
+      error: `Estimated withdrawal gas (${estimatedGas.toString()}) exceeds relayer maximum (${maxWithdrawGas.toString()})`,
+    };
+  }
+  const withMargin = (estimatedGas * 115n + 99n) / 100n;
+  const gasLimit = withMargin > maxWithdrawGas ? maxWithdrawGas : withMargin;
+  return { ok: true, gasLimit };
+}

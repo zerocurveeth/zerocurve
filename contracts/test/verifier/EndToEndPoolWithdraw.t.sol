@@ -23,18 +23,20 @@ contract EndToEndPoolWithdrawTest is Test {
     function testRealRustProof100BitProfileEndToEndDepositWithdrawAndSecurity() public {
         _runEndToEndVector(
             "../test-vectors/e2e_withdraw.json",
-            "Alpha Default (blowup=16, 40q, 20-bit PoW: 100b Johnson / 111.6b conj)"
+            "Alpha Default (blowup=32, 7r, 34q, 20-bit PoW: 105b Johnson / 111.6b conj, 120,756 B < 128 KiB P2P cap)",
+            true
         );
     }
 
     function testRealRustProof115BitDeployDefaultProfileEndToEnd() public {
         _runEndToEndVector(
             "../test-vectors/e2e_withdraw_115bit.json",
-            "Alpha Rate-8 (blowup=8, 50q, 20-bit PoW: 95b Johnson / 111.6b conj)"
+            "Alpha Rate-8 (blowup=8, 8r, 50q, 20-bit PoW: 95b Johnson / 111.6b conj)",
+            false
         );
     }
 
-    function _runEndToEndVector(string memory vectorPath, string memory label) internal {
+    function _runEndToEndVector(string memory vectorPath, string memory label, bool enforceP2p128KiBCap) internal {
         string memory json = vm.readFile(vectorPath);
 
         uint256 logTraceLen = json.readUint(".log_trace_len");
@@ -54,6 +56,16 @@ contract EndToEndPoolWithdrawTest is Test {
         uint256 chainId = json.readUint(".chain_id");
         address expectedPool = json.readAddress(".pool_address");
         bytes memory proof = json.readBytes(".proof");
+
+        if (enforceP2p128KiBCap) {
+            uint256 paddedProofLen = ((proof.length + 31) / 32) * 32;
+            uint256 calldataBytes = 4 + (6 * 32) + 32 + paddedProofLen;
+            assertLe(
+                calldataBytes + 160,
+                131_072,
+                "Default withdrawal RLP tx exceeds Ethereum 128 KiB P2P txpool limit"
+            );
+        }
 
         assertEq(expectedPool, EXPECTED_POOL_ADDR, "vector pool_address mismatch");
         vm.chainId(chainId);

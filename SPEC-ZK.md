@@ -78,21 +78,21 @@ A withdrawal proves knowledge of private witness `(secret[8], nullifier[8], leaf
 ### 3-Layer Zero-Knowledge Blinding (Audit C-03 — Proven by Exact $\mathbb{F}_p$ Rank Test)
 
 1. **Layer 1 — Trace Blinding (288 rows):** Rows `736..1023` of all 25 secret-bearing columns (`cols[0..24]`) are uniform CSPRNG KoalaBear elements; all 716 unused active rows of `path_bit` are uniform CSPRNG bits; unconstrained right-half lanes at steps `30..31` (non-sponge-carry blocks) and `aux` on Block 2 / Merkle steps `30..31` are randomized. Every column $T_j(X) = W_j(X) + Z_{\text{active}}(X)\tilde{R}_j(X)$ ($\deg \tilde{R}_j < 288$) is observed at $2q$ LDE points, $2q$ shifted points via $Q(x) = C(T(x), T(gx))/Z_H(x)$, and 2 OOD points in $\mathbb{F}_{p^4}$ ($8$ base-field equations):
-   - Alpha Default ($q = 40$): $4q + 8 = \mathbf{168 < 288}$ (exact $\mathbb{F}_p$ rank `168/168` verified by Gaussian elimination in `test_zk_3layer_surjectivity_exact_fp_rank`).
-   - Alpha Rate-8 ($q = 50$): $4q + 8 = \mathbf{208 < 288}$.
+   - Alpha Default L1-P2P (`5/7/34/20`, $q = 34$): $4q + 8 = \mathbf{144 < 288}$ (exact $\mathbb{F}_p$ rank `144/144` verified by Gaussian elimination in `test_zk_3layer_surjectivity_exact_fp_rank`).
+   - Legacy `4/8/40/20` ($q = 40$) & Alpha Rate-8 ($q = 50$): $4q + 8 = \mathbf{168}$ / $\mathbf{208 < 288}$.
 2. **Layer 2 — Quotient Chunk Overlap Blinding (4 × 128 $\mathbb{F}_{p^4}$ coefficients):** Four independent uniform polynomials $B_0, B_1, B_2, B_3 \in \mathbb{F}_{p^4}[X]_{<128}$ mask the chunk boundaries (`Q_k += X^896 * B_k`, `Q_{k+1} -= B_k`). Across all $2q + 1$ opened points $\{x_i, -x_i, z\}$:
-   - Alpha Default ($q = 40$): $2q + 1 = \mathbf{81 < 128}$ (exact $\mathbb{F}_p$ rank `324/324` per boundary polynomial verified by Gaussian elimination).
-   - Alpha Rate-8 ($q = 50$): $2q + 1 = \mathbf{101 < 128}$.
-3. **Layer 3 — Dedicated FRI/DEEP Masking Polynomial $M(X)$ (1024 $\mathbb{F}_{p^4}$ coefficients):** Committed alongside `Q_0..Q_4` in `quotientRoot` and batched into DEEP with weight $\gamma^{59}$, making $D'(X)$, all 7 intermediate FRI layers $f_1\dots f_7$, and `finalPoly[0..3]` **perfectly uniformly random** independent of $T$, $Q$, and the witness $W$.
+   - Alpha Default L1-P2P (`5/7/34/20`, $q = 34$): $2q + 1 = \mathbf{69 < 128}$ (exact $\mathbb{F}_p$ rank `276/276` per boundary polynomial verified by Gaussian elimination).
+   - Legacy `4/8/40/20` ($q = 40$) & Alpha Rate-8 ($q = 50$): $2q + 1 = \mathbf{81}$ / $\mathbf{101 < 128}$.
+3. **Layer 3 — Dedicated FRI/DEEP Masking Polynomial $M(X)$ (1024 $\mathbb{F}_{p^4}$ coefficients):** Committed alongside `Q_0..Q_4` in `quotientRoot` and batched into DEEP with weight $\gamma^{59}$, making $D'(X)$, all intermediate FRI layers (`f_1..f_6` for `R = 7`, `f_1..f_7` for `R = 8`), and `finalPoly` **perfectly uniformly random** independent of $T$, $Q$, and the witness $W$.
 
 ### Exact Soundness Breakdown (Conjectured vs. Proven Johnson & BCIKS20 Bounds)
 
-| Security Metric | Alpha Default (`Deploy.s.sol`: `logBlowup=4`, $\rho=1/16$, $q=40$, `pow=20`) | Alpha Rate-8 (`logBlowup=3`, $\rho=1/8$, $q=50$, `pow=20`) |
+| Security Metric | Alpha Default L1-P2P (`Deploy.s.sol`: `5/7/34/20`, $\rho=1/32$, $q=34$, `pow=20`) | Alpha Rate-8 (`logBlowup=3`, $\rho=1/8$, $q=50$, `pow=20`) |
 |---|---|---|
-| **Conjectured Capacity Union Bound** (ethSTARK Conj 2.3 + OOD/AIR over $\mathbb{F}_{p^4}$) | **111.57 bits** *(query+PoW=180b, capped by $2^{-111.57}$ OOD/AIR)* | **111.57 bits** *(query+PoW=170b, capped by $2^{-111.57}$ OOD/AIR)* |
-| **Proven Johnson Query + PoW Bound** ($-\log_2(\sqrt{\rho}) \cdot q + \text{pow}$) | **100.00 bits** ($40 \times 2 + 20$) | **95.00 bits** ($50 \times 1.5 + 20$) |
-| **Strict Proven BCIKS20 Parameterized-Curve Union Bound** (Thm 1.4/1.5/7.2, $L=59, m=3$) | **72.97 bits** *(query=91.1b; $\mathbb{F}_{p^4}$ commit ceiling=73.0b)* | **76.46 bits** *(query=83.9b; $\mathbb{F}_{p^4}$ commit ceiling=76.5b)* |
-| **Post-Quantum Note (Grover on 20-bit PoW)** | PoW contributes 10 quantum bits (**90.0b** Johnson q+PoW / **111.6b** conj) | PoW contributes 10 quantum bits (**85.0b** Johnson q+PoW / **111.6b** conj) |
+| **Conjectured Capacity Union Bound** (ethSTARK Conj 2.3 + OOD/AIR over $\mathbb{F}_{p^4}$) | **111.57 bits** *(query+PoW=190b, capped by $2^{-111.57}$ OOD/AIR)* | **111.57 bits** *(query+PoW=170b, capped by $2^{-111.57}$ OOD/AIR)* |
+| **Proven Johnson Query + PoW Bound** ($-\log_2(\sqrt{\rho}) \cdot q + \text{pow}$) | **105.00 bits** ($34 \times 2.5 + 20$) | **95.00 bits** ($50 \times 1.5 + 20$) |
+| **Strict Proven BCIKS20 Parameterized-Curve Union Bound** (Thm 1.4/1.5/7.2, $L=59, m=3$) | **69.47 bits** *(query=95.6b; $\mathbb{F}_{p^4}$ commit ceiling=69.5b)* | **76.46 bits** *(query=83.9b; $\mathbb{F}_{p^4}$ commit ceiling=76.5b)* |
+| **Post-Quantum Note (Grover on 20-bit PoW)** | PoW contributes 10 quantum bits (**95.0b** Johnson q+PoW / **111.6b** conj) | PoW contributes 10 quantum bits (**85.0b** Johnson q+PoW / **111.6b** conj) |
 | **Keccak-256 Merkle Digest Collision Resistance** | 128 bits classical (full 32-byte digests, RFC-6962 `0x00`/`0x01`) | 128 bits classical (full 32-byte digests, RFC-6962 `0x00`/`0x01`) |
 
 *(Note: Lifting the strict BCIKS20 commit-phase field ceiling above 100 bits for mainnet will migrate extension-field challenges from $\mathbb{F}_{p^4} \approx 2^{124}$ to $\mathbb{F}_{p^5} \approx 2^{155}$ or $\mathbb{F}_{p^6} \approx 2^{186}$.)*
@@ -103,13 +103,13 @@ A withdrawal proves knowledge of private witness `(secret[8], nullifier[8], leaf
 
 Fixed-length zero-copy calldata layout (all `u32` and `EF4` values big-endian canonical `< 0x7f000001`):
 
-1. **Header (`1,316 B` for `R = 8`, `FINAL_POLY_LEN = 4`):**
+1. **Header (`1,348 B` for Alpha Default `R = 7`, `FINAL_POLY_LEN = 8`; `1,316 B` for `R = 8`, `FINAL_POLY_LEN = 4`):**
    - `traceRoot` (`32 B`) || `quotientRoot` (`32 B`)
    - `traceOodCurrent[27]` (`27 * 16 B = 432 B`)
    - `traceOodNext[27]` (`27 * 16 B = 432 B`)
    - `quotientAndMaskOod[6]` (`6 * 16 B = 96 B`: `Q_0..Q_4(z)` + `M(z)`)
-   - `friLayerRoots[R - 1]` (`7 * 32 B = 224 B`, covering FRI rounds `1..R-1`)
-   - `finalPolyCoeffs[4]` (`4 * 16 B = 64 B`)
+   - `friLayerRoots[R - 1]` (`6 * 32 B = 192 B` for `R = 7`, covering FRI rounds `1..R-1`)
+   - `finalPolyCoeffs[FINAL_POLY_LEN]` (`8 * 16 B = 128 B` for `R = 7`)
    - `powWitness` (`4 B` big-endian `u32`, canonical `< MODULUS`)
 2. **Queries (`q = 0 .. FRI_NUM_QUERIES - 1`):**
    - `traceRowLo[27]` (`108 B`) || `traceRowHi[27]` (`108 B`) || `traceMerklePath[logLde - 1]` (`(logLde - 1) * 32 B`)
@@ -123,15 +123,16 @@ Fixed-length zero-copy calldata layout (all `u32` and `EF4` values big-endian ca
 
 Measured on 8-core x86_64 Linux (`rustc 1.100.1 --release`, `forge 1.10.1`, `solc 0.8.28`, `via_ir = true`, `evm_version = cancun`, Anvil `--hardfork prague`):
 
-| Metric | Alpha Default (`e2e_withdraw.json`, `Deploy.s.sol`) | Alpha Rate-8 (`e2e_withdraw_115bit.json`) |
+| Metric | Alpha Default (`e2e_withdraw.json`, `Deploy.s.sol`, L1-P2P `< 128 KiB`) | Alpha Rate-8 (`e2e_withdraw_115bit.json`, research/L2) |
 |---|---|---|
-| Blowup / Rate $\rho$ | $16\times$ (`logBlowup = 4`, $\rho = 1/16$) | $8\times$ (`logBlowup = 3`, $\rho = 1/8$) |
-| FRI Rounds / Queries / PoW | 8 rounds / 40 queries / 20-bit PoW | 8 rounds / 50 queries / 20-bit PoW |
+| Blowup / Rate $\rho$ | $32\times$ (`logBlowup = 5`, $\rho = 1/32$) | $8\times$ (`logBlowup = 3`, $\rho = 1/8$) |
+| FRI Rounds / Queries / PoW | 7 rounds (`finalPoly = 8`) / 34 queries / 20-bit PoW | 8 rounds (`finalPoly = 4`) / 50 queries / 20-bit PoW |
+| Security (Johnson / Conjectured / BCIKS20) | **105.0 b** / **111.6 b** / **69.5 b** | **95.0 b** / **111.6 b** / **76.5 b** |
 | ZK Blinding (3-Layer) | 288 trace rows + 128-overlap $Q$ + degree-1023 FRI mask $M$ | 288 trace rows + 128-overlap $Q$ + degree-1023 FRI mask $M$ |
-| Rust CPU Proving Time (5-run median) | **1,182 ms** (min **253 ms**) | **741 ms** (min **273 ms**) |
-| Proof Size (bytes) | **140,516 B** (~137.2 KB) | **160,916 B** (~157.1 KB) |
+| Rust CPU Proving Time | **~1.2 s** | **741 ms** (min **273 ms**) |
+| Proof Size (bytes) | **120,756 B** (~117.9 KB; RLP tx `~121,130 B <= 131,072 B` L1 P2P cap) | **160,916 B** (~157.1 KB) |
 | `StarkVerifier` Runtime Bytecode | **18,670 B** (5,906 B under EIP-170) | **18,670 B** (5,906 B under EIP-170) |
 | `StarkPool` Runtime Bytecode | **11,866 B** (12,710 B under EIP-170) | **11,866 B** (12,710 B under EIP-170) |
-| L1 `StarkPool.deposit()` Gas (Depth 20) | **2,132,202–2,158,230 gas** (live Anvil Prague) | **2,168,232 gas** (Foundry) |
-| L1 `StarkVerifier.verifyProof()` Gas | **6,817,068 gas** | **8,180,147 gas** |
-| L1 `StarkPool.withdraw()` Total Gas | **9,158,756–9,177,038 gas** (live Anvil Prague) | **10,954,580 gas** (Foundry) |
+| L1 `StarkPool.deposit()` Gas (Depth 20) | **2,168,221 gas** (Foundry) | **2,168,233 gas** (Foundry) |
+| L1 `StarkVerifier.verifyProof()` Gas | **5,767,377 gas** | **8,180,149 gas** |
+| L1 `StarkPool.withdraw()` Total Gas | **7,872,741 gas** (Foundry) | **10,954,640 gas** (Foundry) |

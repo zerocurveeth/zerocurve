@@ -1,8 +1,8 @@
 # ZeroCurve: A Curve-Free, Post-Quantum Ethereum L1 Privacy Pool with Tornado Cash Privacy Parity
 
 **Authors:** ZeroCurve Protocol Research & Security Engineering  
-**Date:** December 6, 2026  
-**Version:** v0.1 Technical Paper (Audit-Hardened Alpha Architecture)  
+**Date:** December 7, 2026  
+**Version:** v0.1.1-alpha Technical Paper (Live Ethereum Sepolia `5/7/34/20` Verified)  
 **Keywords:** Ethereum L1, Privacy Pools, Zero-Knowledge STARKs, FRI, DEEP-ALI, KoalaBear, Poseidon2, Post-Quantum Cryptography, BN254 Deprecation
 
 ---
@@ -11,7 +11,7 @@
 
 On December 6, 2026, the Ethereum Foundation issued a formal security advisory warning against reliance on the BN254 (`alt_bn128`) pairing-friendly elliptic curve for high-value and long-lived Ethereum zero-knowledge applications, citing compounding classical cryptanalytic erosion, AI-assisted algebraic attacks, and quantum discrete-logarithm risk. Existing immutable Ethereum privacy pools—including Tornado Cash Classic, legacy Privacy Pools, and RAILGUN—are permanently bound to BN254 Groth16 or PLONK verifiers, exposing locked ETH balances to catastrophic proof-forgery drains if BN254 soundness falls. Crucially, wrapping a hash-based STARK inside a BN254 SNARK for cheaper L1 gas does *not* resolve this exposure, because breaking outer BN254 soundness suffices to forge arbitrary withdrawals without ever solving the inner STARK.
 
-We present **ZeroCurve** (`stark-eth-pool` v0.1), an immutable, non-custodial, fixed-denomination Ethereum L1 ETH privacy pool verified **directly on the EVM by a pure hash-based ZK-STARK verifier** with **zero elliptic curves, zero pairings, zero BN254/BLS12-381 precompiles, and zero trusted setup**. ZeroCurve combines: (i) a domain-separated two-permutation **Poseidon2-KoalaBear16** sponge note commitment and **Davies-Meyer feed-forward** 2-to-1 Merkle/nullifier compression over the 31-bit KoalaBear field ($p = 2^{31} - 2^{24} + 1$), (ii) a **3-layer zero-knowledge blinded DEEP-ALI / radix-2 FRI** proof system over $\mathbb{F}_{p^4}$ with Keccak-256 Fiat-Shamir and RFC-6962 Merkle commitments, (iii) an EIP-170 compliant (`< 24 KB`) Solidity verifier with zero-copy calldata evaluation, and (iv) a 100% static IPFS-safe browser WebAssembly prover (`~125.2 KiB` gzipped, sub-second proving). We provide a formal zero-knowledge proof sketch via Gaussian-elimination surjectivity, an exact union-bound soundness analysis comparing conjectured capacity bounds against proven BCIKS20 Johnson bounds (including a quintic $\mathbb{F}_{p^5}$ / sextic $\mathbb{F}_{p^6}$ roadmap for $>100$-bit and $>128$-bit proven post-quantum soundness), a formal privacy-parity analysis against Tornado Cash Classic, and full disclosure of all 27 findings from our internal cryptographic, Solidity, prover, and client-privacy red-team audits.
+We present **ZeroCurve** (`zerocurve-eth` v0.1.1-alpha), an immutable, non-custodial, fixed-denomination Ethereum L1 ETH privacy pool verified **directly on the EVM by a pure hash-based ZK-STARK verifier** with **zero elliptic curves, zero pairings, zero BN254/BLS12-381 precompiles, and zero trusted setup**. ZeroCurve combines: (i) a domain-separated two-permutation **Poseidon2-KoalaBear16** sponge note commitment and **Davies-Meyer feed-forward** 2-to-1 Merkle/nullifier compression over the 31-bit KoalaBear field ($p = 2^{31} - 2^{24} + 1$), (ii) a **3-layer zero-knowledge blinded DEEP-ALI / radix-2 FRI** proof system over $\mathbb{F}_{p^4}$ with Keccak-256 Fiat-Shamir and RFC-6962 Merkle commitments parameterized at **`5/7/34/20`** (`120,756 B` constant proof, `~121.1 KiB` EIP-1559 RLP transaction strictly beneath Ethereum L1's `128 KiB` DevP2P mempool cap, `7.89M–8.08M` live Sepolia withdrawal gas), (iii) an EIP-170 compliant (`< 24 KB`) Solidity verifier with zero-copy calldata evaluation, and (iv) a 100% static IPFS-safe browser WebAssembly prover and zero-log HTTP/`.onion` reference relayer. We provide a formal zero-knowledge proof sketch via Gaussian-elimination surjectivity, an exact union-bound soundness analysis comparing conjectured capacity bounds against proven BCIKS20 Johnson bounds (including a quintic $\mathbb{F}_{p^5}$ / sextic $\mathbb{F}_{p^6}$ roadmap for $>100$-bit and $>128$-bit proven post-quantum soundness), a formal privacy-parity analysis against Tornado Cash Classic, live Ethereum Sepolia verification results (5/5 Sourcify `exact_match`, 7/7 withdrawals including browser WASM, 7/7 red-team attack reverts), 42,500+ deep fuzz and stateful invariant runs with 0 bugs, and full disclosure of all 28 closed findings from our internal cryptographic, Solidity, prover, and client-privacy red-team audits.
 
 ---
 
@@ -161,7 +161,7 @@ Vanilla STARKs are not zero-knowledge: out-of-domain evaluations, unblinded quot
 2. **Quotient Chunk Surjectivity (Layer 2):** For each $k \in \{0,1,2,3\}$, the evaluation map $\Theta_k : B_k \in \mathbb{F}_{p^4}[X]_{<128} \mapsto \{B_k(u)\}_{u \in U} \in \mathbb{F}_{p^4}^{|U|}$ is a Vandermonde matrix with $|U| \le 2q + 1 \le 101 < 128$ rows, hence surjective. At every $u \in U$, the map $(B_0(u),\dots,B_3(u)) \mapsto (Q_0'(u),\dots,Q_3'(u))$ is lower-triangular with diagonal entries $u^{896} \neq 0$ (since $0 \notin D_0$ and $z \neq 0$), hence has determinant $u^{3584} \neq 0$. Therefore $(Q_0'(u),\dots,Q_4'(u))$ is **perfectly uniform** on the affine hyperplane $\sum_{k=0}^4 u^{896k} q_k = Q(u)$ independently across all $u \in U$.
 3. **DEEP/FRI Surjectivity (Layer 3):** Because $z \neq 0$, the linear map $M \in \mathbb{F}_{p^4}[X]_{<1024} \mapsto \bigl(M(z),\; \tilde{M}(X) := X\frac{M(X)-M(z)}{X-z}\bigr)$ is a bijection onto $\mathbb{F}_{p^4} \times (X \cdot \mathbb{F}_{p^4}[X]_{<1023})$. Since $D'(0) = 0$ is a witness-independent invariant of every valid $D'(X) = X \cdot D(X)$ and $\gamma^{59} \neq 0$, $D'(X)$ is **perfectly uniform** over $X \cdot \mathbb{F}_{p^4}[X]_{<1023}$ independent of $(W, T, Q, M(z))$. Across all $q \le 50$ queries, the verifier observes $2q \le 100$ evaluations of $\tilde{M}$ (via $M(\pm x_i)$ and $M(z)$) plus at most $4 + \sum_{r=1}^7 \min(K_r, 2^{9-r}) \le 214$ FRI functionals across rounds $1..7$ and `finalPoly` (total $\le 314 \ll 1023$), so $\mathcal{S}$ samples $M(z)$, $\{M(\pm x_i)\}$, and consistent FRI layers/`finalPoly` directly without $\mathbf{w}$, then back-fills unqueried Merkle leaves with random digests via ROM programming. $\square$
 
-*Empirical Rank Verification (`prover-zk` unit test `test_zk_3layer_surjectivity_exact_fp_rank`):* Exact $\mathbb{F}_p$ Gaussian elimination over the Alpha Default profile ($q = 40$) confirms full row rank across all three blinding layers simultaneously: **Layer 1 exact $\mathbb{F}_p$ rank `168/168`** ($4q + 8 = 168 < 288$), **Layer 2 exact $\mathbb{F}_p$ rank `324/324`** per boundary polynomial ($4 \times (2q + 1) = 324 < 512$), and **Layer 3 full Vandermonde rank across all 8 FRI rounds** (`f_1..f_7` + `finalPoly[0..3]`).
+*Empirical Rank Verification (`prover-zk` unit test `test_zk_3layer_surjectivity_exact_fp_rank`):* Exact $\mathbb{F}_p$ Gaussian elimination confirms full row rank across all three blinding layers simultaneously for both the finalized L1-P2P `5/7/34/20` default ($q = 34$: **Layer 1 exact $\mathbb{F}_p$ rank `144/144`** with $4q + 8 = 144 < 288$, **Layer 2 exact $\mathbb{F}_p$ rank `276/276`** per boundary polynomial with $4(2q + 1) = 276 < 512$, and **Layer 3 full Vandermonde rank across all 7 FRI rounds** `f_1..f_6` + `finalPoly[0..7]`) and the legacy `4/8/40/20` profile ($q = 40$: ranks `168/168`, `324/324`, and full 8-round FRI Vandermonde rank).
 
 ### 3.4 Keccak-256 Fiat-Shamir Transcript & RFC-6962 Merkle Commitments
 
@@ -194,15 +194,16 @@ All figures below were independently computed via exact union-bound optimization
 |---|---|---|---|---:|---:|---:|---|
 | Pre-Fix A ($\mathbb{F}_{p^4}$, $2^{123.95}$) | $1/16$ (`4`) | 21 | 16 | 100.00 / 92.00 b | 58.00 / 50.00 b | 56.64 / 49.29 b | FRI queries & PoW |
 | Pre-Fix B ($\mathbb{F}_{p^4}$, $2^{123.95}$) | $1/8$ (`3`) | 33 | 16 | 111.46 / 106.94 b | 65.50 / 57.50 b | 62.91 / 56.09 b | FRI queries & OOD |
-| **Post-Fix `alpha_default` ($\mathbb{F}_{p^4}$)** | **$1/16$ (`4`)** | **40** | **20** | **111.57 / 111.57 b** | **100.00 / 90.00 b** | **72.97 / 72.97 b** | **$\mathbb{F}_{p^4}$ BCIKS20 commit ceiling** |
-| **Post-Fix `alpha_rate8` ($\mathbb{F}_{p^4}$)** | **$1/8$ (`3`)** | **50** | **20** | **111.57 / 111.57 b** | **95.00 / 85.00 b** | **76.46 / 73.71 b** | **$\mathbb{F}_{p^4}$ BCIKS20 commit ceiling** |
+| **Live L1-P2P `5/7/34/20` ($\mathbb{F}_{p^4}$, `Deploy.s.sol` & Sepolia)** | **$1/32$ (`5`, $R=7$)** | **34** | **20** | **111.57 / 111.57 b** | **105.00 / 95.00 b** | **69.47 / 69.47 b** | **$\mathbb{F}_{p^4}$ BCIKS20 commit ceiling (`< 128 KiB` L1 P2P)** |
+| Legacy Wave 2A `4/8/40/20` ($\mathbb{F}_{p^4}$, >128 KiB P2P) | $1/16$ (`4`, $R=8$) | 40 | 20 | 111.57 / 111.57 b | 100.00 / 90.00 b | 72.97 / 72.97 b | $\mathbb{F}_{p^4}$ BCIKS20 commit ceiling (blocked on L1 P2P) |
+| Post-Fix `alpha_rate8` ($\mathbb{F}_{p^4}$, research/L2) | $1/8$ (`3`, $R=8$) | 50 | 20 | 111.57 / 111.57 b | 95.00 / 85.00 b | 76.46 / 73.71 b | $\mathbb{F}_{p^4}$ BCIKS20 commit ceiling |
 | Future v0.2 $\mathbb{F}_{p^5}$ ($2^{154.94}$) | $1/16$ (`4`) | 45 | 20 | 142.56 / 142.56 b | 110.00 / 100.00 b | **100.82** / 94.85 b | Balanced commit/query |
 | Future v0.2 $\mathbb{F}_{p^5}$ ($2^{154.94}$) | $1/16$ (`4`) | 56 | 20 | 142.56 / 142.56 b | 132.00 / 122.00 b | **103.96 / 103.93 b** | $\mathbb{F}_{p^5}$ commit ceiling |
 | Future v0.2 $\mathbb{F}_{p^6}$ ($2^{185.93}$) | $1/16$ (`4`) | 64 | 24 | 173.55 / 173.55 b | 152.00 / 140.00 b | **134.76 / 129.74 b** | **>128b strict PQ proven** |
 
 ### 4.3 Post-Quantum Hash & Field-Size Margins
 
-- **Grover Impact on PoW Grinding:** A quantum adversary running Grover's search reduces $w$-bit PoW grinding from $2^w$ to $2^{w/2}$ queries ($20 \to 10$ bits). Under the hardened `alpha_default` profile ($q = 40, w = 20$), query+PoW security stays at **170 bits** conjectured (so the total conjectured bound remains pinned at **111.57 bits** even post-quantum!) and **90.00 bits** proven Johnson query+PoW.
+- **Grover Impact on PoW Grinding:** A quantum adversary running Grover's search reduces $w$-bit PoW grinding from $2^w$ to $2^{w/2}$ queries ($20 \to 10$ bits). Under the live `5/7/34/20` L1-P2P profile ($q = 34, w = 20, \rho = 1/32$), query+PoW security stays at **180 bits** conjectured (so the total conjectured bound remains pinned at **111.57 bits** even post-quantum!) and **95.00 bits** proven Johnson query+PoW (`+5.0` bits stronger than the superseded `4/8/40/20` profile).
 - **Keccak-256 & Poseidon2 Hash Security:** Full 32-byte Keccak-256 digests retain 128-bit post-quantum preimage resistance under Grover and 128-bit classical collision resistance (and ~85-bit naive BHT / ~102-bit cost-realistic CNS quantum collision security). Poseidon2-KoalaBear16 outputs 8 canonical limbs ($\approx 248$ bits), providing ~124-bit classical collision resistance and ~124-bit Grover preimage resistance for note commitments.
 - **Why $\mathbb{F}_{p^4}$ Caps Strict BCIKS20 Soundness & the Quintic $\mathbb{F}_{p^5}$ / Sextic $\mathbb{F}_{p^6}$ Upgrade Path:**
   Over $\mathbb{F}_{p^4}$ ($|\mathbb{F}_{p^4}| \approx 2^{123.95}$), the conservative BCIKS20 parameterized-curve commit term $\frac{L(m+1/2)^7 |D_0|^2}{3\rho^{3/2} F}$ caps strict proven soundness at **72.97–76.46 bits** regardless of $q$. To lift *strict proven* soundness past 100–128 bits in a future v0.2 verifier:
@@ -220,15 +221,15 @@ All figures below were independently computed via exact union-bound optimization
 |---|---|---|
 | **Elliptic Curves / Pairings** | BN254 (`0x06`/`0x07`/`0x08`) + BabyJubjub | **Zero** (pure hash-based KoalaBear + Keccak-256) |
 | **Trusted Setup Ceremony** | Required (Groth16 per-circuit SRS) | **Zero** (transparent) |
-| **Post-Quantum Soundness** | **Broken** (Shor's algorithm enables 100% pool drain) | **Post-quantum hash/FRI soundness** (111.6b conj. PQ / 100b Johnson Q+PoW) |
+| **Post-Quantum Soundness** | **Broken** (Shor's algorithm enables 100% pool drain) | **Post-quantum hash/FRI soundness** (`111.6b` conj. PQ / `105.0b` Johnson Q+PoW) |
 | **Proof Zero-Knowledge** | Perfect ZK (256-byte Groth16 proof) | **Perfect HVZK / ROM NIZK** (3-layer blinding, $q \le 63$) |
-| **Proof Size Witness Independence** | Constant (`256 B`) | **Strictly constant** (`140,516 B` `alpha_default` / `160,916 B` `alpha_rate8`) |
-| **L1 Verification Gas Witness Independence** | Witness-independent (`~220k` gas) | **Witness-independent** (0 bits leaked on `secret`, `nullifier`, `leafIndex`) |
+| **Proof Size Witness Independence** | Constant (`256 B`) | **Strictly constant** (`120,756 B` live `5/7/34/20`, `~121.1 KiB` RLP tx `< 128 KiB` L1 P2P cap) |
+| **L1 Verification Gas Witness Independence** | Witness-independent (`~220k` gas) | **Witness-independent** (`7.89M–8.08M` live Sepolia gas; 0 bits leaked on `secret`, `nullifier`, `leafIndex`) |
 | **On-Chain `Deposit` / `Withdrawal` Events** | `Deposit(commitment, leafIndex, timestamp)` / `Withdrawal(to, nullifierHash, relayer, fee)` | **Identical 1:1 event signatures & storage footprint** |
 | **Cross-Chain / Cross-Pool Nullifier Isolation** | None (`Pedersen(nullifier)` identical across forks) | **Domain-separated** (`chainId`, `poolAddress` bound inside `nullifierHash`) |
 | **Anti-Frontrun Binding** | Quadratic dummy constraints in R1CS | **Full Fiat-Shamir transcript absorption** of all 7 public inputs |
 | **Admin / Upgrade Keys** | Immutable (after ceremony burn) | **Zero admin/owner/pause/proxy keys from genesis** |
-| **Client-Side Proving** | Browser WASM/snarkjs (`~1–3 s`) | **Browser WASM Web Worker** (`125.2 KiB` gzip, `< 1 s` V8) |
+| **Client-Side Proving** | Browser WASM/snarkjs (`~1–3 s`) | **Browser WASM Web Worker** (`~145 KiB` gzip, live Sepolia verified) + zero-log HTTP/`.onion` relayer |
 
 ### 5.2 Formal Privacy Properties & Network / AI-Heuristic Threat Model
 
@@ -239,9 +240,7 @@ Our companion audit (`docs/audits/PRIVACY_PARITY_AUDIT.md`) confirms that at the
 
 However, **protocol-level cryptography alone does not defeat network-layer or AI-era behavioral deanonymization**:
 - **Timing & Graph Heuristics:** Withdrawing immediately after depositing, reusing gas heuristics, or funding/spending across correlated addresses collapses the effective anonymity set. ZeroCurve's UI includes a built-in **Privacy Hygiene Coach** warning whenever `< 5` subsequent deposits exist.
-- **Client RPC & Relayer Hygiene (Critical Findings from `PRIVACY_PARITY_AUDIT.md`):** Our file-by-file audit of `web/src/` uncovered **two HIGH client privacy leaks** that must be patched before public Alpha use:
-  1. `WithdrawTab.tsx:162-213` currently fires an unbatched `nullifierHashes(nullifierHash)` RPC call immediately on note paste (leaking `(IP, nullifierHash)` to centralized `publicnode.com` RPCs); this must be replaced by bulk local `Withdrawal` event log syncing.
-  2. `WithdrawTab.tsx:298-349` lacks a wallet-less relayer HTTP/`.onion` submission flow and proof-export button, currently forcing direct wallet EOA submission.
+- **Client RPC & Relayer Hygiene (Closed in Wave 2B, `PRIV-WEB-01..07`):** Our file-by-file audit of `web/src/` originally uncovered two HIGH client privacy leaks—unbatched per-note `nullifierHashes(nullifierHash)` RPC calls on paste and lack of a wallet-less relayer export flow. Both (along with `PRIV-WEB-03..07`) were resolved in Wave 2B via bulk local `Withdrawal` event-log syncing, AES-256-GCM encrypted note backups, offline `zerocurve-withdraw-v0.1` JSON payload export, and a companion minimal zero-IP-logging HTTP/`.onion` reference relayer (`relayer/`).
 
 ### 5.3 v0.2 Roadmap: Association Sets, Tor/Offline CLI & PQ Accounts
 
@@ -264,25 +263,41 @@ ZeroCurve v0.1 ships intentionally minimal, immutable `deposit` + `withdraw` pri
 - **Browser WASM Prover (`prover-wasm/` + `web/`):**
   - Compiled with `wasm-pack` (`opt-level = 3`, `lto = true`, `wasm-opt -O3`) to **`383,308 B` raw (`128,210 B` $\approx 125.2$ KiB gzipped)**, bundled into an off-main-thread Web Worker inside a 100% static, zero-CDN, IPFS-ready (`base: './'`) Vite bundle.
 
-### 6.2 Measured Benchmarks (Pre-Remediation vs. Verified Post-Remediation Alpha)
+### 6.2 Live Ethereum Sepolia 128 KiB P2P Mempool Discovery, Finalized `5/7/34/20` Benchmarks & Deep Fuzz Verification
 
-All measurements below were collected end-to-end on 8-core x86\_64 Linux (`rustc 1.100.1 --release`, `forge/anvil 1.10.1 --hardfork prague`, `solc 0.8.28`, `via_ir = true`, `optimizer_runs = 200`, `evm_version = cancun`) and verified across **75/75** Foundry tests (**14,000** fuzz executions across 10 suites), **9/9** Rust unit and adversarial integration tests (including exact $\mathbb{F}_p$ Gaussian-elimination ZK rank verification), and **100% live Anvil Prague multi-user soak execution** (`scripts/alpha-e2e-anvil.sh`: `Deploy.s.sol` deployment, 8/8 deposit roots matched bit-for-bit via CLI `root`, 4/4 multi-leaf CLI proofs at indices `0, 1, 5, 7` settled with exact wei deltas, 8/8 live on-chain attacks reverted, and final pool balance `4.00 ETH` exact):
+#### 6.2.1 Critical Live L1 Engineering Finding: Ethereum's 128 KiB (`131,072 B`) DevP2P `txMaxSize` Limit
+During the initial live Ethereum Sepolia deployment under Wave 2A's `4/8/40/20` profile (`140,516 B` proof), all 5 contracts deployed cleanly, verified `5/5 exact_match` on Sourcify, and verified real withdrawal proofs cleanly via on-chain `eth_call`. However, live broadcast via `eth_sendRawTransaction` was rejected by the public Ethereum Sepolia P2P mempool (`oversized data: transaction size 140890, limit 131072`). Because local Anvil does not enforce DevP2P `txMaxSize = 128 KiB (131,072 B)`—enforced universally across Geth, Reth, Nethermind, and Besu—this constraint only surfaces on a real Ethereum network.
 
-| Metric | Pre-Fix Profile A (100b conj., $q=21$) | Pre-Fix Profile B (115b conj., $q=33$) | Post-Fix `alpha_default` (`Deploy.s.sol`: `4/8/40/20`) | Post-Fix `alpha_rate8` (`3/8/50/20`) |
+**Zero-Contract-Change Remediation (`5/7/34/20`):** Because `StarkVerifier.sol` is parameterized at construction, switching from `logBlowup = 4, friRounds = 8, queries = 40` to **`logBlowup = 5` ($\rho = 1/32$), `friRounds = 7` (`finalPolyLen = 8`), `queries = 34`, `pow = 20`** required **zero Solidity contract code changes** while simultaneously:
+1. Shrinking the constant proof by `-19,760 B` (`140,516 B -> 120,756 B`), bringing ABI calldata to `120,996 B` and the full signed EIP-1559 RLP transaction to **`~121,114 B` (`~121.1 KiB`)** — **`~9,958 B` strictly beneath Ethereum L1's `131,072 B` P2P cap**.
+2. Cutting L1 `StarkPool.withdraw()` gas by **`-1.30M gas`** (`9.18M -> 7.87M` Foundry; **`7.89M–8.08M` live on Sepolia**).
+3. Raising proven Johnson query+PoW soundness by **`+5.0 bits`** (`100.0 b -> 105.0 b`, `95.0 b` post-quantum) while keeping conjectured security pinned at **`111.57 b`**.
+
+Permanent regression guards (`test_alpha_default_withdrawal_rlp_tx_strictly_under_ethereum_p2p_128kib_cap` in Rust and `testWithdrawalRlpTxSizeStrictlyUnderEthereumP2p128KiBLimit` in Foundry) now enforce the `131,072 B` L1 P2P ceiling on every build.
+
+#### 6.2.2 Live Sepolia Verification & 42,500+ Deep Fuzz / Stateful Invariant Suite
+Full empirical verification spans both **live Ethereum Sepolia** (`docs/audits/SEPOLIA_LIVE_VERIFICATION.md`, blocks `12285790`–`12285855`) and our **42,500+ run deep cryptographic fuzzing & stateful invariant suite** (`docs/audits/DEEP_FUZZ_REPORT.md`):
+- **Live Sepolia Contracts (`5/7/34/20`, 5/5 Sourcify `exact_match`):** `StarkVerifier` `0x6C23E6510753DcFa91b56e2b2bA83DB443E4450b` + immutable `0.01 / 0.1 / 1 / 10 ETH` `StarkPool` contracts (`0x0B8D...A92a`, `0xB939...8412`, `0x8275...b14E`, `0xE25B...3577`).
+- **Live Sepolia E2E & Red-Team Results:** **7/7** deposits matched CLI & WASM Poseidon2 depth-20 roots bit-for-bit; **7/7** live withdrawals settled with exact wei parity (including leaf `1` proved completely inside browser `prover-wasm` and relayed to a fresh zero-ETH EOA, with strictly constant `120,756 B` proof size and `0.045%` warm-recipient gas spread across `7,894,717–7,898,241 gas`); **7/7** live on-chain red-team attacks (non-canonical commitment, recipient front-run, `+1 wei` fee tamper, relayer substitution, 1-bit proof flip, unknown root, double-spend replay) reverted with exact Solidity custom errors.
+- **Deep Cryptographic Fuzzing & Stateful Invariants (`DEEP_FUZZ_REPORT.md`, 0 bugs found):** **30,000** Foundry stateless crypto/verifier fuzz runs (`6 × 5,000` runs across `KoalaBear`, `KoalaBearExt4`, `Poseidon2KoalaBear16`, and real proof/public-input mutations), **12,500** stateful `StarkPool` invariant handler calls (`500 sequences × 25 calls`, `fail-on-revert = true`) + 105-leaf 3.5× ring-buffer rollover soak, **2,317** systematic Rust `5/7/34/20` wire-format mutations (`100.00%` rejected, 0 false accepts), **1,272** non-canonical limb rejections, **729** boundary/random Poseidon2 pairs + **703** single-bit flips, and **16** independent same-witness ZK unlinkability proofs (`0` cross-proof leaf collisions, `0.412%` byte overlap matching random expectation).
+
+#### 6.2.3 End-to-End Benchmark Ledger
+
+| Metric | Pre-Fix Profile A ($q=21$) | Legacy Wave 2A `4/8/40/20` (>128 KiB P2P) | **Live Sepolia `5/7/34/20` (L1-P2P Default)** | Post-Fix `alpha_rate8` (`3/8/50/20`, L2/research) |
 |---|---:|---:|---:|---:|
-| Trace Width / Quotient+Mask Cols | `26` / `4` | `26` / `4` | **`27` / `6`** | **`27` / `6`** |
-| ZK Blinding Layers | Trace only (320 rows) | Trace only (320 rows) | **3-Layer** (`288` rows + `5` overlap chunks + $M$) | **3-Layer** (`288` rows + `5` overlap chunks + $M$) |
-| Exact Proof Size (bytes) | `72,820 B` (71.1 KiB) | `104,212 B` (101.8 KiB) | **`140,516 B`** (137.2 KiB) | **`160,916 B`** (157.1 KiB) |
-| Native Rust Prove Time (`--release`, 5-run median) | `319.4 ms` (RSS 9.4 MiB) | `172.9 ms` (RSS 6.8 MiB) | **`1,182 ms`** (min `253 ms`) | **`741 ms`** (min `273 ms`) |
-| `StarkVerifier` Runtime / Initcode Bytecode | `16,167 B` / `17,125 B` | `16,167 B` / `17,125 B` | **`18,670 B`** / `19,876 B` (5,906 B EIP-170 margin) | **`18,670 B`** / `19,876 B` |
-| `StarkPool` Runtime / Initcode Bytecode | `11,442 B` / `13,256 B` | `11,442 B` / `13,256 B` | **`11,866 B`** / `13,916 B` (12,710 B EIP-170 margin) | **`11,866 B`** / `13,916 B` |
-| L1 Contract Deploy Gas (`StarkVerifier` / `StarkPool`) | `3,547,999` / `3,024,235` | `3,547,999` / `3,024,235` | **`4,096,636`** / **`3,143,144`** (Anvil Prague) | **`4,096,636`** / **`3,143,144`** |
-| L1 `StarkPool.deposit()` Gas (Depth 20) | `2,121,776–2,164,873` | `2,121,776–2,164,873` | **`2,132,202–2,158,230`** (live Anvil Prague) | **`2,168,232`** (Foundry) |
-| L1 `StarkVerifier.verifyProof()` Gas | `3,689,195` | `5,327,788` | **`6,817,068`** | **`8,180,147`** |
-| L1 `StarkPool.withdraw()` Total Gas | `4,938,467–4,953,362` | `7,086,149–7,098,063` | **`9,158,756–9,177,038`** (live Anvil Prague) | **`10,954,580`** (Foundry) |
-| Browser WASM Artifact (`prover_wasm_bg.wasm`) | `383,308 B` (`125.2 KiB` gz) | `383,308 B` (`125.2 KiB` gz) | Wave 2B WASM sync (`prover-zk` crate parity) | Wave 2B WASM sync (`prover-zk` crate parity) |
+| Trace Width / Quotient+Mask Cols | `26` / `4` | `27` / `6` | **`27` / `6`** | `27` / `6` |
+| ZK Blinding Layers | Trace only (320 rows) | 3-Layer (`288` + `5` Q + $M$) | **3-Layer (`288` rows + `5` overlap Q + $M$)** | 3-Layer (`288` + `5` Q + $M$) |
+| Security (Johnson / Conj / BCIKS20) | `58.0` / `100.0` / `56.6 b` | `100.0` / `111.6` / `73.0 b` | **`105.0 b` / `111.6 b` / `69.5 b`** | `95.0` / `111.6` / `76.5 b` |
+| Exact Proof Size (bytes) | `72,820 B` (71.1 KiB) | `140,516 B` (137.2 KiB) | **`120,756 B` (117.9 KiB; RLP `~121.1 KiB <= 128 KiB`)** | `160,916 B` (157.1 KiB) |
+| Native Rust Prove Time (`--release`) | `319.4 ms` | `1,182 ms` | **`~1.2 s`** | `741 ms` (min `273 ms`) |
+| `StarkVerifier` Runtime / Initcode | `16,167 B` / `17,125 B` | `18,670 B` / `19,876 B` | **`18,670 B` / `19,876 B` (5,906 B EIP-170 margin)** | `18,670 B` / `19,876 B` |
+| `StarkPool` Runtime / Initcode | `11,442 B` / `13,256 B` | `11,866 B` / `13,916 B` | **`11,866 B` / `13,916 B` (12,710 B EIP-170 margin)** | `11,866 B` / `13,916 B` |
+| L1 `StarkPool.deposit()` Gas (Depth 20) | `2.12M–2.16M` | `2.13M–2.16M` (Anvil) | **`2.45M–2.56M` live Sepolia** (`2.17M` Foundry) | `2.17M` (Foundry) |
+| L1 `StarkVerifier.verifyProof()` Gas | `3,689,195` | `6,817,068` | **`5,767,377`** (Foundry) | `8,180,149` |
+| L1 `StarkPool.withdraw()` Total Gas | `4.94M–4.95M` | `9.16M–9.18M` (Anvil) | **`7.89M–8.08M` live Sepolia** (`7.87M` Foundry) | `10.95M` (Foundry) |
+| Browser WASM Artifact (`prover-wasm`) | `383 KB` (`125 KiB` gz) | Wave 2B sync | **`~425 KB` (`~145 KiB` gz; live Sepolia proved)** | Wave 2B sync |
 
-*Note on L1 Block Gas Budget & Prague EIP-7623:* At `9.16M–9.18M` gas on Prague EVM, a full post-remediation `alpha_default` withdrawal fits comfortably inside Ethereum L1's 30M–36M block gas limit (`~25–30%` of one block). Under EIP-7623, calldata floor gas (`21,000 + 40 * nonzero + 10 * zero`, `~5.62M` gas for `140,516 B`) applies even to reverted withdrawals; honest relayers **must** pre-simulate withdrawals via `eth_call` (and consider Flashbots bundles) to avoid griefing on invalid or already-spent proofs.
+*Note on L1 Block Gas Budget & Prague EIP-7623:* At **`7.89M–8.08M` gas** live on Ethereum Sepolia, a full `5/7/34/20` withdrawal fits comfortably inside Ethereum L1's 30M–36M block gas limit (`~22–26%` of one block) and propagates freely across standard L1 P2P mempools (`~121.1 KiB <= 128 KiB`). Under EIP-7623, calldata floor gas (`~7.76M` gas on Sepolia for `120,996 B` calldata) applies even to reverted withdrawals; ZeroCurve's reference relayer (`relayer/`) mandates `eth_call` pre-simulation before signing or broadcasting to guarantee zero gas griefing on invalid or already-spent proofs.
 
 ### 6.3 Transparent Red-Team Audit Summary & Remediation Ledger
 
@@ -306,14 +321,14 @@ Before opening ZeroCurve Alpha to external testers, we conducted four adversaria
 | **S-07 / S-08** | **LOW** | Solidity | Non-canonical helper hazards & auxiliary lib consistency (`KeccakMerkleVerifier`/`WhirVerifier`) | **VERIFIED FIXED:** Hardened `KoalaBearExt4.inv`, `verifySumcheckRounds`, sibling masking, exact `finalPolyCoeffs.length`, and `rc.numVariables` bounds |
 | **S-09** | **INFO** | Solidity | Post-interaction `Withdrawal` event, `bytes32(0)` deposit, minor hygiene | **VERIFIED FIXED:** `emit Withdrawal` moved pre-interaction; `bytes32(0)` & `ZERO_VALUE` rejected; `mload` masked; dead errors removed |
 | **CLI-01** | **HIGH** | Prover | `prover-zk/src/main.rs` CLI hardcoded `leaf_index = 0` single-leaf tree | **VERIFIED FIXED:** Added `--commitments <CSV_OR_FILE>`, `--leaf-index <U32>`, and `root` subcommand (100% live Anvil Prague CLI soak) |
-| **PRIV-WEB-01..02** | **HIGH** | Privacy | UI fires per-note `nullifierHashes` RPC call on paste; no relayer/export flow | **Wave 2B Frontend Remediation:** Bulk local `Withdrawal` log sync + offline proof JSON export / relayer submission flow |
-| **PRIV-WEB-03..07** | **MED/LOW** | Privacy | Passive `eth_accounts` + `getBalance`, denomination auto-switch, plaintext backup filename, public RPCs, client hash sync | **Wave 2B Frontend & WASM Remediation:** Frontend privacy hardening + WASM rebuild against Wave 2A `prover-zk` |
+| **PRIV-WEB-01..02** | **HIGH** | Privacy | UI fires per-note `nullifierHashes` RPC call on paste; no relayer/export flow | **VERIFIED FIXED (Wave 2B):** Bulk local `Withdrawal` log sync + offline `zerocurve-withdraw-v0.1` JSON payload export + zero-log HTTP/`.onion` reference relayer (`relayer/`) |
+| **PRIV-WEB-03..07** | **MED/LOW** | Privacy | Passive `eth_accounts` + `getBalance`, denomination auto-switch, plaintext backup filename, public RPCs, client hash sync | **VERIFIED FIXED (Wave 2B):** Explicit wallet opt-in, AES-256-GCM encrypted note backups, manual pool selection, custom RPC support, and live-Sepolia-verified `5/7/34/20` `prover-wasm` |
 
 ---
 
 ## 7. Conclusion
 
-ZeroCurve demonstrates that **curve-free, post-quantum Ethereum L1 privacy pools with Tornado Cash Classic privacy parity are practical today**—requiring zero BN254 pairings, zero trusted setup ceremonies, zero admin keys, `< 24 KB` immutable L1 verifier bytecode, and a `~125 KiB` gzipped browser WASM prover. Our adversarial audit process proved indispensable: catching and resolving raw-permutation Poseidon2 inversion (`C-01`), incomplete quotient/FRI blinding (`C-03`), overstated FRI soundness bounds (`C-02`), `--via-ir` returndata bombs (`S-04`), and client-side RPC nullifier leakage (`PRIV-WEB-01`) prior to any mainnet deployment. Once the open frontend privacy patches (`PRIV-WEB-01..07`) and external third-party cryptography/Solidity audits are complete, ZeroCurve provides a clean, immutable path for Ethereum L1 privacy beyond the BN254 era.
+ZeroCurve demonstrates that **curve-free, post-quantum Ethereum L1 privacy pools with Tornado Cash Classic privacy parity are practical and live-verifiable on Ethereum today**—requiring zero BN254 pairings, zero trusted setup ceremonies, zero admin keys, `< 24 KB` immutable L1 verifier bytecode, a `120,756 B` constant proof strictly under L1's 128 KiB P2P mempool cap (`7.89M–8.08M` live Sepolia gas), and a `~145 KiB` gzipped browser WASM prover. Our adversarial audit, deep fuzzing (42,500+ runs, 0 bugs), and live Sepolia deployment process proved indispensable: catching and resolving raw-permutation Poseidon2 inversion (`C-01`), incomplete quotient/FRI blinding (`C-03`), overstated FRI soundness bounds (`C-02`), `--via-ir` returndata bombs (`S-04`), client-side RPC nullifier leakage (`PRIV-WEB-01..07`), and Ethereum's 128 KiB DevP2P `txMaxSize` mempool cap prior to any mainnet deployment. Once independent external third-party cryptography/Solidity audits and the $\mathbb{F}_{p^5}$/$\mathbb{F}_{p^6}$ strict-soundness upgrade are complete, ZeroCurve provides a clean, immutable path for Ethereum L1 privacy beyond the BN254 era.
 
 ---
 

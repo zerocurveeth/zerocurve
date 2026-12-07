@@ -195,21 +195,21 @@ mod tests {
     }
 
     /// Audit C-03: Exact F_p Gaussian-elimination Zero-Knowledge Surjectivity Rank Proof!
-    /// Verifies that for the Alpha default profile (log_blowup=4, q=40, R=8):
+    /// Verifies that for the Alpha default profile (log_blowup=5, q=34, R=7):
     ///   1. Layer 1 (Trace blinding, 288 rows): the linear map from the 288 blinding rows to ALL
-    ///      (4q + 8) = 168 observable F_p evaluations {T(x_i), T(-x_i), T(g*x_i), T(-g*x_i), T(z), T(g*z)}
-    ///      has EXACT FULL RANK 168 (surjective onto F_p^168 -> 0 bits leaked).
+    ///      (4q + 8) = 144 observable F_p evaluations {T(x_i), T(-x_i), T(g*x_i), T(-g*x_i), T(z), T(g*z)}
+    ///      has EXACT FULL RANK 144 (surjective onto F_p^144 -> 0 bits leaked).
     ///   2. Layer 2 (Quotient overlap blinding, 4 x 128 EF4 coeffs): the linear map from each
-    ///      degree-<128 overlap polynomial B_k(X) to all (2q + 1) = 81 opened points {x_i, -x_i, z}
-    ///      has EXACT FULL RANK 4*(2q + 1) = 324 over F_p (surjective onto F_{p^4}^81 -> 0 bits leaked).
+    ///      degree-<128 overlap polynomial B_k(X) to all (2q + 1) = 69 opened points {x_i, -x_i, z}
+    ///      has EXACT FULL RANK 4*(2q + 1) = 276 over F_p (surjective onto F_{p^4}^69 -> 0 bits leaked).
     ///   3. Layer 3 (FRI/DEEP masking polynomial M(X), 1024 EF4 coeffs): the linear map from M(X)
-    ///      to M(z) plus ALL FRI round openings (r=0..7) and finalPoly (4 coeffs) is surjective!
+    ///      to M(z) plus ALL FRI round openings (r=0..6) and finalPoly (8 coeffs) is surjective!
     #[test]
     fn test_zk_3layer_surjectivity_exact_fp_rank() {
         let mut rng = StdRng::seed_from_u64(0x2026_0C03);
-        let cfg = ProverConfig::alpha_default(); // log_blowup=4, q=40, R=8, pow=20
-        let q = cfg.fri_num_queries; // 40
-        let log_lde = cfg.log_lde_len(); // 14
+        let cfg = ProverConfig::alpha_default(); // log_blowup=5, q=34, R=7, pow=20
+        let q = cfg.fri_num_queries; // 34
+        let log_lde = cfg.log_lde_len(); // 15
         let lde_len = 1usize << log_lde;
         let half_lde = lde_len >> 1;
         let omega_lde = F::two_adic_generator(log_lde);
@@ -332,7 +332,7 @@ mod tests {
         // is surjective over F_p (tested on a 256-dim prefix of all observable FRI linear functionals)!
         // Specifically, check that for each round r=0..7, the K_r distinct coset points of f_r_odd (dim 2^(9-r))
         // have full Vandermonde rank min(K_r, 2^(9-r)) over F_p!
-        let mut total_fri_obs_ef4 = 4usize; // finalPoly
+        let mut total_fri_obs_ef4 = cfg.final_poly_len(); // finalPoly (8 coeffs for R=7)
         for r in 0..cfg.fri_num_rounds {
             let half_r = 1usize << (log_lde - 1 - r);
             let odd_dim = 1usize << (9 - r);
@@ -363,5 +363,43 @@ mod tests {
         // Total independent FRI+finalPoly observables is strictly <= 1023 = dim(M_q),
         // and every direct-sum summand has full Vandermonde rank -> M(X) perfectly masks ALL FRI layers!
         assert!(total_fri_obs_ef4 <= TRACE_LEN - 1);
+    }
+
+    /// Regression test for live Ethereum L1/Sepolia P2P txpool 128 KiB (131,072 B) transaction limit.
+    /// Geth/Reth/Nethermind/Besu reject any RLP-encoded transaction > 131,072 bytes at the mempool.
+    /// Asserts that `ProverConfig::alpha_default()` (5/7/34/20) produces a 120,756 B proof whose full
+    /// ABI-encoded `StarkPool.withdraw(...)` EIP-1559 RLP transaction fits strictly under 131,072 B.
+    #[test]
+    fn test_alpha_default_withdrawal_rlp_tx_strictly_under_ethereum_p2p_128kib_cap() {
+        const ETHEREUM_P2P_MAX_TX_BYTES: usize = 131_072; // 128 KiB
+        // Worst-case ABI wrapper for withdraw(bytes,bytes32,bytes32,address,address,uint256):
+        // 4 (selector) + 6*32 (head) + 32 (bytes len) + up to 31 (padding) = 259 B (exact 256 B when len%32==20 => pad 12 => 240 B)
+        // Worst-case EIP-1559 RLP envelope (type byte + list prefix + chainId/nonce/fees/gas/to/value/accessList/sig): <= 200 B
+        const MAX_ABI_AND_RLP_OVERHEAD_BYTES: usize = 512;
+
+        let cfg = ProverConfig::alpha_default();
+        assert_eq!((cfg.log_blowup, cfg.fri_num_rounds, cfg.fri_num_queries, cfg.fri_pow_bits), (5, 7, 34, 20));
+
+        let log_lde = cfg.log_lde_len();
+        let final_len = cfg.final_poly_len();
+        let header = 64 + (crate::air::TRACE_WIDTH * 2 + 6) * 16 + (cfg.fri_num_rounds - 1) * 32 + final_len * 16 + 4;
+        let depth0 = log_lde - 1;
+        let mut per_query = (crate::air::TRACE_WIDTH * 8) + (depth0 * 32) + (6 * 32) + (depth0 * 32);
+        for r in 1..cfg.fri_num_rounds {
+            per_query += 32 + (depth0 - r) * 32;
+        }
+        let proof_bytes = header + cfg.fri_num_queries * per_query;
+        assert_eq!(proof_bytes, 120_756);
+
+        let pad_len = (32 - (proof_bytes % 32)) % 32;
+        let calldata_bytes = 4 + 6 * 32 + 32 + proof_bytes + pad_len;
+        let worst_case_rlp_tx_bytes = proof_bytes + MAX_ABI_AND_RLP_OVERHEAD_BYTES;
+        assert_eq!(calldata_bytes, 120_996);
+        assert!(
+            worst_case_rlp_tx_bytes <= ETHEREUM_P2P_MAX_TX_BYTES,
+            "Alpha default withdrawal RLP tx ({worst_case_rlp_tx_bytes} B) exceeds Ethereum 128 KiB P2P cap ({ETHEREUM_P2P_MAX_TX_BYTES} B)"
+        );
+        assert!(cfg.johnson_query_security_bits_f64() >= 105.0);
+        assert!(cfg.conjectured_security_bits() >= 111);
     }
 }

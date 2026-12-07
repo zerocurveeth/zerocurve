@@ -1,0 +1,81 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA256
+
+ZEROCURVE WARRANT CANARY
+========================================================================
+
+Project:             ZeroCurve (https://zerocurve.org)
+Statement Date:      2026-12-07 (UTC)
+Next Scheduled Date: 2027-01-01 (UTC)
+Signing Identity:    ZeroCurve Security <security@zerocurve.org>
+PGP Fingerprint:     6648 5DA3 363C D04C D8EC 4AB9 D44C 1E24 8EDC 5BCE
+
+PROOF OF FRESHNESS (ETHEREUM MAINNET)
+========================================================================
+
+Block Number:        26574948
+Block Hash:          0x867d3f96163911ad0e8c56220534e52bb4a102de4595ace2b370d03c03f6e404
+Block Timestamp:     2026-12-07T01:07:59Z
+
+Inclusion of this Ethereum Mainnet block hash proves this statement was
+authored and signed no earlier than 2026-12-07T01:07:59Z.
+
+STATEMENT
+========================================================================
+
+As of 2026-12-07 (UTC), the maintainers of ZeroCurve state that:
+
+  1. We have NOT received any secret subpoena, warrant, national
+     security letter, gag order, or other compulsion order from any
+     government, court, or third party.
+
+  2. We have NOT been compelled or ordered to log visitor IP addresses,
+     collect traffic metadata, weaken cryptographic primitives or STARK
+     soundness parameters, backdoor smart contracts, WASM provers, CLI
+     binaries, or software releases, or surrender any signing keys or
+     infrastructure credentials.
+
+  3. We have NOT placed any backdoor, trapdoor, telemetry, or hidden
+     privileged path into ZeroCurve source code, compiled artifacts,
+     or hosted static assets.
+
+  4. ZeroCurve smart contracts are immutable by design and contain zero
+     admin, owner, governance, pause, or proxy upgrade keys. Our web
+     server configuration discards HTTP access logs and serves static
+     HTML/CSS with zero JavaScript and zero third-party requests.
+
+  5. No signing keys or infrastructure secrets have been compromised,
+     seized, or disclosed to any third party to our knowledge.
+
+RENEWAL POLICY
+========================================================================
+
+This canary is renewed on the 1st of every calendar month and on every
+release, always anchored to a fresh Ethereum Mainnet block hash.
+
+The next scheduled renewal is 2027-01-01 (UTC).
+
+If this document fails to update on schedule, fails cryptographic
+verification against the published PGP fingerprint, or omits a fresh
+Ethereum Mainnet block hash, assume compromise and verify all artifacts
+independently from reproducible source builds.
+
+VERIFICATION
+========================================================================
+
+Public Key:  https://zerocurve.org/pgp.txt
+Canary File: https://zerocurve.org/canary.txt
+Fingerprint: 66485DA3363CD04CD8EC4AB9D44C1E248EDC5BCE
+
+Verify over clearnet:
+  curl -s https://zerocurve.org/pgp.txt | gpg --import && curl -s https://zerocurve.org/canary.txt | gpg --verify
+
+Verify over Tor:
+  torsocks curl -s https://zerocurve.org/pgp.txt | gpg --import && torsocks curl -s https://zerocurve.org/canary.txt | gpg --verify
+-----BEGIN PGP SIGNATURE-----
+
+iHUEARYIAB0WIQRmSF2jNjzQTNjsSrnUTB4kjtxbzgUCaxYHIgAKCRDUTB4kjtxb
+zlgdAQD2JNfekO1T9sFmULzC748J7RSuIkTpbCm/n2kBe/IJvAEAqY7Jh6C1CTr0
+wEiKAxdYBL4m/ekTZVr3T2ylDGPtYAg=
+=9DBs
+-----END PGP SIGNATURE-----

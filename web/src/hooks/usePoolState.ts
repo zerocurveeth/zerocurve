@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { isAddress, type Address, type Hex, type PublicClient } from 'viem';
+import type { Address, Hex, PublicClient } from 'viem';
 import {
   DEPOSIT_EVENT_ABI,
   STARK_POOL_ABI,
@@ -7,7 +7,12 @@ import {
   WITHDRAWAL_EVENT_ABI,
 } from '../abi/starkPool';
 import { DENOMINATIONS, type DenominationKey } from '../config/denominations';
-import type { NetworkDeployment } from '../config/deployments';
+import {
+  isConfiguredPoolAddress,
+  isLocalOrigin,
+  isLocalRpcUrl,
+  type NetworkDeployment,
+} from '../config/deployments';
 import { computeConjecturedSecurityBits } from '../crypto/poseidon2';
 
 export interface DepositLogEntry {
@@ -32,7 +37,7 @@ export interface VerifierOnChainInfo {
 }
 
 export interface PoolOnChainState {
-  status: 'unconfigured' | 'loading' | 'ready' | 'not-deployed' | 'error';
+  status: 'unconfigured' | 'local-rpc-paused' | 'loading' | 'ready' | 'not-deployed' | 'error';
   poolAddress: Address | null;
   denominationWei: bigint | null;
   verifierAddress: Address | null;
@@ -168,9 +173,10 @@ async function fetchSinglePoolSnapshot(
   deployBlock: bigint,
   latestBlock: bigint | null,
 ): Promise<PoolSnapshot> {
-  const validPoolAddress = poolAddressRaw && isAddress(poolAddressRaw) ? poolAddressRaw : null;
-  const fallbackVerifier =
-    fallbackVerifierRaw && isAddress(fallbackVerifierRaw) ? fallbackVerifierRaw : null;
+  const validPoolAddress = isConfiguredPoolAddress(poolAddressRaw) ? poolAddressRaw : null;
+  const fallbackVerifier = isConfiguredPoolAddress(fallbackVerifierRaw)
+    ? fallbackVerifierRaw
+    : null;
 
   if (!validPoolAddress) {
     return makeEmptySnapshot(null, fallbackVerifier, 'unconfigured', null);
@@ -317,44 +323,50 @@ async function fetchSinglePoolSnapshot(
   }
 }
 
+function buildIdleSnapshots(
+  pools: Record<DenominationKey, Address | ''>,
+  fallbackVerifierRaw: Address | '',
+  configuredStatus: 'unconfigured' | 'local-rpc-paused',
+): Record<DenominationKey, PoolSnapshot> {
+  const fallbackVerif = isConfiguredPoolAddress(fallbackVerifierRaw) ? fallbackVerifierRaw : null;
+  const make = (addrRaw: Address | '') => {
+    const valid = isConfiguredPoolAddress(addrRaw) ? addrRaw : null;
+    return makeEmptySnapshot(valid, fallbackVerif, valid ? configuredStatus : 'unconfigured', null);
+  };
+  return {
+    '0.01': make(pools['0.01']),
+    '0.1': make(pools['0.1']),
+    '1': make(pools['1']),
+    '10': make(pools['10']),
+  };
+}
+
 /**
- * Uniformly sync ALL configured denomination pools (`0.1`, `1`, `10` ETH) in parallel
+ * Uniformly sync ALL configured denomination pools (`0.01`, `0.1`, `1`, `10` ETH) in parallel
  * on load and refresh so pasting a note or switching pools NEVER triggers a targeted
  * single-pool `eth_getLogs` request that reveals the user's denomination (Audit PRIV-WEB-04),
  * and so all nullifier spent checks happen 100% locally against synced `Withdrawal` logs
  * with ZERO single-nullifier RPC queries (Audit PRIV-WEB-01).
+ *
+ * Local Network Access protection: from any non-local origin (e.g. `https://alpha.zerocurve.cash`),
+ * NEVER auto-fetch a localhost / 127.0.0.1 / private-LAN RPC on page load or network switch;
+ * require an explicit click ("Sync") instead. Also skip unconfigured / zero-address pools cleanly.
  */
 export function useAllPoolsState(
   publicClient: PublicClient,
   deployment: NetworkDeployment,
 ): AllPoolsState {
-  const [snapshots, setSnapshots] = useState<Record<DenominationKey, PoolSnapshot>>(() => {
-    const fallbackVerif =
-      deployment.verifierAddress && isAddress(deployment.verifierAddress)
-        ? deployment.verifierAddress
-        : null;
-    return {
-      '0.1': makeEmptySnapshot(
-        deployment.pools['0.1'] && isAddress(deployment.pools['0.1'])
-          ? deployment.pools['0.1']
-          : null,
-        fallbackVerif,
-      ),
-      '1': makeEmptySnapshot(
-        deployment.pools['1'] && isAddress(deployment.pools['1'])
-          ? deployment.pools['1']
-          : null,
-        fallbackVerif,
-      ),
-      '10': makeEmptySnapshot(
-        deployment.pools['10'] && isAddress(deployment.pools['10'])
-          ? deployment.pools['10']
-          : null,
-        fallbackVerif,
-      ),
-    };
-  });
+  const requiresManualLocalSync = !isLocalOrigin() && isLocalRpcUrl(deployment.defaultRpcUrl);
 
+  const [snapshots, setSnapshots] = useState<Record<DenominationKey, PoolSnapshot>>(() =>
+    buildIdleSnapshots(
+      deployment.pools,
+      deployment.verifierAddress,
+      requiresManualLocalSync ? 'local-rpc-paused' : 'unconfigured',
+    ),
+  );
+
+  const pool001 = deployment.pools['0.01'];
   const pool01 = deployment.pools['0.1'];
   const pool1 = deployment.pools['1'];
   const pool10 = deployment.pools['10'];
@@ -363,54 +375,88 @@ export function useAllPoolsState(
 
   const refreshAll = useCallback(async () => {
     const poolMap: Record<DenominationKey, Address | ''> = {
+      '0.01': pool001,
       '0.1': pool01,
       '1': pool1,
       '10': pool10,
     };
 
-    const hasAnyConfigured = DENOMINATIONS.some(
-      (d) => poolMap[d.key] && isAddress(poolMap[d.key]),
-    );
+    const hasAnyConfigured = DENOMINATIONS.some((d) => isConfiguredPoolAddress(poolMap[d.key]));
+    const fallbackVerif = isConfiguredPoolAddress(fallbackVerifRaw) ? fallbackVerifRaw : null;
+
+    if (!hasAnyConfigured) {
+      setSnapshots(buildIdleSnapshots(poolMap, fallbackVerifRaw, 'unconfigured'));
+      return;
+    }
 
     setSnapshots((prev) => ({
-      '0.1': pool01 && isAddress(pool01) ? { ...prev['0.1'], status: 'loading', error: null } : makeEmptySnapshot(null, fallbackVerifRaw && isAddress(fallbackVerifRaw) ? fallbackVerifRaw : null),
-      '1': pool1 && isAddress(pool1) ? { ...prev['1'], status: 'loading', error: null } : makeEmptySnapshot(null, fallbackVerifRaw && isAddress(fallbackVerifRaw) ? fallbackVerifRaw : null),
-      '10': pool10 && isAddress(pool10) ? { ...prev['10'], status: 'loading', error: null } : makeEmptySnapshot(null, fallbackVerifRaw && isAddress(fallbackVerifRaw) ? fallbackVerifRaw : null),
+      '0.01': isConfiguredPoolAddress(pool001)
+        ? { ...prev['0.01'], poolAddress: pool001, status: 'loading', error: null }
+        : makeEmptySnapshot(null, fallbackVerif),
+      '0.1': isConfiguredPoolAddress(pool01)
+        ? { ...prev['0.1'], poolAddress: pool01, status: 'loading', error: null }
+        : makeEmptySnapshot(null, fallbackVerif),
+      '1': isConfiguredPoolAddress(pool1)
+        ? { ...prev['1'], poolAddress: pool1, status: 'loading', error: null }
+        : makeEmptySnapshot(null, fallbackVerif),
+      '10': isConfiguredPoolAddress(pool10)
+        ? { ...prev['10'], poolAddress: pool10, status: 'loading', error: null }
+        : makeEmptySnapshot(null, fallbackVerif),
     }));
 
     let latestBlock: bigint | null = null;
-    if (hasAnyConfigured) {
-      try {
-        latestBlock = await publicClient.getBlockNumber();
-      } catch {
-        latestBlock = null;
-      }
+    try {
+      latestBlock = await publicClient.getBlockNumber();
+    } catch {
+      latestBlock = null;
     }
 
-    const [s01, s1, s10] = await Promise.all([
+    const [s001, s01, s1, s10] = await Promise.all([
+      fetchSinglePoolSnapshot(publicClient, pool001, fallbackVerifRaw, deployBlock, latestBlock),
       fetchSinglePoolSnapshot(publicClient, pool01, fallbackVerifRaw, deployBlock, latestBlock),
       fetchSinglePoolSnapshot(publicClient, pool1, fallbackVerifRaw, deployBlock, latestBlock),
       fetchSinglePoolSnapshot(publicClient, pool10, fallbackVerifRaw, deployBlock, latestBlock),
     ]);
 
     setSnapshots({
+      '0.01': s001,
       '0.1': s01,
       '1': s1,
       '10': s10,
     });
-  }, [publicClient, pool01, pool1, pool10, fallbackVerifRaw, deployBlock]);
+  }, [publicClient, pool001, pool01, pool1, pool10, fallbackVerifRaw, deployBlock]);
 
   useEffect(() => {
+    const poolMap: Record<DenominationKey, Address | ''> = {
+      '0.01': pool001,
+      '0.1': pool01,
+      '1': pool1,
+      '10': pool10,
+    };
+
+    if (requiresManualLocalSync) {
+      setSnapshots(buildIdleSnapshots(poolMap, fallbackVerifRaw, 'local-rpc-paused'));
+      return;
+    }
+
+    const hasAnyConfigured = DENOMINATIONS.some((d) => isConfiguredPoolAddress(poolMap[d.key]));
+    if (!hasAnyConfigured) {
+      setSnapshots(buildIdleSnapshots(poolMap, fallbackVerifRaw, 'unconfigured'));
+      return;
+    }
+
     void refreshAll();
-  }, [refreshAll]);
+  }, [requiresManualLocalSync, pool001, pool01, pool1, pool10, fallbackVerifRaw, refreshAll]);
 
   const pools: Record<DenominationKey, PoolOnChainState> = {
+    '0.01': { ...snapshots['0.01'], refresh: refreshAll },
     '0.1': { ...snapshots['0.1'], refresh: refreshAll },
     '1': { ...snapshots['1'], refresh: refreshAll },
     '10': { ...snapshots['10'], refresh: refreshAll },
   };
 
   const isAnyLoading =
+    snapshots['0.01'].status === 'loading' ||
     snapshots['0.1'].status === 'loading' ||
     snapshots['1'].status === 'loading' ||
     snapshots['10'].status === 'loading';

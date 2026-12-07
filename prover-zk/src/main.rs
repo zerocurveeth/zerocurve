@@ -66,14 +66,14 @@ enum Commands {
         /// Pool contract address (0x + 40 hex chars)
         #[arg(long, default_value = "0x5FbDB2315678afecb367f032d93F642f64180aa3")]
         pool_address: String,
-        /// LDE log2 blowup factor (default 4 => rate 1/16)
-        #[arg(long, default_value_t = 4)]
+        /// LDE log2 blowup factor (default 5 => rate 1/32, fits under Ethereum 128 KiB P2P txpool cap)
+        #[arg(long, default_value_t = 5)]
         log_blowup: usize,
-        /// FRI folding rounds (default 8 => final poly len 4)
-        #[arg(long, default_value_t = 8)]
+        /// FRI folding rounds (default 7 => final poly len 8)
+        #[arg(long, default_value_t = 7)]
         fri_rounds: usize,
-        /// FRI query count (default 40 => 100-bit proven Johnson query+PoW / 111.5-bit conjectured)
-        #[arg(long, default_value_t = 40)]
+        /// FRI query count (default 34 => 105.0-bit proven Johnson query+PoW / 111.6-bit conjectured)
+        #[arg(long, default_value_t = 34)]
         fri_queries: usize,
         /// FRI PoW grinding bits (default 20)
         #[arg(long, default_value_t = 20)]

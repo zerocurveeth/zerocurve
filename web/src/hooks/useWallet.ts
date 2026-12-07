@@ -12,7 +12,12 @@ import {
   type WalletClient,
 } from 'viem';
 import { foundry, mainnet, sepolia } from 'viem/chains';
-import type { NetworkDeployment, NetworkKey } from '../config/deployments';
+import {
+  isLocalOrigin,
+  isLocalRpcUrl,
+  type NetworkDeployment,
+  type NetworkKey,
+} from '../config/deployments';
 
 interface Eip1193Provider {
   request: (args: { method: string; params?: unknown[] | Record<string, unknown> }) => Promise<unknown>;
@@ -136,8 +141,13 @@ export function useWallet(
 
   useEffect(() => {
     if (!allowBalanceFetch) return;
+    // Never passively probe a localhost/private-LAN RPC from a public origin.
+    if (!isLocalOrigin() && isLocalRpcUrl(deployment.defaultRpcUrl)) {
+      setBalanceWei(null);
+      return;
+    }
     void refreshBalance();
-  }, [allowBalanceFetch, refreshBalance]);
+  }, [allowBalanceFetch, refreshBalance, deployment.defaultRpcUrl]);
 
   // Listen to wallet events ONLY when the user has explicitly connected in this session
   useEffect(() => {

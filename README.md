@@ -3,12 +3,30 @@
 **Curve-free, post-quantum, immutable Ethereum L1 fixed-denomination ETH privacy pool verified directly on-chain by a pure Solidity ZK-STARK verifier (zero BN254, zero elliptic curves, zero pairings, zero trusted setup).**
 
 - **Repository:** `https://github.com/zerocurve-eth/zerocurve-eth`
-- **Release:** `v0.1.0-alpha` (Wave 2A audit-hardened contracts & prover + Wave 2B privacy-hardened browser WASM UI)
-- **Websites:** `zerocurve.org` / `zerocurve.cash`
+- **Release:** `v0.1.1-alpha` (Live Ethereum Sepolia `5/7/34/20` `< 128 KiB` L1-P2P deployment, 42,500+ deep fuzz/invariant runs, zero-log reference relayer, OG static UI, and PGP warrant canary)
+- **Live Sites:** [zerocurve.org](https://zerocurve.org) · [alpha.zerocurve.cash](https://alpha.zerocurve.cash) · [docs.zerocurve.org](https://docs.zerocurve.org)
+- **PGP Warrant Canary:** [zerocurve.org/canary.txt](https://zerocurve.org/canary.txt) · Key: [zerocurve.org/pgp.txt](https://zerocurve.org/pgp.txt) · Fingerprint: `66485DA3363CD04CD8EC4AB9D44C1E248EDC5BCE`
 
-> **WARNING — ALPHA TESTNET RELEASE (`v0.1.0-alpha`)**
-> ZeroCurve `v0.1.0-alpha` has completed internal red-team cryptography, Solidity, prover, and client-privacy audits (see [docs/audits/FINAL_REAUDIT_SIGNOFF.md](./docs/audits/FINAL_REAUDIT_SIGNOFF.md)), but has **not** yet undergone external human audits.
-> It is authorized for **local Anvil and Ethereum Sepolia testnet only**. Do **not** deploy to Ethereum mainnet or deposit real ETH. See [docs/THREAT_MODEL.md](./docs/THREAT_MODEL.md) and [docs/ROADMAP.md](./docs/ROADMAP.md) for explicit pre-mainnet gates.
+> **WARNING — ALPHA TESTNET RELEASE (`v0.1.1-alpha`)**
+> ZeroCurve `v0.1.1-alpha` has completed internal red-team cryptography, Solidity, prover, and client-privacy audits (28/28 findings closed; see [docs/audits/FINAL_REAUDIT_SIGNOFF.md](./docs/audits/FINAL_REAUDIT_SIGNOFF.md)), 42,500+ deep fuzz & stateful invariant runs ([docs/audits/DEEP_FUZZ_REPORT.md](./docs/audits/DEEP_FUZZ_REPORT.md)), and live end-to-end verification on Ethereum Sepolia ([docs/audits/SEPOLIA_LIVE_VERIFICATION.md](./docs/audits/SEPOLIA_LIVE_VERIFICATION.md)), but has **not** yet undergone independent external human audits.
+> It is authorized for **local Anvil and Ethereum Sepolia testnet only**. Do **not** deploy to Ethereum mainnet or deposit real ETH. See [docs/THREAT_MODEL.md](./docs/THREAT_MODEL.md) and [docs/ROADMAP.md](./docs/ROADMAP.md) for mandatory pre-mainnet gates.
+
+---
+
+## Live Verified Ethereum Sepolia Deployment (`v0.1.1-alpha`, `5/7/34/20`)
+
+Deployed on **Ethereum Sepolia (`chainId = 11155111`)** at blocks `12285790`–`12285794` (`fromBlock = 12285790`). All **5 / 5** contracts are verified **`exact_match`** (`creationMatch` + `runtimeMatch`) on Sourcify, immutable from genesis (zero admin/owner/pause/upgrade keys), and live-verified across 7 deposits, 7 settled withdrawals (including browser WASM + relayed payouts to brand-new zero-ETH recipients), and 7 live on-chain red-team attack reverts.
+
+| Contract | Denomination | Sepolia Address | Block | Verification |
+| --- | --- | --- | --- | --- |
+| **`StarkVerifier`** (`5/7/34/20`, `120,756 B`) | Shared Verifier | `0x6C23E6510753DcFa91b56e2b2bA83DB443E4450b` | `12285790` | [Etherscan](https://sepolia.etherscan.io/address/0x6C23E6510753DcFa91b56e2b2bA83DB443E4450b) · [Sourcify (`exact_match`)](https://repo.sourcify.dev/11155111/0x6C23E6510753DcFa91b56e2b2bA83DB443E4450b) |
+| **`StarkPool` `0.01 ETH`** | `10000000000000000` wei | `0x0B8D13DDC194Fdd5C176757860532d219Ba0A92a` | `12285791` | [Etherscan](https://sepolia.etherscan.io/address/0x0B8D13DDC194Fdd5C176757860532d219Ba0A92a) · [Sourcify (`exact_match`)](https://repo.sourcify.dev/11155111/0x0B8D13DDC194Fdd5C176757860532d219Ba0A92a) |
+| **`StarkPool` `0.1 ETH`** | `100000000000000000` wei | `0xB9390846713517c6AEc49F22F744470E02178412` | `12285792` | [Etherscan](https://sepolia.etherscan.io/address/0xB9390846713517c6AEc49F22F744470E02178412) · [Sourcify (`exact_match`)](https://repo.sourcify.dev/11155111/0xB9390846713517c6AEc49F22F744470E02178412) |
+| **`StarkPool` `1 ETH`** | `1000000000000000000` wei | `0x8275c14D54eaEa0Dd584e42E4f94c5D2De72b14E` | `12285793` | [Etherscan](https://sepolia.etherscan.io/address/0x8275c14D54eaEa0Dd584e42E4f94c5D2De72b14E) · [Sourcify (`exact_match`)](https://repo.sourcify.dev/11155111/0x8275c14D54eaEa0Dd584e42E4f94c5D2De72b14E) |
+| **`StarkPool` `10 ETH`** | `10000000000000000000` wei | `0xE25B21BA34BeFEd23Df965C80D291a861F9d3577` | `12285794` | [Etherscan](https://sepolia.etherscan.io/address/0xE25B21BA34BeFEd23Df965C80D291a861F9d3577) · [Sourcify (`exact_match`)](https://repo.sourcify.dev/11155111/0xE25B21BA34BeFEd23Df965C80D291a861F9d3577) |
+
+- **Initial Depth-20 Poseidon2 Merkle Root (all 4 pools):** `0x2612446c621ea39f594b1db8096010342e5949594f7cfc1978fc5f8f1a1dacf0`
+- **Full On-Chain Transaction Ledger & Red-Team Evidence:** [docs/audits/SEPOLIA_LIVE_VERIFICATION.md](./docs/audits/SEPOLIA_LIVE_VERIFICATION.md)
 
 ---
 
@@ -20,23 +38,29 @@
   - **Hardened Poseidon2 hash suite:** Plonky3-compatible width-16 `Poseidon2KoalaBear16` with domain-separated **2-permutation sponge** note commitments (`IV_COMMIT`), **Davies-Meyer feed-forward** (`P(L || R) + L + R`) Merkle compression & nullifier hashing, and nothing-up-my-sleeve `ZERO_VALUE` empty leaves.
   - **3-Layer Perfect Zero-Knowledge:** 27-column AIR with 288 CSPRNG trace blinding rows + 716 randomized unused `path_bit` rows, 5 overlapping quotient chunks blinded by 4 independent uniform polynomials `B_0..B_3`, and a dedicated uniform degree-`<1024` FRI/DEEP masking polynomial `M(X)`.
   - **Transcript & PCS:** Pure Keccak-256 Fiat-Shamir (`KeccakTranscript`) + RFC-6962 Keccak-256 Merkle commitments (`KeccakMerkleVerifier`) + degree-tightened `X * D(X)` DEEP-ALI AIR (`Poseidon2Air`) + radix-2 FRI/WHIR verification (`FriWhirCore`, `WhirVerifier`, `StarkVerifier`).
+- **L1 P2P Mempool Safe (`< 128 KiB`):** The `5/7/34/20` profile produces a strictly constant **`120,756 B`** proof (`120,996 B` ABI calldata, **`~121.1 KiB`** signed EIP-1559 RLP transaction) — staying `~9.96 KiB` strictly beneath Ethereum's universal `131,072 B` (128 KiB) DevP2P `txMaxSize` limit.
 - **Immutable & non-custodial:** Zero `owner`, `admin`, `governance`, `pause`, or proxy upgrade keys. Fixed ETH denomination (`DENOMINATION`), verifier (`VERIFIER`), and tree depth (`LEVELS = 20`, 30-root ring buffer) are immutable constructor constants.
 - **Anti-frontrun & anti-replay:** `StarkPool.withdraw` binds all 7 public inputs (`root`, `nullifierHash`, `recipient`, `relayer`, `fee`, `block.chainid`, `address(this)`) into the Fiat-Shamir transcript prior to sampling challenges.
-- **Tornado Cash Classic privacy parity:** Fixed denominations, witness-independent constant proof length (`140,516 B`) and verification gas, zero-CDN static IPFS-safe Web UI (`web/`), client-side Web Worker WASM proving (`prover-wasm/`), bulk local event-log spent checking (zero per-nullifier RPC leaks), and wallet-less withdrawal payload export for relayers.
+- **Tornado Cash Classic privacy parity:** Fixed denominations, witness-independent constant proof length (`120,756 B`) and verification gas, zero-CDN static IPFS-safe Web UI (`web/`), client-side Web Worker WASM proving (`prover-wasm/`), bulk local event-log spent checking (zero per-nullifier RPC leaks), and wallet-less withdrawal payload export + zero-log HTTP/`.onion` reference relayer (`relayer/`).
 
 ---
 
-## Documentation & Audits
+## Documentation, Audits & Launch Materials
 
 - **Cryptographic Specification:** [SPEC-ZK.md](./SPEC-ZK.md)
-- **Technical Paper:** [docs/paper/ZEROCURVE_PAPER.md](./docs/paper/ZEROCURVE_PAPER.md)
-- **Red-Team Re-Audit & Sepolia Alpha Sign-Off:** [docs/audits/FINAL_REAUDIT_SIGNOFF.md](./docs/audits/FINAL_REAUDIT_SIGNOFF.md)
+- **Technical Whitepaper:** [docs/paper/ZEROCURVE_PAPER.md](./docs/paper/ZEROCURVE_PAPER.md)
+- **Live Ethereum Sepolia Verification (`5/7/34/20`):** [docs/audits/SEPOLIA_LIVE_VERIFICATION.md](./docs/audits/SEPOLIA_LIVE_VERIFICATION.md)
+- **Deep Cryptographic Fuzzing & Invariant Report (42,500+ runs, 0 bugs):** [docs/audits/DEEP_FUZZ_REPORT.md](./docs/audits/DEEP_FUZZ_REPORT.md)
+- **Red-Team Re-Audit & Sepolia Alpha Sign-Off (28/28 closed):** [docs/audits/FINAL_REAUDIT_SIGNOFF.md](./docs/audits/FINAL_REAUDIT_SIGNOFF.md)
 - **Audit Remediation Matrix:** [docs/audits/REMEDIATION_SUMMARY.md](./docs/audits/REMEDIATION_SUMMARY.md)
 - **Privacy Parity Audit (vs. Tornado Cash Classic):** [docs/audits/PRIVACY_PARITY_AUDIT.md](./docs/audits/PRIVACY_PARITY_AUDIT.md)
 - **Individual Audit Reports:** [CRYPTO_AUDIT.md](./docs/audits/CRYPTO_AUDIT.md) · [SOLIDITY_AUDIT.md](./docs/audits/SOLIDITY_AUDIT.md) · [PROVER_STRESS_REPORT.md](./docs/audits/PROVER_STRESS_REPORT.md)
+- **Zero-Log Reference Relayer Guide:** [relayer/README.md](./relayer/README.md)
 - **Threat Model & Pre-Mainnet Gates:** [docs/THREAT_MODEL.md](./docs/THREAT_MODEL.md)
 - **Sepolia Testnet Deployment Plan:** [docs/TESTNET_DEPLOY_PLAN.md](./docs/TESTNET_DEPLOY_PLAN.md)
-- **Development Roadmap (`v0.1.0-alpha` -> `v1.0` -> `v2.0`):** [docs/ROADMAP.md](./docs/ROADMAP.md)
+- **Development Roadmap (`v0.1.1-alpha` -> `v1.0` -> `v2.0`):** [docs/ROADMAP.md](./docs/ROADMAP.md)
+- **Launch Announcement Drafts (`ethresear.ch` + X/Farcaster):** [docs/LAUNCH_ANNOUNCEMENT.md](./docs/LAUNCH_ANNOUNCEMENT.md)
+- **PGP Warrant Canary:** [site/canary.txt](./site/canary.txt) · [site/pgp.txt](./site/pgp.txt)
 
 ---
 
@@ -47,19 +71,22 @@ zerocurve-eth/
 ├── contracts/                           # Foundry Solidity 0.8.28 (via_ir, Cancun) contracts & tests
 │   ├── foundry.toml
 │   ├── lib/forge-std/                   # Git submodule (foundry-rs/forge-std)
-│   ├── script/Deploy.s.sol              # Immutable StarkVerifier + StarkPool deploy script
+│   ├── script/Deploy.s.sol              # Immutable StarkVerifier (5/7/34/20) + StarkPool deploy script
 │   ├── src/
 │   │   ├── interfaces/IStarkVerifier.sol
 │   │   ├── pool/                        # StarkPool, IncrementalMerkleTree, Poseidon2KoalaBear16
 │   │   └── verifier/                    # StarkVerifier, Poseidon2Air, FriWhirCore, WhirVerifier,
 │   │                                    # KeccakTranscript, KeccakMerkleVerifier, KoalaBear, KoalaBearExt4
-│   └── test/                            # Unit, KAT, E2E vector, and 2,000-run audit stress/fuzz suites
-├── prover-zk/                           # Audit-hardened 3-layer ZK-STARK Rust prover & CLI
+│   └── test/                            # Unit, KAT, E2E vector, audit stress, 5k fuzz & 500-seq invariants
+├── prover-zk/                           # Audit-hardened 3-layer ZK-STARK Rust prover, CLI & deep fuzzer
 ├── prover-wasm/                         # Browser WebAssembly (wasm-bindgen) wrapper around prover-zk
-├── web/                                 # 100% static, IPFS-ready React + Vite + Web Worker frontend
+├── relayer/                             # Minimal stateless zero-IP-logging HTTP/.onion reference relayer
+├── web/                                 # 100% static, IPFS-ready React + Vite + Web Worker UI (alpha.zerocurve.cash)
+├── site/                                # Zero-JS, Tor-Safest static site generator (zerocurve.org + PGP canary)
+├── docs-site/                           # Zero-JS, Tor-Safest GitBook documentation portal (docs.zerocurve.org)
 ├── scripts/alpha-e2e-anvil.sh           # Live Anvil Prague multi-user deposit/withdraw/attack soak test
 ├── test-vectors/                        # Cross-language Rust <-> Solidity proof vectors
-├── docs/                                # Paper, threat model, roadmap, testnet plan & audit reports
+├── docs/                                # Paper, launch drafts, threat model, roadmap, deploy plan & audits
 ├── SPEC-ZK.md                           # Exact wire format, field constants, AIR & soundness bounds
 ├── LICENSE                              # MIT License
 └── README.md
@@ -67,21 +94,36 @@ zerocurve-eth/
 
 ---
 
-## Wave 2A/2B Benchmarks & Verification Summary
+## Live `5/7/34/20` Benchmarks & Verification Summary
 
-Alpha default profile: `logTraceLen=10`, `logBlowup=4` ($\rho = 1/16$), `friRounds=8`, `friQueries=40`, `friPowBits=20` (`100.0b` proven Johnson query+PoW / `73.0b` strict BCIKS20 / `111.6b` conjectured union bound).
+Canonical L1-P2P Alpha default profile (`Deploy.s.sol` & live Sepolia): `logTraceLen=10` ($N=1024$), `logBlowup=5` ($\rho = 1/32$), `friRounds=7` (`finalPoly=8`), `friQueries=34`, `friPowBits=20` (**`105.0b`** proven Johnson query+PoW / **`111.6b`** conjectured union bound / **`69.5b`** strict BCIKS20).
 
-| Metric | Measured Result (`v0.1.0-alpha`) |
+| Metric | Measured Result (`v0.1.1-alpha`, `5/7/34/20`) |
 | --- | --- |
 | `StarkPool` runtime / initcode size | **11,866 B** runtime (12,710 B EIP-170 margin) / 13,916 B initcode |
 | `StarkVerifier` runtime / initcode size | **18,670 B** runtime (5,906 B EIP-170 margin) / 19,876 B initcode |
-| Proof wire length (constant, witness-independent) | **140,516 B** (`137.2 KiB`) |
-| Native Rust prover latency (`prover-zk --release`) | **~288 ms** (multi-threaded release) |
-| Browser WASM bundle (`prover-wasm`, `wasm-opt -O3`) | **~125–150 KiB** gzipped, off-main-thread Web Worker |
-| Live Anvil Prague `deposit()` gas | **~2.13M – 2.16M gas** (20-level Poseidon2 Davies-Meyer tree) |
-| Live Anvil Prague `withdraw()` gas | **~9.17M – 9.18M gas** (full native L1 STARK + EIP-7623 calldata) |
-| Test suites (`contracts` + `prover-zk` + `prover-wasm` + `web`) | **75/75** Foundry tests (**14,000** fuzz runs), **9/9** Rust tests, WASM tests, TypeScript + Vite build |
-| Live Anvil soak (`scripts/alpha-e2e-anvil.sh`) | **8/8** deposit roots bit-exact, **4/4** multi-leaf withdrawals settled, **8/8** live attacks reverted |
+| Proof / Calldata / EIP-1559 RLP Tx Size | **`120,756 B`** proof · **`120,996 B`** calldata · **`~121.1 KiB`** RLP tx (`~9.96 KiB` under L1 128 KiB P2P cap) |
+| Native Rust prover latency (`prover-zk --release`) | **~1.2 s** (multi-threaded release) |
+| Browser WASM prover (`prover-wasm`, `wasm-opt -O3`) | **~425 KB** raw (`~145 KB` gzip), off-main-thread Web Worker (~5.4 s Node/V8, verified live on Sepolia!) |
+| Live Sepolia `StarkPool.deposit()` gas (Depth 20) | **2.45M – 2.56M gas** (Foundry: **2.17M gas**) |
+| Live Sepolia `StarkPool.withdraw()` gas (all 7 txs) | **7.89M – 8.08M gas** (`7.89M` warm recipient / `8.07M–8.08M` brand-new EOA; Foundry: **7.87M**, Verifier: **5.77M**) |
+| Deep Fuzz & Stateful Invariants (`DEEP_FUZZ_REPORT.md`) | **42,500+ runs** (30,000 Foundry fuzz + 12,500 stateful invariant calls + 2,317 Rust wire mutations) — **0 bugs** |
+| Live Ethereum Sepolia Verification (`SEPOLIA_LIVE_VERIFICATION.md`) | **5/5** Sourcify `exact_match`, **7/7** deposit roots bit-exact, **7/7** withdrawals settled, **7/7** red-team attacks reverted |
+
+---
+
+## PGP Warrant Canary Verification
+
+ZeroCurve publishes a monthly, Ethereum-Mainnet-block-anchored Ed25519 clearsigned warrant canary at `https://zerocurve.org/canary.txt` (`site/canary.txt`):
+
+- **Signing Identity:** `ZeroCurve Security <security@zerocurve.org>`
+- **Primary Key Fingerprint:** `6648 5DA3 363C D04C D8EC 4AB9 D44C 1E24 8EDC 5BCE` (`66485DA3363CD04CD8EC4AB9D44C1E248EDC5BCE`)
+
+```bash
+# Verify over Tor (recommended):
+torsocks curl -s https://zerocurve.org/pgp.txt | gpg --import
+torsocks curl -s https://zerocurve.org/canary.txt | gpg --verify
+```
 
 ---
 
@@ -92,7 +134,8 @@ Alpha default profile: `logTraceLen=10`, `logBlowup=4` ($\rho = 1/16$), `friRoun
 - [Foundry](https://getfoundry.sh/) (`forge`, `anvil`, `cast`) — configured for Solidity `0.8.28`, `via_ir = true`, `evm_version = "cancun"`.
 - [Rust (stable)](https://rustup.rs/) (`rustc`, `cargo`) + `wasm32-unknown-unknown` target (`rustup target add wasm32-unknown-unknown`).
 - [`wasm-pack`](https://rustwasm.github.io/wasm-pack/) for compiling `prover-wasm/pkg`.
-- [Node.js >= 20 LTS](https://nodejs.org/) (`node`, `npm`) for the static IPFS frontend in `web/`.
+- [Node.js >= 22 LTS](https://nodejs.org/) (`node`, `npm`) for `web/` and `relayer/`.
+- Python 3 (`markdown-it-py` for `site/build.py`; pure stdlib for `docs-site/build.py`).
 
 Clone with submodules (or initialize `contracts/lib/forge-std` after cloning):
 
@@ -110,11 +153,11 @@ git submodule update --init --recursive
 ```bash
 cd contracts
 
-# Run the full Solidity test suite (pool, Poseidon2 KATs, field, transcript, FRI, WHIR, StarkVerifier, audit stress)
+# Run the full Solidity test suite (pool, Poseidon2 KATs, field, transcript, FRI, WHIR, StarkVerifier, audit stress & deep invariants)
 forge test
 
-# Run with extended fuzzing
-forge test --fuzz-runs 2000 -v
+# Run the 5,000-run stateless crypto/verifier fuzz + 500-sequence stateful invariant suite
+forge test --match-path test/audit/DeepInvariant.t.sol --fuzz-runs 5000 -vv
 
 # Inspect runtime & initcode contract sizes against the 24,576-byte EIP-170 limit
 forge build --sizes
@@ -124,9 +167,9 @@ forge build --sizes
 
 ```bash
 # Terminal 1: start a local Ethereum node
-anvil
+anvil --hardfork prague
 
-# Terminal 2: deploy StarkVerifier + 1 ETH StarkPool
+# Terminal 2: deploy StarkVerifier (5/7/34/20) + 1 ETH StarkPool
 # (Uses Foundry/Anvil's well-known public test account #0 — NEVER use on mainnet or public testnets)
 cd contracts
 PRIVATE_KEY=0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80 \
@@ -147,8 +190,6 @@ forge script script/Deploy.s.sol:Deploy \
   --broadcast
 ```
 
-For full Ethereum Sepolia deployment, Etherscan + Sourcify verification, and IPFS/ENS publishing instructions, follow [docs/TESTNET_DEPLOY_PLAN.md](./docs/TESTNET_DEPLOY_PLAN.md).
-
 #### `Deploy.s.sol` Environment Variables
 
 | Variable | Default | Description |
@@ -157,9 +198,9 @@ For full Ethereum Sepolia deployment, Etherscan + Sourcify verification, and IPF
 | `MERKLE_TREE_LEVELS` | `20` | Depth of the Poseidon2 incremental Merkle tree (strictly `20` for `StarkVerifier`). |
 | `EXISTING_VERIFIER` | `address(0)` (deploy new) | Optional existing immutable `IStarkVerifier` address to reuse across pools. |
 | `VERIFIER_LOG_TRACE_LEN` | `10` | `log2(N)` execution trace height (`N = 1024`). |
-| `VERIFIER_LOG_BLOWUP` | `4` | `log2(rate^-1)` LDE blowup factor (`16x`, rate `1/16`). |
-| `VERIFIER_FRI_ROUNDS` | `8` | Number of radix-2 FRI folding rounds. |
-| `VERIFIER_FRI_QUERIES` | `40` | Number of FRI query openings (`100.0b` proven Johnson q+PoW / `111.6b` conj). |
+| `VERIFIER_LOG_BLOWUP` | `5` | `log2(rate^-1)` LDE blowup factor (`32x`, rate `1/32`). |
+| `VERIFIER_FRI_ROUNDS` | `7` | Number of radix-2 FRI folding rounds (`finalPolyLen = 8`). |
+| `VERIFIER_FRI_QUERIES` | `34` | Number of FRI query openings (`105.0b` proven Johnson q+PoW / `111.6b` conj, `120,756 B` proof `< 128 KiB` L1 P2P cap). |
 | `VERIFIER_FRI_POW_BITS` | `20` | PoW grinding bits checked before sampling FRI queries. |
 | `VERIFIER_DIGEST_BYTES` | `32` | Keccak-256 Merkle digest width in bytes (strictly `32`). |
 | `VERIFIER_DOMAIN_SHIFT` | `3` | KoalaBear coset shift generator (`KoalaBear.W`, disjoint from LDE subgroup). |
@@ -171,16 +212,16 @@ For full Ethereum Sepolia deployment, Etherscan + Sourcify verification, and IPF
 ```bash
 cd prover-zk
 
-# Run full unit, exact F_p 3-layer ZK surjectivity rank, adversarial mutation, and multi-leaf suites
+# Run full unit, exact F_p 3-layer ZK surjectivity rank, adversarial mutation, multi-leaf, and deep fuzz suites
 cargo test --release
 
 # 1. Generate a random private note (domain-separated 2-perm sponge commitment + Davies-Meyer nullifierHash)
-cargo run --release -- note --chain-id 31337 --pool-address 0x...
+cargo run --release -- note --chain-id 11155111 --pool-address 0x0B8D13DDC194Fdd5C176757860532d219Ba0A92a
 
 # 2. Compute Depth-20 Davies-Meyer Merkle root for a CSV list or JSON file of commitments
 cargo run --release -- root --commitments 0xcomm0,0xcomm1,...
 
-# 3. Generate a 3-layer ZK-STARK withdrawal proof for any leaf index in a multi-leaf pool
+# 3. Generate a 3-layer ZK-STARK withdrawal proof (5/7/34/20, 120,756 B) for any leaf index
 cargo run --release -- prove \
   --secret 0x... \
   --nullifier 0x... \
@@ -188,9 +229,9 @@ cargo run --release -- prove \
   --leaf-index 5 \
   --recipient 0x... \
   --relayer 0x... \
-  --fee 10000000000000000 \
-  --chain-id 31337 \
-  --pool-address 0x... \
+  --fee 1000000000000000 \
+  --chain-id 11155111 \
+  --pool-address 0x0B8D13DDC194Fdd5C176757860532d219Ba0A92a \
   --out withdraw_proof.json
 ```
 
@@ -212,28 +253,41 @@ wasm-pack build --target web --release
 
 ---
 
-### 4. Static IPFS Web UI (`web/`)
+### 4. Zero-Log Reference Relayer (`relayer/`)
+
+Minimal, stateless Node 22 + `viem` HTTP/`.onion` relayer that pre-simulates every STARK withdrawal via `eth_call` (`0` gas griefing), enforces the L1 `<= 131,072 B` tx cap and dynamic fee floors, and never logs client IPs, headers, proofs, roots, or nullifiers. See [relayer/README.md](./relayer/README.md).
+
+```bash
+cd relayer
+npm install
+npm run typecheck
+npm test            # Runs unit tests + live Anvil E2E test with real 5/7/34/20 STARK proof
+npm run build
+npm start
+```
+
+---
+
+### 5. Static IPFS Web UI (`web/`) & Zero-JS Sites (`site/`, `docs-site/`)
 
 `web/vite.config.ts` automatically detects and bundles `../prover-wasm/pkg` into the off-main-thread Web Worker (`src/workers/prover.worker.ts`) whenever `prover-wasm/pkg` has been built locally.
 
 ```bash
-cd web
-npm install
-npm run typecheck
-npm run build
-npm run preview
-```
+# Build static IPFS-safe dApp (alpha.zerocurve.cash)
+cd web && npm install && npm run typecheck && npm run build
 
-See [web/README.md](./web/README.md) for local Anvil wiring and IPFS pinning commands.
+# Build zero-JS Tor-Safest main website (zerocurve.org -> site/dist/)
+python3 site/build.py
+
+# Build zero-JS Tor-Safest GitBook docs portal (docs.zerocurve.org -> docs-site/dist/)
+python3 docs-site/build.py
+```
 
 ---
 
-### 5. Live Anvil End-to-End Multi-User Soak Test (`scripts/alpha-e2e-anvil.sh`)
+### 6. Live Anvil End-to-End Multi-User Soak Test (`scripts/alpha-e2e-anvil.sh`)
 
 ```bash
-# Spins up local Anvil (Prague EVM), deploys StarkVerifier + 1 ETH StarkPool,
-# performs 8 real deposits, verifies 8/8 roots, settles 4 multi-leaf withdrawals,
-# and asserts 8/8 live on-chain attacks revert:
 bash scripts/alpha-e2e-anvil.sh
 ```
 

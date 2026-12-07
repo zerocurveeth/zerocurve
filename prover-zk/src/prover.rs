@@ -33,15 +33,17 @@ pub struct ProverConfig {
 
 impl ProverConfig {
     /// Default Alpha hardened profile matching `Deploy.s.sol` defaults:
-    /// rate 1/16 (`log_blowup=4`), 8 FRI rounds, 40 queries, 20-bit PoW grinding.
+    /// rate 1/32 (`log_blowup=5`), 7 FRI rounds (`final_poly_len=8`), 34 queries, 20-bit PoW grinding.
+    /// - Exact proof size: 120,756 bytes (withdrawal RLP tx ~121,130 B, strictly under Ethereum L1's
+    ///   131,072 B / 128 KiB P2P txpool limit with ~9.9 KiB headroom)
     /// - Conjectured union-bound security: 111.57 bits (capped by F_{p^4} OOD+AIR bound)
-    /// - Proven Johnson query+PoW security: 100.00 bits (40 * 2 + 20)
-    /// - Strict BCIKS20 parameterized-curve union bound: 72.97 bits (F_{p^4} commit ceiling)
+    /// - Proven Johnson query+PoW security: 105.00 bits (34 * 2.5 + 20)
+    /// - Strict BCIKS20 parameterized-curve union bound: 69.47 bits (F_{p^4} commit ceiling)
     pub fn alpha_default() -> Self {
         Self {
-            log_blowup: 4,
-            fri_num_rounds: 8,
-            fri_num_queries: 40,
+            log_blowup: 5,
+            fri_num_rounds: 7,
+            fri_num_queries: 34,
             fri_pow_bits: 20,
             domain_shift: F(3),
         }

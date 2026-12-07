@@ -8,11 +8,18 @@ contracts/out/
 contracts/cache/
 contracts/broadcast/
 
-# Web / Node dependencies & build artifacts
+# Web / Node / Relayer dependencies & build artifacts
 web/node_modules/
 web/dist/
 web/.vite/
+relayer/node_modules/
+relayer/dist/
+relayer/dist-test/
 *.local
+
+# Static website & documentation build outputs
+site/dist/
+docs-site/dist/
 
 # Secrets, keys & environment files
 .env

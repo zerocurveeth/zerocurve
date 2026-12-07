@@ -1,4 +1,4 @@
-import type { Address } from 'viem';
+import { isAddress, type Address } from 'viem';
 import type { DenominationKey, SecurityProfileId } from './denominations';
 
 export type NetworkKey = 'anvil' | 'sepolia' | 'mainnet';
@@ -46,6 +46,7 @@ export const DEFAULT_DEPLOYMENTS: Record<NetworkKey, NetworkDeployment> = {
     defaultSecurityProfile: 'alpha_default',
     verifierAddress: '0x5FbDB2315678afecb367f032d93F642f64180aa3',
     pools: {
+      '0.01': '',
       '0.1': '0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512',
       '1': '0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0',
       '10': '0xCf7Ed3AccA5a467e9e704C703E8D87F634fB0Fc9',
@@ -64,13 +65,14 @@ export const DEFAULT_DEPLOYMENTS: Record<NetworkKey, NetworkDeployment> = {
     isTestnet: true,
     alphaLocked: false,
     defaultSecurityProfile: 'alpha_default',
-    verifierAddress: '',
+    verifierAddress: '0x6C23E6510753DcFa91b56e2b2bA83DB443E4450b',
     pools: {
-      '0.1': '',
-      '1': '',
-      '10': '',
+      '0.01': '0x0B8D13DDC194Fdd5C176757860532d219Ba0A92a',
+      '0.1': '0xB9390846713517c6AEc49F22F744470E02178412',
+      '1': '0x8275c14D54eaEa0Dd584e42E4f94c5D2De72b14E',
+      '10': '0xE25B21BA34BeFEd23Df965C80D291a861F9d3577',
     },
-    deployBlock: 0n,
+    deployBlock: 12285790n,
     relayerUrl: '',
     enableExplorerLinks: false,
   },
@@ -86,6 +88,7 @@ export const DEFAULT_DEPLOYMENTS: Record<NetworkKey, NetworkDeployment> = {
     defaultSecurityProfile: 'alpha_default',
     verifierAddress: '',
     pools: {
+      '0.01': '',
       '0.1': '',
       '1': '',
       '10': '',
@@ -140,6 +143,29 @@ export function classifyRpcPrivacy(rpcUrl: string): RpcPrivacyTier {
   }
 }
 
+export function isLocalOrigin(): boolean {
+  if (typeof window === 'undefined') return false;
+  const host = window.location.hostname.toLowerCase();
+  return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]';
+}
+
+export function getDefaultNetwork(): NetworkKey {
+  return isLocalOrigin() ? 'anvil' : 'sepolia';
+}
+
+export function isLocalRpcUrl(rpcUrl: string): boolean {
+  return classifyRpcPrivacy(rpcUrl) === 'local';
+}
+
+export function isZeroAddress(addr: string | null | undefined): boolean {
+  if (!addr) return true;
+  return /^0x0{40}$/i.test(addr.trim());
+}
+
+export function isConfiguredPoolAddress(addr: string | null | undefined): addr is Address {
+  return Boolean(addr && isAddress(addr) && !isZeroAddress(addr));
+}
+
 export interface UserNetworkOverride {
   rpcUrl?: string;
   verifierAddress?: Address | '';
@@ -191,6 +217,7 @@ export function resolveDeployment(
     verifierAddress:
       ov.verifierAddress !== undefined ? ov.verifierAddress : base.verifierAddress,
     pools: {
+      '0.01': ov.pools?.['0.01'] !== undefined ? ov.pools['0.01'] : base.pools['0.01'],
       '0.1': ov.pools?.['0.1'] !== undefined ? ov.pools['0.1'] : base.pools['0.1'],
       '1': ov.pools?.['1'] !== undefined ? ov.pools['1'] : base.pools['1'],
       '10': ov.pools?.['10'] !== undefined ? ov.pools['10'] : base.pools['10'],

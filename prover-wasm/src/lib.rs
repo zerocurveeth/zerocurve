@@ -10,8 +10,8 @@
 //! - 27-column AIR with 3-layer perfect ZK blinding (288 trace rows + 5 overlapping
 //!   quotient chunks + full-degree FRI/DEEP masking polynomial `M(X)`)
 //! - Hardened Alpha profiles:
-//!   - `alpha_default` (`security_bits = 100`): rate 1/16 (`4/8/40/20`), 140,516 B
-//!   - `alpha_rate8`   (`security_bits = 95 | 115`): rate 1/8 (`3/8/50/20`), 160,916 B
+//!   - `alpha_default` (`security_bits = 100 | 105`): rate 1/32 (`5/7/34/20`), 120,756 B (fits under Ethereum 128 KiB P2P txpool cap)
+//!   - `alpha_rate8`   (`security_bits = 95 | 115`): rate 1/8 (`3/8/50/20`), 160,916 B (local/L2 research profile)
 
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
@@ -175,16 +175,16 @@ fn parse_fee_wei(fee_wei: &str) -> Result<u128, String> {
 }
 
 /// Resolve numeric profile selector:
-/// - `100` -> `alpha_default` (`logBlowup=4`, `friRounds=8`, `friQueries=40`, `friPowBits=20`;
-///   100.0b Johnson query+PoW / 111.57b conjectured / 72.97b BCIKS20; `Deploy.s.sol` default)
+/// - `100` | `105` -> `alpha_default` (`logBlowup=5`, `friRounds=7`, `friQueries=34`, `friPowBits=20`;
+///   105.0b Johnson query+PoW / 111.57b conjectured / 69.47b BCIKS20; `Deploy.s.sol` default, 120,756 B)
 /// - `95` | `115` -> `alpha_rate8` (`logBlowup=3`, `friRounds=8`, `friQueries=50`, `friPowBits=20`;
 ///   95.0b Johnson query+PoW / 111.57b conjectured / 76.46b BCIKS20)
 fn config_for_security_bits(security_bits: u32) -> Result<(&'static str, ProverConfig), String> {
     match security_bits {
-        100 => Ok(("alpha_default", ProverConfig::alpha_default())),
+        100 | 105 => Ok(("alpha_default", ProverConfig::alpha_default())),
         95 | 115 => Ok(("alpha_rate8", ProverConfig::alpha_rate8())),
         other => Err(format!(
-            "unsupported security_bits {other}: expected 100 (alpha_default 4/8/40/20) or 95/115 (alpha_rate8 3/8/50/20)"
+            "unsupported security_bits {other}: expected 100/105 (alpha_default 5/7/34/20) or 95/115 (alpha_rate8 3/8/50/20)"
         )),
     }
 }
@@ -192,14 +192,14 @@ fn config_for_security_bits(security_bits: u32) -> Result<(&'static str, ProverC
 /// Resolve named profile selector (`alpha_default` / `alpha_rate8`).
 fn config_for_profile(profile: &str) -> Result<(&'static str, ProverConfig), String> {
     match profile.trim().to_ascii_lowercase().as_str() {
-        "alpha_default" | "alpha-default" | "rate16" | "default" | "100" | "100bit" => {
+        "alpha_default" | "alpha-default" | "rate32" | "rate16" | "default" | "100" | "100bit" | "105" | "105bit" => {
             Ok(("alpha_default", ProverConfig::alpha_default()))
         }
         "alpha_rate8" | "alpha-rate8" | "rate8" | "95" | "115" | "115bit" => {
             Ok(("alpha_rate8", ProverConfig::alpha_rate8()))
         }
         other => Err(format!(
-            "unsupported profile '{other}': expected 'alpha_default' (4/8/40/20) or 'alpha_rate8' (3/8/50/20)"
+            "unsupported profile '{other}': expected 'alpha_default' (5/7/34/20) or 'alpha_rate8' (3/8/50/20)"
         )),
     }
 }
@@ -641,7 +641,7 @@ pub fn build_merkle_root(commitments_hex: Vec<String>) -> Result<String, JsValue
 /// Generate a curve-free KoalaBear/Ext4 ZK-STARK withdrawal proof (27-col AIR, 3-layer ZK blinding).
 ///
 /// Supports:
-/// - `security_bits = 100`: `alpha_default` (`Deploy.s.sol` default: `4/8/40/20`, 140,516 B)
+/// - `security_bits = 100 | 105`: `alpha_default` (`Deploy.s.sol` default: `5/7/34/20`, 120,756 B)
 /// - `security_bits = 95 | 115`: `alpha_rate8` (`3/8/50/20`, 160,916 B)
 ///
 /// Returns `{ proofHex, rootHex, nullifierHashHex, proofBytes, proveMs, securityBits, johnsonSecurityBits, bciks20SecurityBits, profile }`.
@@ -677,7 +677,7 @@ pub fn prove_withdraw(
 }
 
 /// Generate a withdrawal proof selecting the hardened Wave 2A profile by name
-/// (`"alpha_default"` for `4/8/40/20` or `"alpha_rate8"` for `3/8/50/20`).
+/// (`"alpha_default"` for `5/7/34/20` or `"alpha_rate8"` for `3/8/50/20`).
 #[wasm_bindgen(unchecked_return_type = "WithdrawProofResult")]
 #[allow(clippy::too_many_arguments)]
 pub fn prove_withdraw_profile(
@@ -857,7 +857,7 @@ mod tests {
 
         // Single-leaf root & full STARK verification parity against Wave 2A CLI test vectors!
         for (path, profile, expected_size) in [
-            ("../test-vectors/e2e_withdraw.json", "alpha_default", 140_516u32),
+            ("../test-vectors/e2e_withdraw.json", "alpha_default", 120_756u32),
             (
                 "../test-vectors/e2e_withdraw_115bit.json",
                 "alpha_rate8",
@@ -869,7 +869,9 @@ mod tests {
             assert_eq!(v.proof_size_bytes, expected_size, "size mismatch for {path}");
             assert_eq!(v.fri_pow_bits, 20, "expected 20-bit PoW in {path}");
             if profile == "alpha_default" {
-                assert_eq!((v.log_blowup, v.fri_num_queries), (4, 40));
+                assert_eq!((v.log_blowup, v.fri_num_queries), (5, 34));
+                // Hard regression check: Ethereum L1/Sepolia 128 KiB (131,072 B) P2P txpool cap
+                assert!(v.proof_size_bytes + 512 <= 131_072);
             } else {
                 assert_eq!((v.log_blowup, v.fri_num_queries), (3, 50));
             }
@@ -1002,7 +1004,7 @@ mod tests {
         let chain_id = 31337u64;
         let pool_address = "0x5FbDB2315678afecb367f032d93F642f64180aa3";
 
-        // Alpha Default profile (`4/8/40/20`, 140,516 bytes) — verify byte-for-byte parity with direct prover-zk!
+        // Alpha Default profile (`5/7/34/20`, 120,756 bytes) — verify byte-for-byte parity with direct prover-zk!
         let mut rng_wrapper_def = StdRng::seed_from_u64(777);
         let res_def = prove_withdraw_with_rng(
             &gen.note,
@@ -1019,8 +1021,9 @@ mod tests {
         .expect("alpha_default proof");
         assert_eq!(res_def.profile, "alpha_default");
         assert_eq!(res_def.security_bits, 111);
-        assert_eq!(res_def.johnson_security_bits, 100.0);
-        assert_eq!(res_def.proof_bytes, 140_516);
+        assert_eq!(res_def.johnson_security_bits, 105.0);
+        assert_eq!(res_def.proof_bytes, 120_756);
+        assert!(res_def.proof_bytes + 512 <= 131_072);
         assert_eq!(
             res_def.root_hex,
             build_merkle_root_inner(&commitments).unwrap()

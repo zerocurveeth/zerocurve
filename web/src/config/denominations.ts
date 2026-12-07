@@ -1,6 +1,6 @@
 import { parseEther } from 'viem';
 
-export type DenominationKey = '0.1' | '1' | '10';
+export type DenominationKey = '0.01' | '0.1' | '1' | '10';
 
 export interface DenominationConfig {
   key: DenominationKey;
@@ -8,17 +8,22 @@ export interface DenominationConfig {
   shortLabel: string;
   wei: bigint;
   ethString: string;
-  recommendedAnonymityNote: string;
 }
 
 export const DENOMINATIONS: readonly DenominationConfig[] = [
+  {
+    key: '0.01',
+    label: '0.01 ETH',
+    shortLabel: '0.01',
+    wei: parseEther('0.01'),
+    ethString: '0.01',
+  },
   {
     key: '0.1',
     label: '0.1 ETH',
     shortLabel: '0.1',
     wei: parseEther('0.1'),
     ethString: '0.1',
-    recommendedAnonymityNote: 'Entry / testnet pool',
   },
   {
     key: '1',
@@ -26,7 +31,6 @@ export const DENOMINATIONS: readonly DenominationConfig[] = [
     shortLabel: '1',
     wei: parseEther('1'),
     ethString: '1',
-    recommendedAnonymityNote: 'Standard pool',
   },
   {
     key: '10',
@@ -34,14 +38,14 @@ export const DENOMINATIONS: readonly DenominationConfig[] = [
     shortLabel: '10',
     wei: parseEther('10'),
     ethString: '10',
-    recommendedAnonymityNote: 'High-denomination pool',
   },
 ] as const;
 
 export const DENOMINATION_MAP: Record<DenominationKey, DenominationConfig> = {
-  '0.1': DENOMINATIONS[0],
-  '1': DENOMINATIONS[1],
-  '10': DENOMINATIONS[2],
+  '0.01': DENOMINATIONS[0],
+  '0.1': DENOMINATIONS[1],
+  '1': DENOMINATIONS[2],
+  '10': DENOMINATIONS[3],
 };
 
 export type SecurityProfileId = 'alpha_default' | 'alpha_rate8';
@@ -70,23 +74,23 @@ export interface SecurityProfile {
 export const SECURITY_PROFILES: Record<SecurityProfileId, SecurityProfile> = {
   alpha_default: {
     id: 'alpha_default',
-    label: 'Alpha Default · 4/8/40/20 (~9.17M gas)',
-    shortLabel: 'Alpha Default (ρ=1/16)',
+    label: 'Alpha Default · 5/7/34/20 (~7.87M gas)',
+    shortLabel: 'Alpha Default (ρ=1/32)',
     wasmSecurityBitsArg: 100,
     conjecturedBits: 111,
-    johnsonQueryBits: 100,
-    bciks20ProvenBits: 72.97,
-    logBlowup: 4,
-    friRounds: 8,
-    friQueries: 40,
+    johnsonQueryBits: 105,
+    bciks20ProvenBits: 69.47,
+    logBlowup: 5,
+    friRounds: 7,
+    friQueries: 34,
     friPowBits: 20,
     domainShift: 3,
-    approxGas: '~9.17M gas',
-    approxVerifierGas: '~6.82M gas',
-    approxProofKb: '137.2 KB',
-    exactProofBytes: 140_516,
+    approxGas: '~7.87M gas',
+    approxVerifierGas: '~5.77M gas',
+    approxProofKb: '117.9 KB',
+    exactProofBytes: 120_756,
     description:
-      'Deploy.s.sol default: ρ=1/16 (logBlowup=4), 8 rounds, 40 FRI queries + 20-bit PoW · 100b Johnson / 111.6b conj.',
+      'Deploy.s.sol default: ρ=1/32 (logBlowup=5), 7 rounds, 34 FRI queries + 20-bit PoW · 105b Johnson / 111.6b conj. · fits under 128 KiB L1 P2P txpool cap.',
   },
   alpha_rate8: {
     id: 'alpha_rate8',

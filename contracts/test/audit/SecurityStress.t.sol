@@ -542,9 +542,9 @@ contract SecurityStressTest is Test {
         assertEq(bytes4(err1), expectedSel, "S-01 FIXED: KeccakMerkleVerifier must emit 0xaf036cfb");
 
         // 2. StarkVerifier._hashCalldataLimbsLeaf emits exact selector 0xaf036cfb
-        // Header len for Alpha default profile (W=27, QCols=6, R=8, finalLen=4):
-        // 64 + (27*2 + 6)*16 + 7*32 + 4*16 + 4 = 64 + 960 + 224 + 64 + 4 = 1316 bytes
-        uint256 firstQueryTraceOffset = 1316;
+        // Header len for Alpha default L1-P2P profile (W=27, QCols=6, R=7, finalLen=8):
+        // 64 + (27*2 + 6)*16 + 6*32 + 8*16 + 4 = 64 + 960 + 192 + 128 + 4 = 1348 bytes
+        uint256 firstQueryTraceOffset = 1348;
         bytes memory badProof = realProof;
         badProof[firstQueryTraceOffset] = 0x7f;
         badProof[firstQueryTraceOffset + 1] = 0x00;

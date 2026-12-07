@@ -45,12 +45,13 @@ contract Deploy is Script {
     uint256 public constant DEFAULT_MERKLE_LEVELS = 20;
 
     // Default Alpha hardened StarkVerifier parameters targeting a depth-20 Poseidon2 withdrawal trace:
-    // 2^10 = 1024 rows, blowup 16x (rate 1/16), 8 FRI rounds, 40 queries + 20-bit PoW grinding, 32-byte Keccak digests
-    // (100.0-bit proven Johnson query+PoW / 73.0-bit strict BCIKS20 / 111.6-bit conjectured union bound).
+    // 2^10 = 1024 rows, blowup 32x (rate 1/32), 7 FRI rounds (finalPoly len=8), 34 queries + 20-bit PoW grinding,
+    // 32-byte Keccak digests => 120,756 B proof (~121,130 B EIP-1559 RLP tx, strictly under Ethereum L1's
+    // 131,072 B / 128 KiB P2P txpool cap) with 105.0-bit proven Johnson query+PoW / 69.5-bit BCIKS20 / 111.6-bit conj.
     uint256 public constant DEFAULT_LOG_TRACE_LEN = 10;
-    uint256 public constant DEFAULT_LOG_BLOWUP = 4;
-    uint256 public constant DEFAULT_FRI_ROUNDS = 8;
-    uint256 public constant DEFAULT_FRI_QUERIES = 40;
+    uint256 public constant DEFAULT_LOG_BLOWUP = 5;
+    uint256 public constant DEFAULT_FRI_ROUNDS = 7;
+    uint256 public constant DEFAULT_FRI_QUERIES = 34;
     uint256 public constant DEFAULT_FRI_POW_BITS = 20;
     uint256 public constant DEFAULT_DIGEST_BYTES = 32;
     uint256 public constant DEFAULT_DOMAIN_SHIFT = KoalaBear.W;
@@ -151,6 +152,64 @@ contract Deploy is Script {
         console2.log("StarkPool 1 ETH: ", address(pool1));
         console2.log("StarkPool 10 ETH:", address(pool10));
         console2.log("Merkle Levels:   ", uint256(cfg.merkleTreeLevels));
+    }
+
+    /// @notice Deploy one shared immutable StarkVerifier (5/7/34/20 Alpha L1-P2P profile) and the full
+    ///         4-denomination ZeroCurve suite (0.01 ETH, 0.1 ETH, 1 ETH, 10 ETH) with zero admin keys.
+    /// @dev Invoke with `--sig "deploySepoliaSuite()"`.
+    function deploySepoliaSuite()
+        external
+        returns (
+            StarkVerifier verifier,
+            StarkPool pool001,
+            StarkPool pool01,
+            StarkPool pool1,
+            StarkPool pool10
+        )
+    {
+        DeployConfig memory cfg = loadConfig();
+        uint256 deployerKey = vm.envOr("PRIVATE_KEY", uint256(0));
+
+        if (deployerKey != 0) {
+            vm.startBroadcast(deployerKey);
+        } else {
+            vm.startBroadcast();
+        }
+
+        IStarkVerifier verifierInterface;
+        if (cfg.existingVerifier != address(0)) {
+            verifierInterface = IStarkVerifier(cfg.existingVerifier);
+            verifier = StarkVerifier(cfg.existingVerifier);
+        } else {
+            verifier = new StarkVerifier(
+                cfg.logTraceLen,
+                cfg.logBlowup,
+                cfg.friNumRounds,
+                cfg.friNumQueries,
+                cfg.friPowBits,
+                cfg.effectiveDigestBytes,
+                cfg.domainShift
+            );
+            verifierInterface = IStarkVerifier(address(verifier));
+        }
+
+        pool001 = new StarkPool(verifierInterface, 0.01 ether, cfg.merkleTreeLevels);
+        pool01 = new StarkPool(verifierInterface, 0.1 ether, cfg.merkleTreeLevels);
+        pool1 = new StarkPool(verifierInterface, 1 ether, cfg.merkleTreeLevels);
+        pool10 = new StarkPool(verifierInterface, 10 ether, cfg.merkleTreeLevels);
+
+        vm.stopBroadcast();
+
+        console2.log("=== ZeroCurve v0.1.0-alpha Sepolia Suite Deployed (Immutable / Zero Admin Keys) ===");
+        console2.log("Chain ID:         ", block.chainid);
+        console2.log("Block Number:     ", block.number);
+        console2.log("StarkVerifier:    ", address(verifier));
+        console2.log("StarkPool 0.01ETH:", address(pool001));
+        console2.log("StarkPool 0.1 ETH:", address(pool01));
+        console2.log("StarkPool 1 ETH:  ", address(pool1));
+        console2.log("StarkPool 10 ETH: ", address(pool10));
+        console2.log("Merkle Levels:    ", uint256(cfg.merkleTreeLevels));
+        console2.log("Initial Root:     ", vm.toString(IncrementalMerkleTree(address(pool001)).getLastRoot()));
     }
 
     /// @notice Read deployment parameters from environment variables with safe defaults.

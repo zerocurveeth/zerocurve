@@ -1,0 +1,1516 @@
+#!/usr/bin/env python3
+"""Reproducible static site generator for https://zerocurve.org.
+
+Outputs a 100% pure HTML+CSS, zero-JavaScript, Tor Browser Safest-Mode-ready
+static website into site/dist/ from ZeroCurve's Markdown documentation.
+"""
+
+from __future__ import annotations
+
+import html
+import re
+import shutil
+from pathlib import Path
+from typing import List, Tuple
+
+from markdown_it import MarkdownIt
+
+SITE_DIR = Path(__file__).resolve().parent
+REPO_ROOT = SITE_DIR.parent
+DIST_DIR = SITE_DIR / "dist"
+
+APP_URL = "https://alpha.zerocurve.cash"
+DOCS_URL = "https://docs.zerocurve.org"
+GITHUB_URL = "https://github.com/zerocurve-eth/zerocurve-eth"
+
+# ==================== STATIC LATEX-TO-HTML MATH ENGINE ====================
+
+MATH_SYMBOLS = {
+    # Greek lowercase
+    "alpha": "α",
+    "beta": "β",
+    "gamma": "γ",
+    "delta": "δ",
+    "epsilon": "ϵ",
+    "varepsilon": "ε",
+    "zeta": "ζ",
+    "eta": "η",
+    "theta": "θ",
+    "iota": "ι",
+    "kappa": "κ",
+    "lambda": "λ",
+    "mu": "μ",
+    "nu": "ν",
+    "xi": "ξ",
+    "pi": "π",
+    "rho": "ρ",
+    "sigma": "σ",
+    "tau": "τ",
+    "upsilon": "υ",
+    "phi": "φ",
+    "varphi": "φ",
+    "chi": "χ",
+    "psi": "ψ",
+    "omega": "ω",
+    "ell": "ℓ",
+    # Greek uppercase
+    "Gamma": "Γ",
+    "Delta": "Δ",
+    "Theta": "Θ",
+    "Lambda": "Λ",
+    "Xi": "Ξ",
+    "Pi": "Π",
+    "Sigma": "Σ",
+    "Phi": "Φ",
+    "Psi": "Ψ",
+    "Omega": "Ω",
+    # Relations & operators
+    "le": "≤",
+    "leq": "≤",
+    "ge": "≥",
+    "geq": "≥",
+    "ne": "≠",
+    "neq": "≠",
+    "approx": "≈",
+    "equiv": "≡",
+    "cong": "≅",
+    "sim": "∼",
+    "ll": "≪",
+    "gg": "≫",
+    "in": "∈",
+    "notin": "∉",
+    "subset": "⊂",
+    "subseteq": "⊆",
+    "supset": "⊃",
+    "supseteq": "⊇",
+    "cup": "∪",
+    "cap": "∩",
+    "setminus": "∖",
+    "emptyset": "∅",
+    "times": "×",
+    "cdot": "·",
+    "pm": "±",
+    "mp": "∓",
+    "oplus": "⊕",
+    "bigoplus": "⨁",
+    "otimes": "⊗",
+    "circ": "∘",
+    "to": "→",
+    "rightarrow": "→",
+    "leftarrow": "←",
+    "mapsto": "↦",
+    "longmapsto": "⟼",
+    "implies": "⇒",
+    "Rightarrow": "⇒",
+    "Leftarrow": "⇐",
+    "iff": "⇔",
+    "Leftrightarrow": "⇔",
+    "forall": "∀",
+    "exists": "∃",
+    "infty": "∞",
+    "sum": "∑",
+    "prod": "∏",
+    "mid": "∣",
+    "parallel": "∥",
+    "langle": "⟨",
+    "rangle": "⟩",
+    "lceil": "⌈",
+    "rceil": "⌉",
+    "lfloor": "⌊",
+    "rfloor": "⌋",
+    "dots": "…",
+    "ldots": "…",
+    "cdots": "⋯",
+    "square": "□",
+    "neg": "¬",
+    "wedge": "∧",
+    "vee": "∨",
+    # Named math operators
+    "Pr": '<span class="math-op">Pr</span>',
+    "deg": '<span class="math-op">deg</span>',
+    "det": '<span class="math-op">det</span>',
+    "gcd": '<span class="math-op">gcd</span>',
+    "log": '<span class="math-op">log</span>',
+    "ln": '<span class="math-op">ln</span>',
+    "max": '<span class="math-op">max</span>',
+    "min": '<span class="math-op">min</span>',
+    "bmod": '<span class="math-op"> mod </span>',
+    "mod": '<span class="math-op"> mod </span>',
+    "exp": '<span class="math-op">exp</span>',
+    # Spacing
+    "quad": "&ensp;",
+    "qquad": "&emsp;",
+}
+
+BLACKBOARD_MAP = {
+    "F": "𝔽",
+    "Z": "ℤ",
+    "R": "ℝ",
+    "N": "ℕ",
+    "Q": "ℚ",
+    "C": "ℂ",
+    "E": "𝔼",
+    "P": "ℙ",
+}
+
+CALLIGRAPHIC_MAP = {
+    "A": "𝒜",
+    "B": "ℬ",
+    "C": "𝒞",
+    "D": "𝒟",
+    "E": "ℰ",
+    "F": "ℱ",
+    "H": "ℋ",
+    "L": "ℒ",
+    "M": "ℳ",
+    "O": "𝒪",
+    "P": "𝒫",
+    "S": "𝒮",
+    "V": "𝒱",
+}
+
+SIZING_CMDS = {
+    "left",
+    "right",
+    "bigl",
+    "bigr",
+    "Bigl",
+    "Bigr",
+    "biggl",
+    "biggr",
+    "big",
+    "Big",
+}
+
+
+def _skip_ws(s: str, i: int) -> int:
+    n = len(s)
+    while i < n and s[i].isspace():
+        i += 1
+    return i
+
+
+def _read_group(s: str, i: int) -> Tuple[str, int]:
+    """Read a braced `{...}` argument or a single token/command."""
+    n = len(s)
+    i = _skip_ws(s, i)
+    if i >= n:
+        return "", i
+    if s[i] == "{":
+        depth = 0
+        start = i + 1
+        j = i
+        while j < n:
+            ch = s[j]
+            if ch == "\\" and j + 1 < n:
+                j += 2
+                continue
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    return s[start:j], j + 1
+            j += 1
+        return s[start:], n
+    if s[i] == "\\":
+        j = i + 1
+        if j < n and s[j].isalpha():
+            while j < n and s[j].isalpha():
+                j += 1
+            return s[i:j], j
+        if j < n:
+            return s[i : j + 1], j + 1
+        return "\\", j
+    return s[i], i + 1
+
+
+def _render_cases(body: str, block: bool) -> str:
+    rows = re.split(r"\\\\", body.strip())
+    cells: List[str] = []
+    for row in rows:
+        row = row.strip()
+        if not row:
+            continue
+        parts = row.split("&", 1)
+        left = render_latex(parts[0].strip(), block=False)
+        right = render_latex(parts[1].strip(), block=False) if len(parts) > 1 else ""
+        cells.append(f"<span>{left}</span><span>{right}</span>")
+    return f'<span class="math-cases">{"".join(cells)}</span>'
+
+
+def render_latex(src: str, block: bool = False) -> str:
+    """Convert a subset of LaTeX math into clean semantic HTML+Unicode."""
+    out: List[str] = []
+    n = len(src)
+    i = 0
+
+    while i < n:
+        ch = src[i]
+
+        if ch == "\\":
+            if i + 1 >= n:
+                i += 1
+                continue
+            nxt = src[i + 1]
+            # Single-character escaped commands
+            if not nxt.isalpha():
+                i += 2
+                if nxt in (",", ";", " ", ":"):
+                    out.append("&thinsp;" if nxt == "," else "&nbsp;")
+                elif nxt == "!":
+                    pass
+                elif nxt == "|":
+                    out.append("∥")
+                elif nxt in ("{", "}", "_", "%", "&", "$"):
+                    out.append(html.escape(nxt))
+                elif nxt == "\\":
+                    out.append("<br>")
+                else:
+                    out.append(html.escape(nxt))
+                continue
+
+            # Alphabetic command
+            j = i + 1
+            while j < n and src[j].isalpha():
+                j += 1
+            cmd = src[i + 1 : j]
+            i = j
+
+            if cmd in SIZING_CMDS:
+                k = _skip_ws(src, i)
+                if k < n and src[k] == ".":
+                    i = k + 1
+                continue
+
+            if cmd == "begin":
+                env, i = _read_group(src, i)
+                end_marker = f"\\end{{{env}}}"
+                end_idx = src.find(end_marker, i)
+                if end_idx != -1:
+                    inner = src[i:end_idx]
+                    i = end_idx + len(end_marker)
+                else:
+                    inner = src[i:]
+                    i = n
+                if env == "cases":
+                    out.append(_render_cases(inner, block=block))
+                else:
+                    out.append(render_latex(inner, block=block))
+                continue
+
+            if cmd in ("frac", "tfrac", "dfrac"):
+                num_raw, i = _read_group(src, i)
+                den_raw, i = _read_group(src, i)
+                num_html = render_latex(num_raw, block=False)
+                den_html = render_latex(den_raw, block=False)
+                if block and cmd != "tfrac":
+                    out.append(
+                        f'<span class="math-frac">'
+                        f'<span class="math-frac-num">{num_html}</span>'
+                        f'<span class="math-frac-den">{den_html}</span>'
+                        f"</span>"
+                    )
+                else:
+                    out.append(f"({num_html})/({den_html})" if (" " in num_raw.strip() or "+" in num_raw or "-" in num_raw) else f"{num_html}/{den_html}")
+                continue
+
+            if cmd == "underbrace":
+                body_raw, i = _read_group(src, i)
+                body_html = render_latex(body_raw, block=block)
+                k = _skip_ws(src, i)
+                label_html = ""
+                if k < n and src[k] == "_":
+                    label_raw, i = _read_group(src, k + 1)
+                    label_html = render_latex(label_raw, block=False)
+                out.append(
+                    f'<span class="math-underbrace">'
+                    f'<span class="math-underbrace-body">{body_html}</span>'
+                    f'<span class="math-underbrace-label">{label_html}</span>'
+                    f"</span>"
+                )
+                continue
+
+            if cmd == "sqrt":
+                arg_raw, i = _read_group(src, i)
+                arg_html = render_latex(arg_raw, block=False)
+                if len(arg_raw.strip()) <= 4 and " " not in arg_raw.strip():
+                    out.append(f"√{arg_html}")
+                else:
+                    out.append(f"√({arg_html})")
+                continue
+
+            if cmd in ("text", "mathrm"):
+                arg_raw, i = _read_group(src, i)
+                # Allow simple escaped chars inside \text{}
+                cleaned = (
+                    arg_raw.replace(r"\_", "_")
+                    .replace(r"\%", "%")
+                    .replace(r"\&", "&")
+                    .replace(r"\$", "$")
+                )
+                out.append(f'<span class="math-text">{html.escape(cleaned)}</span>')
+                continue
+
+            if cmd == "texttt":
+                arg_raw, i = _read_group(src, i)
+                cleaned = arg_raw.replace(r"\_", "_")
+                out.append(f'<span class="math-tt">{html.escape(cleaned)}</span>')
+                continue
+
+            if cmd == "operatorname":
+                arg_raw, i = _read_group(src, i)
+                cleaned = arg_raw.replace(r"\_", "_")
+                out.append(f'<span class="math-op">{html.escape(cleaned)}</span>')
+                continue
+
+            if cmd == "mathbf":
+                arg_raw, i = _read_group(src, i)
+                out.append(f'<span class="math-bf">{render_latex(arg_raw, block=False)}</span>')
+                continue
+
+            if cmd == "mathbb":
+                arg_raw, i = _read_group(src, i)
+                mapped = "".join(BLACKBOARD_MAP.get(c, html.escape(c)) for c in arg_raw.strip())
+                out.append(f'<span class="math-bb">{mapped}</span>')
+                continue
+
+            if cmd == "mathcal":
+                arg_raw, i = _read_group(src, i)
+                mapped = "".join(CALLIGRAPHIC_MAP.get(c, html.escape(c)) for c in arg_raw.strip())
+                out.append(f'<span class="math-cal">{mapped}</span>')
+                continue
+
+            if cmd == "mathbin":
+                arg_raw, i = _read_group(src, i)
+                out.append(f"&thinsp;{render_latex(arg_raw, block=False)}&thinsp;")
+                continue
+
+            if cmd == "tilde":
+                arg_raw, i = _read_group(src, i)
+                out.append(f"{render_latex(arg_raw, block=False)}&#x0303;")
+                continue
+
+            if cmd == "pmod":
+                arg_raw, i = _read_group(src, i)
+                out.append(f' <span class="math-op">(mod {render_latex(arg_raw, block=False)})</span>')
+                continue
+
+            if cmd == "xleftarrow":
+                arg_raw, i = _read_group(src, i)
+                lbl = render_latex(arg_raw, block=False)
+                out.append(f"←<sup>{lbl}</sup>" if lbl else "←")
+                continue
+
+            if cmd == "xrightarrow":
+                arg_raw, i = _read_group(src, i)
+                lbl = render_latex(arg_raw, block=False)
+                out.append(f"→<sup>{lbl}</sup>" if lbl else "→")
+                continue
+
+            if cmd == "not":
+                k = _skip_ws(src, i)
+                if src[k : k + 3] == r"\in":
+                    i = k + 3
+                    out.append("∉")
+                elif src[k : k + 1] == "=":
+                    i = k + 1
+                    out.append("≠")
+                else:
+                    out.append("¬")
+                continue
+
+            if cmd in MATH_SYMBOLS:
+                out.append(MATH_SYMBOLS[cmd])
+                continue
+
+            # Fallback for unknown command
+            out.append(html.escape(cmd))
+            continue
+
+        if ch == "^":
+            arg_raw, i = _read_group(src, i + 1)
+            out.append(f"<sup>{render_latex(arg_raw, block=False)}</sup>")
+            continue
+
+        if ch == "_":
+            arg_raw, i = _read_group(src, i + 1)
+            out.append(f"<sub>{render_latex(arg_raw, block=False)}</sub>")
+            continue
+
+        if ch == "{":
+            arg_raw, i = _read_group(src, i)
+            out.append(render_latex(arg_raw, block=False))
+            continue
+
+        if ch == "}":
+            i += 1
+            continue
+
+        if ch == "-":
+            out.append("−")
+            i += 1
+            continue
+
+        if ch == "~":
+            out.append("&nbsp;")
+            i += 1
+            continue
+
+        out.append(html.escape(ch))
+        i += 1
+
+    return "".join(out)
+
+
+# ==================== MARKDOWN PROCESSING ====================
+
+
+def _extract_math(md_text: str) -> Tuple[str, List[str], List[str]]:
+    """Replace display ($$...$$) and inline ($...$) math outside code spans/fences."""
+    block_maths: List[str] = []
+    inline_maths: List[str] = []
+    out: List[str] = []
+    n = len(md_text)
+    i = 0
+
+    while i < n:
+        # Fenced code block at line start
+        if (i == 0 or md_text[i - 1] == "\n") and md_text.startswith("```", i):
+            end = md_text.find("\n```", i + 3)
+            if end == -1:
+                out.append(md_text[i:])
+                break
+            close_nl = md_text.find("\n", end + 4)
+            if close_nl == -1:
+                out.append(md_text[i:])
+                break
+            out.append(md_text[i : close_nl + 1])
+            i = close_nl + 1
+            continue
+
+        # Inline code span
+        if md_text[i] == "`":
+            ticks = 1
+            while i + ticks < n and md_text[i + ticks] == "`":
+                ticks += 1
+            delim = "`" * ticks
+            end = md_text.find(delim, i + ticks)
+            if end != -1:
+                out.append(md_text[i : end + ticks])
+                i = end + ticks
+                continue
+
+        # Escaped dollar outside math
+        if md_text[i] == "\\" and i + 1 < n and md_text[i + 1] == "$":
+            out.append("$")
+            i += 2
+            continue
+
+        # Display math $$...$$
+        if md_text.startswith("$$", i):
+            end = md_text.find("$$", i + 2)
+            if end != -1:
+                expr = md_text[i + 2 : end].strip()
+                idx = len(block_maths)
+                block_maths.append(render_latex(expr, block=True))
+                out.append(f"\n\nZCMATHBLOCK{idx}END\n\n")
+                i = end + 2
+                continue
+
+        # Inline math $...$
+        if md_text[i] == "$":
+            j = i + 1
+            found = -1
+            while j < n:
+                if md_text[j] == "\n":
+                    break
+                if md_text[j] == "\\" and j + 1 < n:
+                    j += 2
+                    continue
+                if md_text[j] == "$":
+                    found = j
+                    break
+                j += 1
+            if found != -1 and found > i + 1:
+                expr = md_text[i + 1 : found]
+                idx = len(inline_maths)
+                inline_maths.append(render_latex(expr, block=False))
+                out.append(f"ZCMATHINLINE{idx}END")
+                i = found + 1
+                continue
+
+        out.append(md_text[i])
+        i += 1
+
+    return "".join(out), block_maths, inline_maths
+
+
+def _slugify(text: str, seen: dict[str, int]) -> str:
+    plain = re.sub(r"<[^>]+>", "", text)
+    plain = html.unescape(plain).lower()
+    slug = re.sub(r"[^a-z0-9]+", "-", plain).strip("-") or "section"
+    count = seen.get(slug, 0)
+    seen[slug] = count + 1
+    return slug if count == 0 else f"{slug}-{count + 1}"
+
+
+def render_markdown_doc(
+    md_text: str,
+    strip_first_h1: bool = True,
+    slug_prefix: str = "",
+) -> Tuple[str, List[Tuple[int, str, str]]]:
+    """Render Markdown with static LaTeX math, heading IDs, TOC entries, and responsive tables."""
+    prepared, block_maths, inline_maths = _extract_math(md_text)
+
+    md = MarkdownIt("commonmark", {"html": False, "typographer": False}).enable(
+        ["table", "strikethrough"]
+    )
+    rendered = md.render(prepared)
+
+    # Restore block math
+    def _rep_block_p(m: re.Match[str]) -> str:
+        return f'<div class="math-block">{block_maths[int(m.group(1))]}</div>'
+
+    rendered = re.sub(r"<p>ZCMATHBLOCK(\d+)END</p>", _rep_block_p, rendered)
+    rendered = re.sub(r"ZCMATHBLOCK(\d+)END", _rep_block_p, rendered)
+
+    # Restore inline math
+    rendered = re.sub(
+        r"ZCMATHINLINE(\d+)END",
+        lambda m: f'<span class="math-inline">{inline_maths[int(m.group(1))]}</span>',
+        rendered,
+    )
+
+    # Optionally strip the top-level H1 (already shown in page hero header)
+    if strip_first_h1:
+        rendered = re.sub(r"^\s*<h1>.*?</h1>\s*", "", rendered, count=1, flags=re.S)
+
+    # Add IDs to h2 & h3 and collect TOC entries
+    toc: List[Tuple[int, str, str]] = []
+    seen_slugs: dict[str, int] = {}
+
+    def _add_heading_id(m: re.Match[str]) -> str:
+        level = int(m.group(1))
+        inner = m.group(2)
+        base_slug = _slugify(inner, seen_slugs)
+        full_slug = f"{slug_prefix}{base_slug}" if slug_prefix else base_slug
+        label = html.unescape(re.sub(r"<[^>]+>", "", inner)).strip()
+        if level in (2, 3):
+            toc.append((level, full_slug, label))
+        return f'<h{level} id="{full_slug}">{inner}</h{level}>'
+
+    rendered = re.sub(r"<h([234])>(.*?)</h\1>", _add_heading_id, rendered, flags=re.S)
+
+    # Wrap tables for clean horizontal scrolling on mobile
+    rendered = rendered.replace("<table>", '<div class="table-wrap"><table>')
+    rendered = rendered.replace("</table>", "</table></div>")
+
+    return rendered, toc
+
+
+# ==================== PAGE CHROME & TEMPLATES ====================
+
+
+def render_shell(
+    *,
+    title: str,
+    description: str,
+    active_nav: str,
+    body_html: str,
+    prefix: str = "",
+    is_doc: bool = False,
+) -> str:
+    """Wrap body content in ZeroCurve's pure static HTML5 layout."""
+
+    def nav_cls(key: str) -> str:
+        return ' class="active"' if active_nav == key else ""
+
+    container_cls = " container-doc" if is_doc else ""
+
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="referrer" content="no-referrer">
+  <meta name="description" content="{html.escape(description)}">
+  <title>{html.escape(title)}</title>
+  <link rel="icon" type="image/svg+xml" href="{prefix}favicon.svg">
+  <link rel="stylesheet" href="{prefix}styles.css">
+</head>
+<body>
+  <div class="notice" role="note">
+    <div class="container{container_cls}">
+      <strong>v0.1.1-alpha</strong> · Pre-audit Sepolia testnet release — do not deposit mainnet ETH.
+    </div>
+  </div>
+
+  <header class="site-header">
+    <div class="container{container_cls} nav-inner">
+      <a class="brand" href="{prefix}index.html">ZeroCurve</a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="{prefix}paper.html"{nav_cls("paper")}>Paper</a>
+        <a href="{DOCS_URL}" target="_blank" rel="noopener noreferrer">Docs</a>
+        <a href="{prefix}audits.html"{nav_cls("audits")}>Audits</a>
+        <a href="{prefix}canary.html"{nav_cls("canary")}>Canary</a>
+        <a href="{GITHUB_URL}" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a class="nav-cta" href="{APP_URL}" target="_blank" rel="noopener noreferrer">Launch Alpha →</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+{body_html}
+  </main>
+
+  <footer class="site-footer">
+    <div class="container{container_cls} footer-inner">
+      <div>MIT License · Zero JavaScript · Zero Trackers · Zero Access Logs · Tor Safest Mode</div>
+      <div class="footer-links">
+        <a href="{prefix}paper.html">Paper</a>
+        <a href="{prefix}spec.html">Spec</a>
+        <a href="{prefix}threat-model.html">Threat Model</a>
+        <a href="{prefix}roadmap.html">Roadmap</a>
+        <a href="{prefix}audits.html">Audits</a>
+        <a href="{prefix}canary.html">Canary</a>
+        <a href="{DOCS_URL}" target="_blank" rel="noopener noreferrer">Docs</a>
+        <a href="{GITHUB_URL}" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
+"""
+
+
+def render_toc_items(toc: List[Tuple[int, str, str]]) -> str:
+    items = []
+    for level, slug, label in toc:
+        cls = "toc-h3" if level == 3 else "toc-h2"
+        items.append(f'<li class="{cls}"><a href="#{slug}">{html.escape(label)}</a></li>')
+    return "\n".join(items)
+
+
+def render_doc_page(
+    *,
+    page_title: str,
+    heading: str,
+    description: str,
+    active_nav: str,
+    breadcrumbs: List[Tuple[str, str | None]],
+    meta_items: List[str],
+    prose_html: str,
+    toc: List[Tuple[int, str, str]],
+    prefix: str = "",
+    extra_header_html: str = "",
+) -> str:
+    crumb_parts = []
+    for label, href in breadcrumbs:
+        if href is None:
+            crumb_parts.append(f"<span>{html.escape(label)}</span>")
+        else:
+            crumb_parts.append(f'<a href="{href}">{html.escape(label)}</a>')
+    breadcrumb_html = " / ".join(crumb_parts)
+
+    meta_html = "".join(f"<span>{html.escape(m)}</span>" for m in meta_items)
+    toc_list_html = render_toc_items(toc)
+
+    toc_sidebar = ""
+    toc_mobile = ""
+    if toc:
+        toc_sidebar = f"""
+      <aside class="doc-toc" aria-label="Table of Contents">
+        <div class="doc-toc-title">On This Page</div>
+        <ul>
+          {toc_list_html}
+        </ul>
+      </aside>"""
+        toc_mobile = f"""
+        <details class="toc-mobile">
+          <summary>Table of Contents ({len(toc)} sections)</summary>
+          <ul>
+            {toc_list_html}
+          </ul>
+        </details>"""
+
+    body = f"""    <section class="doc-header">
+      <div class="container container-doc">
+        <div class="breadcrumb">{breadcrumb_html}</div>
+        <h1>{html.escape(heading)}</h1>
+        <div class="doc-meta-row">{meta_html}</div>
+        {extra_header_html}
+      </div>
+    </section>
+
+    <div class="container container-doc doc-layout">
+      <article class="prose">
+        {toc_mobile}
+        {prose_html}
+      </article>{toc_sidebar}
+    </div>"""
+
+    return render_shell(
+        title=f"{page_title} — ZeroCurve",
+        description=description,
+        active_nav=active_nav,
+        body_html=body,
+        prefix=prefix,
+        is_doc=True,
+    )
+
+
+# ==================== HOMEPAGE & AUDIT HUB ====================
+
+
+def build_index_html() -> str:
+    body = f"""    <section class="intro">
+      <div class="container">
+        <h1>Curve-free Ethereum L1 privacy pools.</h1>
+        <p class="intro-copy">
+          Following the December 6, 2026 BN254 advisory, ZeroCurve replaces elliptic-curve SNARKs with a raw hash-based, 3-layer ZK-blinded STARK over KoalaBear, Poseidon2-16, and Keccak-256 verified directly on Ethereum L1. Zero BN254, zero BLS12-381, and zero trusted setup — preserving immutable fixed-denomination deposit, private note, and constant-footprint withdrawal UX.
+        </p>
+        <div class="action-row">
+          <a class="btn btn-primary" href="{APP_URL}" target="_blank" rel="noopener noreferrer">Launch Alpha (alpha.zerocurve.cash) →</a>
+          <a href="paper.html">Read Whitepaper</a>
+          <span class="action-sep" aria-hidden="true">·</span>
+          <a href="{DOCS_URL}" target="_blank" rel="noopener noreferrer">Documentation (docs.zerocurve.org)</a>
+          <span class="action-sep" aria-hidden="true">·</span>
+          <a href="{GITHUB_URL}" target="_blank" rel="noopener noreferrer">Source Code</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <h2 class="section-heading">Technical Specification</h2>
+        <div class="table-wrap">
+          <table class="spec-table">
+            <tbody>
+              <tr>
+                <td>Proof System</td>
+                <td>Raw L1 DEEP-ALI + Radix-2 FRI ZK-STARK (3-layer ZK blinding, zero SNARK wrapper)</td>
+              </tr>
+              <tr>
+                <td>Field / Hash</td>
+                <td>KoalaBear (p = 2<sup>31</sup> − 2<sup>24</sup> + 1) · Poseidon2-16 (Davies-Meyer + sponge) · Keccak-256</td>
+              </tr>
+              <tr>
+                <td>Soundness</td>
+                <td>5/7/34/20 (logBlowup=5, R=7, ext=𝔽<sub>p⁴</sub>, q=34, PoW=20 · 105.0b Johnson / 111.6b conj. / 69.5b strict BCIKS20)</td>
+              </tr>
+              <tr>
+                <td>Verifier Size</td>
+                <td>18,670 B runtime Solidity bytecode (5,906 B under EIP-170 24,576 B ceiling)</td>
+              </tr>
+              <tr>
+                <td>Proof / L1 Tx Size</td>
+                <td>120,756 B constant proof · ~121.1 KiB EIP-1559 RLP tx (~9.96 KiB under Ethereum 128 KiB P2P cap)</td>
+              </tr>
+              <tr>
+                <td>Browser WASM &amp; Relayer</td>
+                <td>~145 KB gzip Web Worker prover (live Sepolia verified) · stateless zero-IP-log HTTP/.onion reference relayer</td>
+              </tr>
+              <tr>
+                <td>Live Sepolia L1 Gas</td>
+                <td>2.45M–2.56M deposit · 7.89M–8.08M withdraw (witness-independent, includes Prague EIP-7623 calldata)</td>
+              </tr>
+              <tr>
+                <td>Deep Fuzz &amp; Audits</td>
+                <td>28/28 internal findings closed · 42,500+ fuzz &amp; stateful invariant runs (0 bugs) · external audit pending</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <h2 class="section-heading">Live Verified Ethereum Sepolia Contracts (5/7/34/20)</h2>
+        <p class="section-note">
+          Immutable deployments on Ethereum Sepolia (<code>chainId = 11155111</code>, <code>fromBlock = 12285790</code>) with zero admin/owner/upgrade keys, 5/5 Sourcify <code>exact_match</code>, 7/7 settled withdrawals (native Rust + browser WASM + relayed), and 7/7 live red-team attack reverts. See <a href="audits/sepolia-live.html">Live Sepolia Verification</a>.
+        </p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Contract</th>
+                <th>Sepolia Address</th>
+                <th>Block</th>
+                <th>Verification</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>StarkVerifier</strong> (<code>5/7/34/20</code>)</td>
+                <td class="break-all"><code>0x6C23E6510753DcFa91b56e2b2bA83DB443E4450b</code></td>
+                <td><code>12285790</code></td>
+                <td><a href="https://sepolia.etherscan.io/address/0x6C23E6510753DcFa91b56e2b2bA83DB443E4450b" target="_blank" rel="noopener noreferrer">Etherscan ↗</a> · <a href="https://repo.sourcify.dev/11155111/0x6C23E6510753DcFa91b56e2b2bA83DB443E4450b" target="_blank" rel="noopener noreferrer">Sourcify ↗</a></td>
+              </tr>
+              <tr>
+                <td><strong>StarkPool</strong> <code>0.01 ETH</code></td>
+                <td class="break-all"><code>0x0B8D13DDC194Fdd5C176757860532d219Ba0A92a</code></td>
+                <td><code>12285791</code></td>
+                <td><a href="https://sepolia.etherscan.io/address/0x0B8D13DDC194Fdd5C176757860532d219Ba0A92a" target="_blank" rel="noopener noreferrer">Etherscan ↗</a> · <a href="https://repo.sourcify.dev/11155111/0x0B8D13DDC194Fdd5C176757860532d219Ba0A92a" target="_blank" rel="noopener noreferrer">Sourcify ↗</a></td>
+              </tr>
+              <tr>
+                <td><strong>StarkPool</strong> <code>0.1 ETH</code></td>
+                <td class="break-all"><code>0xB9390846713517c6AEc49F22F744470E02178412</code></td>
+                <td><code>12285792</code></td>
+                <td><a href="https://sepolia.etherscan.io/address/0xB9390846713517c6AEc49F22F744470E02178412" target="_blank" rel="noopener noreferrer">Etherscan ↗</a> · <a href="https://repo.sourcify.dev/11155111/0xB9390846713517c6AEc49F22F744470E02178412" target="_blank" rel="noopener noreferrer">Sourcify ↗</a></td>
+              </tr>
+              <tr>
+                <td><strong>StarkPool</strong> <code>1 ETH</code></td>
+                <td class="break-all"><code>0x8275c14D54eaEa0Dd584e42E4f94c5D2De72b14E</code></td>
+                <td><code>12285793</code></td>
+                <td><a href="https://sepolia.etherscan.io/address/0x8275c14D54eaEa0Dd584e42E4f94c5D2De72b14E" target="_blank" rel="noopener noreferrer">Etherscan ↗</a> · <a href="https://repo.sourcify.dev/11155111/0x8275c14D54eaEa0Dd584e42E4f94c5D2De72b14E" target="_blank" rel="noopener noreferrer">Sourcify ↗</a></td>
+              </tr>
+              <tr>
+                <td><strong>StarkPool</strong> <code>10 ETH</code></td>
+                <td class="break-all"><code>0xE25B21BA34BeFEd23Df965C80D291a861F9d3577</code></td>
+                <td><code>12285794</code></td>
+                <td><a href="https://sepolia.etherscan.io/address/0xE25B21BA34BeFEd23Df965C80D291a861F9d3577" target="_blank" rel="noopener noreferrer">Etherscan ↗</a> · <a href="https://repo.sourcify.dev/11155111/0xE25B21BA34BeFEd23Df965C80D291a861F9d3577" target="_blank" rel="noopener noreferrer">Sourcify ↗</a></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <h2 class="section-heading">Comparison vs. Classic Tornado Cash</h2>
+        <div class="table-wrap">
+          <table class="compare-table">
+            <thead>
+              <tr>
+                <th>Property</th>
+                <th>Classic Tornado Cash</th>
+                <th>ZeroCurve (v0.1.1-alpha)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Proof System</td>
+                <td>Groth16 SNARK over BN254</td>
+                <td class="zc-col">Native L1 DEEP-ALI + Radix-2 FRI ZK-STARK (no SNARK wrapper)</td>
+              </tr>
+              <tr>
+                <td>Elliptic Curves</td>
+                <td>BN254 (<code>alt_bn128</code>) + BabyJubjub</td>
+                <td class="zc-col">None (KoalaBear, Poseidon2-16, Keccak-256)</td>
+              </tr>
+              <tr>
+                <td>Trusted Setup</td>
+                <td>Multi-party SRS ceremony</td>
+                <td class="zc-col">None (transparent public randomness)</td>
+              </tr>
+              <tr>
+                <td>Post-Quantum</td>
+                <td>Broken by Shor's algorithm</td>
+                <td class="zc-col">Hash-based PQ design (105b Johnson / 111.6b conj.; 𝔽<sub>p⁵</sub> / 𝔽<sub>p⁶</sub> upgrade path)</td>
+              </tr>
+              <tr>
+                <td>Proof Size</td>
+                <td>256 B constant</td>
+                <td class="zc-col">120,756 B constant (~121.1 KiB RLP tx, strictly &lt; 128 KiB L1 P2P cap)</td>
+              </tr>
+              <tr>
+                <td>L1 Withdraw Gas</td>
+                <td>~300K gas</td>
+                <td class="zc-col">7.89M–8.08M live Sepolia gas (witness-independent, fits 30M–36M L1 block)</td>
+              </tr>
+              <tr>
+                <td>Merkle Tree</td>
+                <td>MiMC / Poseidon depth-20, 30-root ring buffer</td>
+                <td class="zc-col">Poseidon2-16 Davies-Meyer depth-20, 30-root ring buffer, implicit <code>chainId</code> &amp; <code>poolAddress</code></td>
+              </tr>
+              <tr>
+                <td>Client Privacy</td>
+                <td>Local proving + relayer broadcast</td>
+                <td class="zc-col">Static IPFS UI, bulk local log sync, zero-log HTTP/.onion relayer, AES-256-GCM encrypted backup</td>
+              </tr>
+              <tr>
+                <td>Governance / Keys</td>
+                <td>Immutable (zero admin/upgrade keys)</td>
+                <td class="zc-col">Immutable (zero admin, owner, governance, pause, or proxy keys)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <h2 class="section-heading">Documentation &amp; Audits</h2>
+        <div class="dir-grid">
+          <div class="dir-box">
+            <h3>Protocol Documentation</h3>
+            <ul class="dir-list">
+              <li>
+                <a href="paper.html">paper.html</a>
+                <span class="dir-meta">Technical Whitepaper</span>
+              </li>
+              <li>
+                <a href="spec.html">spec.html</a>
+                <span class="dir-meta">Cryptographic Spec (SPEC-ZK)</span>
+              </li>
+              <li>
+                <a href="threat-model.html">threat-model.html</a>
+                <span class="dir-meta">Threat Model &amp; Pre-Mainnet Gates</span>
+              </li>
+              <li>
+                <a href="roadmap.html">roadmap.html</a>
+                <span class="dir-meta">Roadmap &amp; Sepolia Plan</span>
+              </li>
+              <li>
+                <a href="{DOCS_URL}" target="_blank" rel="noopener noreferrer">docs.zerocurve.org ↗</a>
+                <span class="dir-meta">Full Operator &amp; Protocol Docs</span>
+              </li>
+            </ul>
+          </div>
+
+          <div class="dir-box">
+            <h3>Audits, Deep Fuzz &amp; Live Sepolia Verification</h3>
+            <ul class="dir-list">
+              <li>
+                <a href="audits.html">audits.html</a>
+                <span class="dir-meta">Audit Hub &amp; Matrix</span>
+              </li>
+              <li>
+                <a href="audits/sepolia-live.html">sepolia-live.html</a>
+                <span class="dir-meta">Live Sepolia 5/7/34/20 Verification</span>
+              </li>
+              <li>
+                <a href="audits/deep-fuzz.html">deep-fuzz.html</a>
+                <span class="dir-meta">Deep Fuzz &amp; Invariants (42,500+ runs)</span>
+              </li>
+              <li>
+                <a href="audits/final-reaudit-signoff.html">final-reaudit-signoff.html</a>
+                <span class="dir-meta">Sepolia Alpha Sign-Off (28/28)</span>
+              </li>
+              <li>
+                <a href="audits/remediation-summary.html">remediation-summary.html</a>
+                <span class="dir-meta">Wave 2A Matrix (21/21)</span>
+              </li>
+              <li>
+                <a href="audits/crypto-audit.html">crypto-audit.html</a>
+                <span class="dir-meta">Crypto Audit (C-01..C-11)</span>
+              </li>
+              <li>
+                <a href="audits/solidity-audit.html">solidity-audit.html</a>
+                <span class="dir-meta">Solidity &amp; EVM (S-01..S-09)</span>
+              </li>
+              <li>
+                <a href="audits/privacy-parity-audit.html">privacy-parity-audit.html</a>
+                <span class="dir-meta">Privacy Parity (PRIV-WEB-01..07)</span>
+              </li>
+              <li>
+                <a href="audits/prover-stress-report.html">prover-stress-report.html</a>
+                <span class="dir-meta">Prover Stress &amp; Soak (CLI-01)</span>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>"""
+
+    return render_shell(
+        title="ZeroCurve — Curve-Free Ethereum L1 Privacy Pools",
+        description="Curve-free, hash-based Ethereum L1 privacy pools verified natively on-chain by a pure Solidity ZK-STARK verifier. Zero BN254. Zero trusted setup. Zero JavaScript.",
+        active_nav="overview",
+        body_html=body,
+        prefix="",
+    )
+
+
+def build_audits_hub_html() -> str:
+    body = """    <section class="doc-header">
+      <div class="container">
+        <div class="breadcrumb"><a href="index.html">ZeroCurve</a> / <span>Audits</span></div>
+        <h1>Security Audits &amp; Red-Team Reports</h1>
+        <div class="doc-meta-row">
+          <span>Release: v0.1.1-alpha</span>
+          <span>Internal Findings Closed: 28 / 28 (1 Critical · 7 High · 12 Medium · 6 Low · 2 Info)</span>
+          <span>Deep Fuzz &amp; Invariants: 42,500+ runs (0 bugs)</span>
+          <span>Scope: Live Sepolia Testnet Only</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <h2 class="section-heading">Verification Summary</h2>
+        <div class="table-wrap">
+          <table class="spec-table">
+            <tbody>
+              <tr>
+                <td>Internal Findings</td>
+                <td>28 / 28 closed (verified across Rust, Solidity, WASM, and Web UI)</td>
+              </tr>
+              <tr>
+                <td>Live Sepolia Verification</td>
+                <td>5 / 5 Sourcify <code>exact_match</code> · 7 / 7 deposits · 7 / 7 withdrawals (incl. WASM + relayed) · 7 / 7 attack reverts</td>
+              </tr>
+              <tr>
+                <td>Deep Fuzz &amp; Invariants</td>
+                <td>30,000 Foundry stateless fuzz runs · 12,500 stateful invariant calls (500 seqs) · 2,317 Rust wire mutations (0 bugs)</td>
+              </tr>
+              <tr>
+                <td>Rust &amp; WASM Suites</td>
+                <td>15 / 15 <code>prover-zk</code> tests (exact 𝔽<sub>p</sub> 3-layer ZK rank + deep wire fuzz) · <code>prover-wasm</code> + <code>relayer</code> E2E</td>
+              </tr>
+              <tr>
+                <td>External Human Audits</td>
+                <td>0 completed (mandatory before any Ethereum mainnet deployment)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <h2 class="section-heading">Published Reports</h2>
+        <p class="section-note">
+          Every internal red-team report, deep fuzz &amp; invariant report, live Sepolia verification ledger, remediation matrix, and independent re-audit sign-off is published verbatim below.
+        </p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Report</th>
+                <th>Scope</th>
+                <th>Findings</th>
+                <th>Status</th>
+                <th>Link</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Live Ethereum Sepolia Verification (<code>5/7/34/20</code>)</strong><br><code>SEPOLIA_LIVE_VERIFICATION.md</code></td>
+                <td>128 KiB L1 DevP2P mempool discovery &amp; fix, 5/5 Sourcify <code>exact_match</code> contracts, 7/7 deposits, 7/7 withdrawals (Rust + WASM + relayed), 7/7 live attack reverts, anonymity parity.</td>
+                <td>L1 P2P cap fixed (<code>120,756 B</code>); 0 regressions</td>
+                <td><span class="tag tag-ok">Live Verified</span></td>
+                <td><a href="audits/sepolia-live.html">Read →</a></td>
+              </tr>
+              <tr>
+                <td><strong>Deep Fuzz, Wire-Mutation &amp; Invariant Report</strong><br><code>DEEP_FUZZ_REPORT.md</code></td>
+                <td>30,000 Foundry stateless crypto/verifier fuzz runs, 12,500 stateful <code>StarkPool</code> invariant calls (500 seqs + 105-leaf soak), 2,317 Rust wire mutations, 16-proof ZK unlinkability.</td>
+                <td>0 bugs · 0 false accepts · 0 invariant violations</td>
+                <td><span class="tag tag-ok">PASS (0 Bugs)</span></td>
+                <td><a href="audits/deep-fuzz.html">Read →</a></td>
+              </tr>
+              <tr>
+                <td><strong>Final Re-Audit &amp; Alpha Sign-Off</strong><br><code>FINAL_REAUDIT_SIGNOFF.md</code></td>
+                <td>Independent line-by-line verification of Wave 2A fixes, Yul IR inspection, Python KAT parity, 14,000 fuzz runs, and live Anvil soak.</td>
+                <td>Verifies <code>C-01..C-11</code>, <code>S-01..S-09</code>, <code>CLI-01</code> (21/21)</td>
+                <td><span class="tag tag-ok">Sepolia Ready</span></td>
+                <td><a href="audits/final-reaudit-signoff.html">Read →</a></td>
+              </tr>
+              <tr>
+                <td><strong>Wave 2A Remediation Summary</strong><br><code>REMEDIATION_SUMMARY.md</code></td>
+                <td>Finding-to-fix verification matrix mapping every finding ID to exact modified files and regression tests.</td>
+                <td>21 protocol &amp; CLI fixes cross-referenced</td>
+                <td><span class="tag tag-ok">21/21 Closed</span></td>
+                <td><a href="audits/remediation-summary.html">Read →</a></td>
+              </tr>
+              <tr>
+                <td><strong>Cryptographic &amp; Soundness Audit</strong><br><code>CRYPTO_AUDIT.md</code></td>
+                <td>AIR completeness, Poseidon2 permutation/compression invertibility (<code>C-01</code>), BCIKS20 vs. conjectured soundness (<code>C-02</code>), 3-layer ZK blinding (<code>C-03</code>).</td>
+                <td>1 Crit · 2 High · 4 Med · 3 Low · 1 Info (<code>C-01..C-11</code>)</td>
+                <td><span class="tag tag-ok">11/11 Closed</span></td>
+                <td><a href="audits/crypto-audit.html">Read →</a></td>
+              </tr>
+              <tr>
+                <td><strong>Solidity &amp; EVM Assembly Audit</strong><br><code>SOLIDITY_AUDIT.md</code></td>
+                <td>35 <code>assembly ("memory-safe")</code> blocks, <code>--via-ir</code> returndata bomb (<code>S-04</code>), Merkle path depth (<code>S-02</code>), verifier binding (<code>S-03</code>), selector parity (<code>S-01</code>).</td>
+                <td>2 High · 4 Med · 2 Low · 1 Info (<code>S-01..S-09</code>)</td>
+                <td><span class="tag tag-ok">9/9 Closed</span></td>
+                <td><a href="audits/solidity-audit.html">Read →</a></td>
+              </tr>
+              <tr>
+                <td><strong>Privacy Parity Audit</strong><br><code>PRIVACY_PARITY_AUDIT.md</code></td>
+                <td>Constant proof size &amp; gas witness independence, ZK unlinkability equivalence, on-chain footprint parity, and 21-file Web UI/WASM privacy review.</td>
+                <td>2 High · 4 Med · 1 Low (<code>PRIV-WEB-01..07</code>)</td>
+                <td><span class="tag tag-ok">7/7 Closed</span></td>
+                <td><a href="audits/privacy-parity-audit.html">Read →</a></td>
+              </tr>
+              <tr>
+                <td><strong>Prover Stress &amp; Live Anvil Soak</strong><br><code>PROVER_STRESS_REPORT.md</code></td>
+                <td>Multi-leaf differential proving (<code>0..1,048,575</code>), adversarial proof mutations, EIP-7623 calldata floors, and multi-leaf CLI fix.</td>
+                <td>1 High (<code>CLI-01</code>) + 3 Info</td>
+                <td><span class="tag tag-ok">Closed</span></td>
+                <td><a href="audits/prover-stress-report.html">Read →</a></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="note-box">
+          <h3>Mandatory Pre-Mainnet Security Gates</h3>
+          <p>
+            Closing all 28 internal findings clears <strong>Ethereum Sepolia Alpha only</strong>. Before any mainnet deployment or real ETH deposits, ZeroCurve requires: (1) minimum two independent external human cryptography &amp; Solidity audits, (2) 𝔽<sub>p⁵</sub> or 𝔽<sub>p⁶</sub> extension-field upgrade for ≥100-bit strict proven BCIKS20 soundness, (3) reproducible WASM builds, and (4) decentralized relayer hardening &amp; public bug bounty. See <a href="threat-model.html">Threat Model</a> and <a href="roadmap.html">Roadmap</a>.
+          </p>
+        </div>
+      </div>
+    </section>"""
+
+    return render_shell(
+        title="Security Audits & Red-Team Reports — ZeroCurve",
+        description="Complete open audit hub for ZeroCurve v0.1.1-alpha: Live Sepolia Verification, Deep Fuzz & Invariant Report, Cryptographic, Solidity, Privacy Parity, Prover Stress, Remediation Summary, and Independent Re-Audit Sign-Off.",
+        active_nav="audits",
+        body_html=body,
+        prefix="",
+    )
+
+
+def _extract_canary_field(canary_text: str, label: str) -> str:
+    pattern = re.compile(rf"^{re.escape(label)}:\s*(.+?)\s*$", re.M)
+    match = pattern.search(canary_text)
+    if not match:
+        raise ValueError(f"Missing required field '{label}:' in site/canary.txt")
+    return match.group(1)
+
+
+def build_canary_html(canary_text: str) -> str:
+    statement_date = _extract_canary_field(canary_text, "Statement Date")
+    next_renewal = _extract_canary_field(canary_text, "Next Scheduled Date")
+    signing_identity = _extract_canary_field(canary_text, "Signing Identity")
+    pgp_fingerprint = _extract_canary_field(canary_text, "PGP Fingerprint")
+    block_number = _extract_canary_field(canary_text, "Block Number")
+    block_hash = _extract_canary_field(canary_text, "Block Hash")
+    block_timestamp = _extract_canary_field(canary_text, "Block Timestamp")
+
+    compact_fpr = pgp_fingerprint.replace(" ", "")
+    escaped_canary = html.escape(canary_text.rstrip("\n"))
+
+    body = f"""    <section class="doc-header">
+      <div class="container">
+        <div class="breadcrumb"><a href="index.html">ZeroCurve</a> / <span>Warrant Canary</span></div>
+        <h1>PGP-Signed Warrant Canary</h1>
+        <div class="doc-meta-row">
+          <span>Last Signed: {html.escape(statement_date)}</span>
+          <span>Next Renewal: {html.escape(next_renewal)}</span>
+          <span>Anchor: Ethereum Mainnet #{html.escape(block_number)}</span>
+        </div>
+        <div class="canary-actions">
+          <a class="btn btn-primary" href="canary.txt">Download Raw /canary.txt</a>
+          <a class="btn" href="pgp.txt">Download PGP Public Key /pgp.txt</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <h2 class="section-heading">Canary Status Summary</h2>
+        <div class="table-wrap">
+          <table class="spec-table">
+            <tbody>
+              <tr>
+                <td>Status</td>
+                <td><span class="tag tag-ok">Active · Signed</span></td>
+              </tr>
+              <tr>
+                <td>Last Signed Date</td>
+                <td>{html.escape(statement_date)}</td>
+              </tr>
+              <tr>
+                <td>Next Scheduled Renewal</td>
+                <td>{html.escape(next_renewal)} (1st of every month &amp; on every release)</td>
+              </tr>
+              <tr>
+                <td>Signing Key</td>
+                <td>{html.escape(signing_identity)} (Ed25519 · SHA-256)</td>
+              </tr>
+              <tr>
+                <td>PGP Fingerprint</td>
+                <td class="break-all"><code>{html.escape(pgp_fingerprint)}</code><br><span class="dir-meta">Compact: {html.escape(compact_fpr)}</span></td>
+              </tr>
+              <tr>
+                <td>Ethereum Mainnet Block</td>
+                <td>#{html.escape(block_number)} ({html.escape(block_timestamp)})</td>
+              </tr>
+              <tr>
+                <td>Proof-of-Time Block Hash</td>
+                <td class="break-all"><code>{html.escape(block_hash)}</code></td>
+              </tr>
+              <tr>
+                <td>Raw Endpoints</td>
+                <td><a href="canary.txt">/canary.txt</a> · <a href="pgp.txt">/pgp.txt</a></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="note-box">
+          <h3>Verification &amp; Renewal Policy</h3>
+          <p>
+            Never trust this HTML page alone — always download and cryptographically verify <a href="canary.txt">/canary.txt</a> locally against <a href="pgp.txt">/pgp.txt</a> and confirm the Ethereum Mainnet block hash on an independent node or block explorer. This canary is renewed on the 1st of each calendar month and on every release. Failure to update by <strong>{html.escape(next_renewal)}</strong>, a signature mismatch, or a missing fresh block hash should be treated as compromise.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <h2 class="section-heading">Independent CLI Verification</h2>
+        <p class="section-note">
+          Import the Ed25519 public key and verify the clearsigned statement locally with GnuPG:
+        </p>
+        <pre class="code-block"><code>curl -s https://zerocurve.org/pgp.txt | gpg --import
+curl -s https://zerocurve.org/canary.txt | gpg --verify</code></pre>
+
+        <p class="section-note">
+          Over Tor (recommended):
+        </p>
+        <pre class="code-block"><code>torsocks curl -s https://zerocurve.org/pgp.txt | gpg --import
+torsocks curl -s https://zerocurve.org/canary.txt | gpg --verify</code></pre>
+
+        <p class="section-note">
+          Confirm GnuPG reports <code>Good signature from "{html.escape(signing_identity)}"</code> with primary key fingerprint <code>{html.escape(pgp_fingerprint)}</code>.
+        </p>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <h2 class="section-heading">Verbatim Clearsigned Canary (<a href="canary.txt">/canary.txt</a>)</h2>
+        <pre class="code-block"><code>{escaped_canary}</code></pre>
+      </div>
+    </section>"""
+
+    return render_shell(
+        title="Warrant Canary — ZeroCurve",
+        description="Cryptographically PGP-signed warrant canary for ZeroCurve (zerocurve.org), anchored to a fresh Ethereum Mainnet block hash. Zero JavaScript.",
+        active_nav="canary",
+        body_html=body,
+        prefix="",
+    )
+
+
+# ==================== BUILD PIPELINE ====================
+
+
+def write_text(path: Path, content: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8")
+
+
+def build_site() -> None:
+    if DIST_DIR.exists():
+        shutil.rmtree(DIST_DIR)
+    DIST_DIR.mkdir(parents=True, exist_ok=True)
+
+    # Static assets
+    shutil.copy2(SITE_DIR / "styles.css", DIST_DIR / "styles.css")
+    shutil.copy2(SITE_DIR / "favicon.svg", DIST_DIR / "favicon.svg")
+    shutil.copy2(SITE_DIR / "canary.txt", DIST_DIR / "canary.txt")
+    shutil.copy2(SITE_DIR / "pgp.txt", DIST_DIR / "pgp.txt")
+
+    # 1. Homepage, Audit Hub & Warrant Canary
+    write_text(DIST_DIR / "index.html", build_index_html())
+    write_text(DIST_DIR / "audits.html", build_audits_hub_html())
+    canary_text = (SITE_DIR / "canary.txt").read_text(encoding="utf-8")
+    write_text(DIST_DIR / "canary.html", build_canary_html(canary_text))
+
+    # 2. Core single-document pages
+    single_docs = [
+        {
+            "src": REPO_ROOT / "docs/paper/ZEROCURVE_PAPER.md",
+            "out": DIST_DIR / "paper.html",
+            "page_title": "Technical Whitepaper",
+            "heading": "ZeroCurve: A Curve-Free, Post-Quantum Ethereum L1 Privacy Pool with Tornado Cash Privacy Parity",
+            "description": "ZeroCurve v0.1 technical paper covering BN254 deprecation, Poseidon2 Davies-Meyer commitments, 3-layer ZK STARKs, BCIKS20 soundness bounds, and Tornado Cash privacy parity.",
+            "active_nav": "paper",
+            "breadcrumbs": [("ZeroCurve", "index.html"), ("Whitepaper", None)],
+            "meta": ["Source: docs/paper/ZEROCURVE_PAPER.md", "Date: 2026-12-07", "Version: v0.1.1-alpha (Live Sepolia 5/7/34/20)"],
+        },
+        {
+            "src": REPO_ROOT / "SPEC-ZK.md",
+            "out": DIST_DIR / "spec.html",
+            "page_title": "Cryptographic Specification (SPEC-ZK)",
+            "heading": "ZeroCurve Cryptographic & Wire-Format Specification (SPEC-ZK)",
+            "description": "Exact KoalaBear field constants, Poseidon2-16 Davies-Meyer & sponge definitions, 27-column AIR polynomials, compact proof wire format, and security bounds.",
+            "active_nav": "spec",
+            "breadcrumbs": [("ZeroCurve", "index.html"), ("Cryptographic Spec", None)],
+            "meta": ["Source: SPEC-ZK.md", "Field: KoalaBear (p = 2^31 - 2^24 + 1)", "Proof Size: 120,756 B Constant (5/7/34/20)"],
+        },
+        {
+            "src": REPO_ROOT / "docs/THREAT_MODEL.md",
+            "out": DIST_DIR / "threat-model.html",
+            "page_title": "Threat Model & Security Checklist",
+            "heading": "Threat Model, Adversary Assumptions & Pre-Mainnet Gates",
+            "description": "Formal threat model, cryptographic & EVM assumptions, operational privacy boundaries, and mandatory pre-mainnet security gates for ZeroCurve.",
+            "active_nav": "threat",
+            "breadcrumbs": [("ZeroCurve", "index.html"), ("Threat Model", None)],
+            "meta": ["Source: docs/THREAT_MODEL.md", "Target: v0.1.1-alpha", "Status: Sepolia Testnet Only"],
+        },
+    ]
+
+    for doc in single_docs:
+        raw_md = doc["src"].read_text(encoding="utf-8")
+        prose_html, toc = render_markdown_doc(raw_md, strip_first_h1=True)
+        page_html = render_doc_page(
+            page_title=doc["page_title"],
+            heading=doc["heading"],
+            description=doc["description"],
+            active_nav=doc["active_nav"],
+            breadcrumbs=doc["breadcrumbs"],
+            meta_items=doc["meta"],
+            prose_html=prose_html,
+            toc=toc,
+            prefix="",
+        )
+        write_text(doc["out"], page_html)
+
+    # 3. Combined Roadmap + Sepolia Testnet Deployment Plan
+    roadmap_md = (REPO_ROOT / "docs/ROADMAP.md").read_text(encoding="utf-8")
+    sepolia_md = (REPO_ROOT / "docs/TESTNET_DEPLOY_PLAN.md").read_text(encoding="utf-8")
+
+    roadmap_html, roadmap_toc = render_markdown_doc(
+        roadmap_md, strip_first_h1=True, slug_prefix="roadmap-"
+    )
+    sepolia_html, sepolia_toc = render_markdown_doc(
+        sepolia_md, strip_first_h1=True, slug_prefix="sepolia-"
+    )
+
+    combined_prose = (
+        '<div id="roadmap"></div>\n'
+        '<h2 id="part-roadmap">Part I — Development &amp; Launch Roadmap</h2>\n'
+        + roadmap_html
+        + '\n<div class="doc-part-divider" id="sepolia-plan"></div>\n'
+        + '<h2 id="part-sepolia">Part II — Ethereum Sepolia Testnet Deployment Plan</h2>\n'
+        + sepolia_html
+    )
+    combined_toc: List[Tuple[int, str, str]] = (
+        [(2, "part-roadmap", "Part I — Development & Launch Roadmap")]
+        + [(3 if lvl == 2 else 3, slug, lbl) for lvl, slug, lbl in roadmap_toc if lvl == 2]
+        + [(2, "part-sepolia", "Part II — Sepolia Testnet Deployment Plan")]
+        + [(3 if lvl == 2 else 3, slug, lbl) for lvl, slug, lbl in sepolia_toc if lvl == 2]
+    )
+    extra_part_nav = (
+        '<div class="doc-part-nav">'
+        '<a class="btn" href="#part-roadmap">Part I: Development Roadmap ↓</a>'
+        '<a class="btn" href="#part-sepolia">Part II: Sepolia Deployment Plan ↓</a>'
+        "</div>"
+    )
+    roadmap_page = render_doc_page(
+        page_title="Roadmap & Sepolia Deployment Plan",
+        heading="Development Roadmap & Ethereum Sepolia Deployment Plan",
+        description="ZeroCurve roadmap from v0.1.1-alpha through external audits, F_p5/F_p6 soundness upgrades, v1.0 Mainnet, and v2.0 recursion, plus the full Sepolia deployment runbook.",
+        active_nav="roadmap",
+        breadcrumbs=[("ZeroCurve", "index.html"), ("Roadmap & Sepolia Plan", None)],
+        meta_items=[
+            "Sources: docs/ROADMAP.md + docs/TESTNET_DEPLOY_PLAN.md",
+            "Release Track: v0.1.1-alpha → v1.0 → v2.0",
+        ],
+        prose_html=combined_prose,
+        toc=combined_toc,
+        prefix="",
+        extra_header_html=extra_part_nav,
+    )
+    write_text(DIST_DIR / "roadmap.html", roadmap_page)
+
+    # 4. Individual Audit Reports under site/dist/audits/
+    audit_docs = [
+        {
+            "src": REPO_ROOT / "docs/audits/SEPOLIA_LIVE_VERIFICATION.md",
+            "out": DIST_DIR / "audits/sepolia-live.html",
+            "page_title": "Live Sepolia Verification (5/7/34/20)",
+            "heading": "Live Ethereum Sepolia Deployment, Red-Team & Anonymity Parity Verification",
+            "description": "Full on-chain ledger for ZeroCurve 5/7/34/20 on Ethereum Sepolia: 128 KiB L1 P2P discovery & fix, 5/5 Sourcify exact_match, 7/7 withdrawals (Rust + WASM + relayed), and 7/7 live attack reverts.",
+            "meta": ["Source: docs/audits/SEPOLIA_LIVE_VERIFICATION.md", "Profile: 5/7/34/20 (120,756 B)", "Date: 2026-12-07"],
+        },
+        {
+            "src": REPO_ROOT / "docs/audits/DEEP_FUZZ_REPORT.md",
+            "out": DIST_DIR / "audits/deep-fuzz.html",
+            "page_title": "Deep Fuzz & Stateful Invariant Report",
+            "heading": "Deep Cryptographic Fuzzing, Wire-Mutation, ZK Unlinkability & Stateful Invariant Report",
+            "description": "42,500+ automated fuzz & invariant runs across Solidity and Rust (30,000 Foundry stateless fuzz, 12,500 stateful invariant calls, 2,317 wire mutations, 16 ZK unlinkability proofs) with 0 bugs found.",
+            "meta": ["Source: docs/audits/DEEP_FUZZ_REPORT.md", "Verdict: PASS (0 Bugs Found)", "Date: 2026-12-07"],
+        },
+        {
+            "src": REPO_ROOT / "docs/audits/FINAL_REAUDIT_SIGNOFF.md",
+            "out": DIST_DIR / "audits/final-reaudit-signoff.html",
+            "page_title": "Final Re-Audit & Alpha Sign-Off",
+            "heading": "Wave 2B Independent Red-Team Re-Audit & Sepolia Alpha Sign-Off",
+            "description": "Independent re-audit verifying closure of all 21 protocol & CLI findings (C-01..C-11, S-01..S-09, CLI-01) with live Anvil Prague gas and fuzzing results.",
+            "meta": ["Source: docs/audits/FINAL_REAUDIT_SIGNOFF.md", "Verdict: Ready for Sepolia Alpha", "Date: 2026-12-06"],
+        },
+        {
+            "src": REPO_ROOT / "docs/audits/REMEDIATION_SUMMARY.md",
+            "out": DIST_DIR / "audits/remediation-summary.html",
+            "page_title": "Wave 2A Audit Remediation Summary",
+            "heading": "Wave 2A Audit Remediation Summary & Verification Matrix",
+            "description": "Finding-to-fix verification matrix mapping C-01..C-11, S-01..S-09, and CLI-01 to exact patched contracts, Rust crates, and regression tests.",
+            "meta": ["Source: docs/audits/REMEDIATION_SUMMARY.md", "Status: 21 / 21 Protocol & CLI Findings Closed", "Date: 2026-12-06"],
+        },
+        {
+            "src": REPO_ROOT / "docs/audits/CRYPTO_AUDIT.md",
+            "out": DIST_DIR / "audits/crypto-audit.html",
+            "page_title": "Cryptographic & Soundness Audit",
+            "heading": "Cryptographic & Soundness Red-Team Audit Report (C-01..C-11)",
+            "description": "Adversarial cryptographic audit detailing C-01 Poseidon2 invertibility, C-02 BCIKS20 soundness bounds, C-03 3-layer zero-knowledge blinding, and C-04..C-11.",
+            "meta": ["Source: docs/audits/CRYPTO_AUDIT.md", "Findings: C-01..C-11 (All Closed)", "Date: 2026-12-06"],
+        },
+        {
+            "src": REPO_ROOT / "docs/audits/SOLIDITY_AUDIT.md",
+            "out": DIST_DIR / "audits/solidity-audit.html",
+            "page_title": "Solidity & EVM Assembly Audit",
+            "heading": "Solidity, EVM Assembly & Smart-Contract Security Audit (S-01..S-09)",
+            "description": "Line-by-line review of all 35 assembly blocks, solc --via-ir returndata-bomb elimination, FRI Merkle depth enforcement, and 2,000-run Foundry fuzzing.",
+            "meta": ["Source: docs/audits/SOLIDITY_AUDIT.md", "Findings: S-01..S-09 (All Closed)", "Date: 2026-12-06"],
+        },
+        {
+            "src": REPO_ROOT / "docs/audits/PRIVACY_PARITY_AUDIT.md",
+            "out": DIST_DIR / "audits/privacy-parity-audit.html",
+            "page_title": "Privacy Parity Audit (vs. Tornado Cash)",
+            "heading": "ZeroCurve Privacy-Parity Audit Report (vs. Tornado Cash Classic)",
+            "description": "Formal verification of constant proof size, witness-independent gas, ZK equivalence, and 21-file browser client privacy review (PRIV-WEB-01..07).",
+            "meta": ["Source: docs/audits/PRIVACY_PARITY_AUDIT.md", "Findings: PRIV-WEB-01..07 (All Closed)", "Date: 2026-12-06"],
+        },
+        {
+            "src": REPO_ROOT / "docs/audits/PROVER_STRESS_REPORT.md",
+            "out": DIST_DIR / "audits/prover-stress-report.html",
+            "page_title": "Prover Stress & Live Anvil Soak Report",
+            "heading": "Prover Stress-Test, Differential Verification & Live Anvil L1 Soak Report",
+            "description": "Multi-leaf Rust vs. Solidity differential proving across depth-20 indices, adversarial tamper rejection, EIP-7623 calldata floor analysis, and CLI-01 remediation.",
+            "meta": ["Source: docs/audits/PROVER_STRESS_REPORT.md", "Findings: CLI-01 (Closed) + 3 Info", "Date: 2026-12-06"],
+        },
+    ]
+
+    for doc in audit_docs:
+        raw_md = doc["src"].read_text(encoding="utf-8")
+        prose_html, toc = render_markdown_doc(raw_md, strip_first_h1=True)
+        page_html = render_doc_page(
+            page_title=doc["page_title"],
+            heading=doc["heading"],
+            description=doc["description"],
+            active_nav="audits",
+            breadcrumbs=[
+                ("ZeroCurve", "../index.html"),
+                ("Audits", "../audits.html"),
+                (doc["page_title"], None),
+            ],
+            meta_items=doc["meta"],
+            prose_html=prose_html,
+            toc=toc,
+            prefix="../",
+        )
+        write_text(doc["out"], page_html)
+
+    built_files = sorted(p.relative_to(DIST_DIR) for p in DIST_DIR.rglob("*") if p.is_file())
+    total_bytes = sum((DIST_DIR / f).stat().st_size for f in built_files)
+    print(f"Built {len(built_files)} files into site/dist/ ({total_bytes:,} bytes):")
+    for rel in built_files:
+        size = (DIST_DIR / rel).stat().st_size
+        print(f"  {str(rel):38s} {size:>9,} B")
+
+
+if __name__ == "__main__":
+    build_site()

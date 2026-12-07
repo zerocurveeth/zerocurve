@@ -1,26 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import {
-  AlertTriangle,
   Check,
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
+  ChevronRight,
   Copy,
-  Cpu,
   Download,
   ExternalLink,
   Eye,
   EyeOff,
-  FileJson,
-  Lock,
-  Radio,
-  ShieldAlert,
-  ShieldCheck,
-  ShieldX,
-  SlidersHorizontal,
-  Sparkles,
   Upload,
-  Wallet,
 } from 'lucide-react';
 import {
   formatEther,
@@ -76,6 +63,21 @@ interface NoteInspection {
   isSpent: boolean | null;
 }
 
+function progressPercentForStage(
+  steps: ProveProgressEvent[],
+  proving: boolean,
+  hasProof: boolean,
+): number {
+  if (hasProof) return 100;
+  if (!proving && steps.length === 0) return 0;
+  const last = steps[steps.length - 1]?.stage;
+  if (last === 'done') return 100;
+  if (last === 'proving') return 72;
+  if (last === 'wasm-init') return 44;
+  if (last === 'merkle') return 22;
+  return 12;
+}
+
 export function WithdrawTab({
   deployment,
   denomination,
@@ -99,7 +101,6 @@ export function WithdrawTab({
   const [relayerUrlInput, setRelayerUrlInput] = useState(deployment.relayerUrl);
   const [relayerInput, setRelayerInput] = useState('');
   const [feeEthInput, setFeeEthInput] = useState('0');
-  const [showAdvanced, setShowAdvanced] = useState(false);
   const [profileId, setProfileId] = useState<SecurityProfileId>(
     deployment.defaultSecurityProfile,
   );
@@ -161,7 +162,7 @@ export function WithdrawTab({
     }
   }, [parsedResult.note, denomination, onSelectDenomination]);
 
-  // Auto-align security profile when live on-chain verifier parameters are detected (Wave 2A 4/8/40/20 & 3/8/50/20)
+  // Auto-align security profile when live on-chain verifier parameters are detected
   useEffect(() => {
     if (!poolState.verifierInfo) return;
     const v = poolState.verifierInfo;
@@ -387,7 +388,7 @@ export function WithdrawTab({
   // Audit PRIV-WEB-02: Wallet-less Relayer HTTP submission (zero wallet.connect()!)
   const handleRelayerSubmit = async () => {
     if (deployment.alphaLocked) {
-      setTxError('Mainnet withdrawals are locked in this Alpha Pre-Audit build.');
+      setTxError('Mainnet withdrawals are locked in this pre-audit alpha build.');
       return;
     }
     if (!poolState.poolAddress || !validRecipient || parsedFeeWei === null || !resolvedRelayer) {
@@ -395,9 +396,7 @@ export function WithdrawTab({
     }
     const cleanUrl = relayerUrlInput.trim();
     if (!cleanUrl) {
-      setTxError(
-        'Enter a relayer HTTP/.onion endpoint URL above, or switch to Offline Export to copy/download the raw proof & calldata JSON.',
-      );
+      await handleGenerateProof();
       return;
     }
 
@@ -437,14 +436,14 @@ export function WithdrawTab({
     } catch (err) {
       setTxStage('idle');
       const msg = err instanceof Error ? err.message : String(err);
-      setTxError(msg.length > 280 ? `${msg.slice(0, 280)}...` : msg);
+      setTxError(msg.length > 240 ? `${msg.slice(0, 240)}…` : msg);
     }
   };
 
-  // Audit PRIV-WEB-03: Explicit Self-Relay via injected wallet (requires red confirmation checkbox)
+  // Audit PRIV-WEB-03: Explicit Self-Relay via injected wallet (requires explicit confirmation)
   const handleSelfRelayWithdraw = async () => {
     if (deployment.alphaLocked) {
-      setTxError('Mainnet withdrawals are locked in this Alpha Pre-Audit build.');
+      setTxError('Mainnet withdrawals are locked in this pre-audit alpha build.');
       return;
     }
     if (!poolState.poolAddress || !validRecipient || parsedFeeWei === null || !resolvedRelayer) {
@@ -459,9 +458,7 @@ export function WithdrawTab({
       return;
     }
     if (!selfRelayRiskAccepted) {
-      setTxError(
-        'Confirm the self-relay privacy warning checkbox before broadcasting from your injected wallet.',
-      );
+      setTxError('Confirm the self-relay warning inside Relayer / Advanced first.');
       return;
     }
 
@@ -502,7 +499,7 @@ export function WithdrawTab({
     } catch (err) {
       setTxStage('idle');
       const msg = err instanceof Error ? err.message : String(err);
-      setTxError(msg.length > 280 ? `${msg.slice(0, 280)}...` : msg);
+      setTxError(msg.length > 240 ? `${msg.slice(0, 240)}…` : msg);
     }
   };
 
@@ -513,7 +510,7 @@ export function WithdrawTab({
       setCopiedCalldata(true);
       setTimeout(() => setCopiedCalldata(false), 2500);
     } catch {
-      setTxError('Clipboard blocked. Use Download Proof JSON instead.');
+      setTxError('Clipboard blocked. Use Download JSON instead.');
     }
   };
 
@@ -524,7 +521,7 @@ export function WithdrawTab({
       setCopiedJson(true);
       setTimeout(() => setCopiedJson(false), 2500);
     } catch {
-      setTxError('Clipboard blocked. Use Download Proof JSON instead.');
+      setTxError('Clipboard blocked. Use Download JSON instead.');
     }
   };
 
@@ -532,6 +529,22 @@ export function WithdrawTab({
     if (!withdrawalPayload) return;
     downloadWithdrawalPayloadJson(withdrawalPayload);
     setDownloadedJson(true);
+  };
+
+  const handlePrimaryAction = async () => {
+    if (broadcastMode === 'relayer') {
+      await handleRelayerSubmit();
+      return;
+    }
+    if (broadcastMode === 'export') {
+      if (withdrawalPayload) {
+        handleDownloadPayloadJson();
+      } else {
+        await handleGenerateProof();
+      }
+      return;
+    }
+    await handleSelfRelayWithdraw();
   };
 
   const netPayoutEth = useMemo(() => {
@@ -547,7 +560,7 @@ export function WithdrawTab({
       v.friNumQueries !== selectedProfile.friQueries ||
       v.friPowBits !== selectedProfile.friPowBits
     ) {
-      return `On-chain StarkVerifier expects logBlowup=${v.logBlowup}, queries=${v.friNumQueries}, powBits=${v.friPowBits} (${v.johnsonQuerySecurityBits.toFixed(0)}b Johnson / ${v.conjecturedSecurityBits}b conj.). Switch profile to avoid proof length mismatch.`;
+      return `On-chain verifier expects ${v.logBlowup}/${v.friNumRounds}/${v.friNumQueries}/${v.friPowBits}. Switch profile to match.`;
     }
     return null;
   }, [poolState.verifierInfo, selectedProfile]);
@@ -559,52 +572,64 @@ export function WithdrawTab({
     const lowerWallet = wallet.address.toLowerCase();
     if (wallet.sessionDepositorAddresses.has(lowerWallet)) {
       warnings.push(
-        'CRITICAL: This exact wallet address was used to DEPOSIT in this browser session! Self-relaying with it completely links your deposit to this withdrawal.',
+        'CRITICAL: This wallet deposited in this session — self-relaying links deposit and withdrawal.',
       );
     }
     if (validRecipient && lowerWallet === validRecipient.toLowerCase()) {
-      warnings.push(
-        'Connected broadcaster wallet matches your recipient address. If this address was funded from an exchange or prior wallet, your withdrawal privacy is compromised.',
-      );
+      warnings.push('Broadcaster wallet matches recipient address.');
     }
     if (wallet.balanceWei !== null && wallet.balanceWei > 0n) {
-      warnings.push(
-        'Connected broadcaster wallet holds existing ETH balance/history. Its funding source and injected wallet RPC IP will be visible alongside StarkPool.withdraw().',
-      );
+      warnings.push('Broadcaster holds prior ETH/history; its funding source and RPC IP are exposed.');
     }
     if (warnings.length === 0) {
-      warnings.push(
-        'Self-relaying submits StarkPool.withdraw() through your injected browser wallet, exposing the broadcaster EOA and your wallet provider RPC IP. Prefer Relayer HTTP or Offline Export.',
-      );
+      warnings.push('Self-relay exposes your broadcaster EOA and wallet RPC IP. Prefer Relayer HTTP or Raw Export.');
     }
     return warnings;
   }, [wallet.address, wallet.sessionDepositorAddresses, wallet.balanceWei, validRecipient]);
 
+  const latestProgress = progressSteps[progressSteps.length - 1] ?? null;
+  const progressPct = progressPercentForStage(progressSteps, proving, Boolean(proofResult));
+
+  const primaryDisabled =
+    !canProve ||
+    txStage === 'relaying' ||
+    txStage === 'signing' ||
+    txStage === 'confirming' ||
+    (broadcastMode === 'self-relay' && Boolean(wallet.address) && !selfRelayRiskAccepted);
+
+  const primaryLabel = (() => {
+    if (proving) return 'Proving in Worker…';
+    if (txStage === 'relaying') return 'Submitting to Relayer…';
+    if (txStage === 'signing') return 'Confirm in Wallet…';
+    if (txStage === 'confirming') return 'Confirming on L1…';
+
+    if (broadcastMode === 'relayer') {
+      if (relayerUrlInput.trim()) {
+        return proofResult ? 'Submit via Relayer' : 'Withdraw';
+      }
+      return proofResult ? 'Re-generate Proof' : 'Generate STARK Proof';
+    }
+    if (broadcastMode === 'export') {
+      return withdrawalPayload ? 'Download Proof JSON' : 'Generate Proof & Export';
+    }
+    if (!wallet.address) return 'Connect Burner Wallet';
+    if (wallet.chainMismatch) return `Switch to ${deployment.shortName}`;
+    return proofResult ? 'Withdraw (Self-Relay)' : 'Prove & Self-Relay';
+  })();
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {deployment.alphaLocked && (
-        <div className="flex items-start gap-3 rounded-xl border border-rose-500/35 bg-rose-950/30 p-3.5 text-xs text-rose-200">
-          <Lock className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
-          <div>
-            <p className="font-semibold text-rose-100">
-              Mainnet Safety Lock Active (Alpha Build)
-            </p>
-            <p className="mt-1 text-rose-200/85">
-              Switch to <strong>Local Anvil (31337)</strong> or <strong>Sepolia (11155111)</strong>{' '}
-              to test client-side STARK proof generation and withdrawals.
-            </p>
-          </div>
+        <div className="rounded-[3px] border border-[#993942]/50 bg-[#170c0e] px-3 py-2 text-[11px] text-[#e06c75]">
+          Mainnet withdrawals are locked in this pre-audit build. Use Sepolia or local Anvil.
         </div>
       )}
 
-      {/* Secret Note Input + Encrypted Backup Import */}
-      <div className="space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <label
-            htmlFor="zc-note-input"
-            className="text-xs font-medium uppercase tracking-wider text-slate-400"
-          >
-            1. Secret Note (or Encrypted Backup)
+      {/* Note Input */}
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between font-mono text-[11px]">
+          <label htmlFor="zc-note-input" className="uppercase tracking-wider text-[#8b96a3]">
+            Note
           </label>
           <div className="flex items-center gap-3">
             <input
@@ -617,18 +642,18 @@ export function WithdrawTab({
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="flex items-center gap-1 text-[11px] text-emerald-400 hover:text-emerald-300"
+              className="inline-flex items-center gap-1 text-[#8b96a3] transition hover:text-[#34d399]"
             >
-              <Upload className="h-3.5 w-3.5" />
-              <span>Import .enc.json</span>
+              <Upload className="h-3 w-3" />
+              <span>.enc.json</span>
             </button>
             <button
               type="button"
               onClick={() => setShowNoteText((v) => !v)}
-              className="flex items-center gap-1 text-[11px] text-slate-400 hover:text-slate-200"
+              className="inline-flex items-center gap-1 text-[#64707c] transition hover:text-[#d1d8e0]"
             >
-              {showNoteText ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-              <span>{showNoteText ? 'Mask' : 'Reveal'}</span>
+              {showNoteText ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
+              <span>{showNoteText ? 'Mask' : 'Show'}</span>
             </button>
           </div>
         </div>
@@ -638,32 +663,33 @@ export function WithdrawTab({
           type={showNoteText ? 'text' : 'password'}
           value={noteInput}
           onChange={(e) => setNoteInput(e.target.value)}
-          placeholder="zerocurve-eth-1-0x...-0x..."
+          placeholder="zerocurve-eth-0.1-0x…-0x…"
           autoComplete="off"
           spellCheck={false}
-          className="zc-input w-full rounded-xl px-3.5 py-3 font-mono text-xs text-slate-100 placeholder:text-slate-600"
+          className="zc-input h-10 w-full rounded-[3px] px-3 font-mono text-xs text-[#e6ebf0] placeholder:text-[#4e5862]"
         />
 
+        {/* Encrypted Backup Unlock (Audit PRIV-WEB-05) */}
         {pendingEncryptedRaw && (
-          <div className="space-y-2 rounded-xl border border-emerald-500/35 bg-emerald-950/15 p-3 text-xs">
-            <p className="font-medium text-emerald-300">
-              Decrypt Encrypted Backup Locally (AES-256-GCM)
-            </p>
-            <div className="flex flex-col gap-2 sm:flex-row">
+          <div className="space-y-2 rounded-[3px] border border-[#1e242a] bg-[#0b0e10] p-2.5">
+            <div className="font-mono text-[10px] uppercase tracking-wider text-[#34d399]">
+              Unlock Encrypted Backup (AES-256-GCM)
+            </div>
+            <div className="flex gap-1.5">
               <input
                 type="password"
                 value={importPassphrase}
                 onChange={(e) => setImportPassphrase(e.target.value)}
-                placeholder="Enter backup passphrase"
-                className="zc-input flex-1 rounded-lg px-3 py-2 font-mono text-xs text-slate-100"
+                placeholder="Backup passphrase"
+                className="zc-input h-8 flex-1 rounded-[2px] px-2.5 font-mono text-xs text-[#e6ebf0]"
               />
               <button
                 type="button"
                 onClick={() => void handleDecryptImportedBackup()}
                 disabled={isDecrypting || !importPassphrase}
-                className="rounded-lg bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-45"
+                className="h-8 rounded-[2px] bg-[#10b981] px-3 font-mono text-[11px] font-semibold text-[#06100c] hover:bg-[#34d399] disabled:opacity-45"
               >
-                {isDecrypting ? 'Decrypting...' : 'Unlock Note'}
+                {isDecrypting ? '…' : 'Unlock'}
               </button>
               <button
                 type="button"
@@ -672,132 +698,72 @@ export function WithdrawTab({
                   setImportPassphrase('');
                   setImportError(null);
                 }}
-                className="rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300 hover:text-white"
+                className="h-8 rounded-[2px] border border-[#1e242a] px-2.5 font-mono text-[11px] text-[#8b96a3] hover:text-[#e6ebf0]"
               >
-                Cancel
+                ×
               </button>
             </div>
-            {importError && <p className="text-[11px] text-rose-300">{importError}</p>}
+            {importError && <p className="font-mono text-[11px] text-[#e06c75]">{importError}</p>}
           </div>
         )}
 
         {parsedResult.error && (
-          <p className="text-xs text-rose-300">{parsedResult.error}</p>
+          <p className="font-mono text-[11px] text-[#e06c75]">{parsedResult.error}</p>
+        )}
+
+        {/* Compact Note Status & Inline Privacy Hygiene (only when a note is loaded — 0 RPC!) */}
+        {inspection && (
+          <div className="space-y-1.5 pt-1 font-mono text-[11px]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span
+                className={
+                  inspection.isSpent === true
+                    ? 'text-[#e06c75]'
+                    : inspection.leafIndex !== null
+                      ? 'text-[#34d399]'
+                      : 'text-[#c99b4f]'
+                }
+              >
+                {inspection.isSpent === true
+                  ? `Spent · ${inspection.note.denomination} ETH`
+                  : inspection.leafIndex !== null
+                    ? `Unspent · ${inspection.note.denomination} ETH · Leaf #${inspection.leafIndex}`
+                    : poolState.status === 'ready'
+                      ? `Not found in ${inspection.note.denomination} ETH pool`
+                      : poolState.status === 'local-rpc-paused'
+                        ? 'Parsed locally · click Sync for local Anvil'
+                        : 'Parsed locally · pool not deployed'}
+              </span>
+
+              {inspection.isSpent !== null && (
+                <span className="text-[10px] text-[#5c6670]">local log check · 0 RPC</span>
+              )}
+            </div>
+
+            {inspection.leafIndex !== null && inspection.isSpent !== true && (
+              <p
+                className={`text-[11px] leading-snug ${
+                  (inspection.subsequentDeposits ?? 0) < 5 ? 'text-[#c99b4f]' : 'text-[#64707c]'
+                }`}
+              >
+                {inspection.subsequentDeposits ?? 0} subsequent deposit
+                {inspection.subsequentDeposits === 1 ? '' : 's'} since #{inspection.leafIndex}
+                {(inspection.subsequentDeposits ?? 0) < 5
+                  ? ' — wait ≥5 deposits and withdraw to a fresh address.'
+                  : ' · withdraw to a fresh address via relayer or offline export.'}
+              </p>
+            )}
+          </div>
         )}
       </div>
 
-      {/* Live Note Verification Status (100% Local — ZERO RPC calls on paste!) */}
-      {inspection && (
-        <div className="space-y-3 rounded-xl border border-slate-800 bg-[#0b0e14] p-4 text-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              {inspection.isSpent === true ? (
-                <ShieldX className="h-4 w-4 text-rose-400" />
-              ) : inspection.leafIndex !== null ? (
-                <ShieldCheck className="h-4 w-4 text-emerald-400" />
-              ) : (
-                <AlertTriangle className="h-4 w-4 text-amber-400" />
-              )}
-
-              <span className="font-semibold text-white">
-                {inspection.isSpent === true
-                  ? 'Nullifier Already Spent'
-                  : inspection.leafIndex !== null
-                    ? `Valid Unspent Note (${inspection.note.denomination} ETH · Leaf #${inspection.leafIndex})`
-                    : poolState.status === 'ready'
-                      ? 'Commitment Not Found in Pool Deposit Logs'
-                      : 'Note Parsed Locally (Pool Offline / Unconfigured)'}
-              </span>
-            </div>
-
-            {inspection.isSpent === false ? (
-              <span
-                className="rounded bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] font-medium text-emerald-300"
-                title="Verified locally against bulk-synced Withdrawal logs with zero per-note RPC queries"
-              >
-                UNSPENT · LOCAL LOG CHECK (0 RPC)
-              </span>
-            ) : inspection.isSpent === true ? (
-              <span className="rounded bg-rose-500/20 px-2 py-0.5 font-mono text-[10px] font-medium text-rose-300">
-                SPENT · LOCAL LOG MATCH
-              </span>
-            ) : null}
-          </div>
-
-          <div className="space-y-1 rounded-lg border border-slate-800/80 bg-[#080a0f] p-2.5 font-mono text-[10px] text-slate-400">
-            <div className="flex justify-between gap-2">
-              <span className="text-slate-500">Commitment:</span>
-              <span className="truncate text-slate-300">{inspection.note.commitment}</span>
-            </div>
-            {inspection.nullifierHash && (
-              <div className="flex justify-between gap-2">
-                <span className="text-slate-500">Domain NullifierHash:</span>
-                <span className="truncate text-slate-300">{inspection.nullifierHash}</span>
-              </div>
-            )}
-          </div>
-
-          {/* Privacy Hygiene Coach (Anti-AI Metadata Protection) */}
-          {inspection.leafIndex !== null && inspection.isSpent !== true && (
-            <div
-              className={`rounded-lg border p-3 text-[11px] ${
-                (inspection.subsequentDeposits ?? 0) < 5
-                  ? 'border-amber-500/35 bg-amber-950/25 text-amber-200'
-                  : 'border-cyan-500/25 bg-cyan-950/20 text-cyan-200'
-              }`}
-            >
-              <div className="flex items-start gap-2">
-                {(inspection.subsequentDeposits ?? 0) < 5 ? (
-                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
-                ) : (
-                  <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-cyan-400" />
-                )}
-                <div className="space-y-1">
-                  <p className="font-semibold">
-                    Privacy Hygiene Coach:{' '}
-                    <span className="font-mono">
-                      {inspection.subsequentDeposits ?? 0} subsequent deposit
-                      {inspection.subsequentDeposits === 1 ? '' : 's'}
-                    </span>{' '}
-                    since leaf #{inspection.leafIndex}
-                  </p>
-                  {(inspection.subsequentDeposits ?? 0) < 5 ? (
-                    <p className="leading-relaxed opacity-90">
-                      <strong>Timing correlation warning:</strong> Fewer than 5 deposits have
-                      occurred after yours. Modern AI/graph heuristics easily link immediate
-                      withdrawals. Consider waiting for more equal-denomination deposits before
-                      withdrawing.
-                    </p>
-                  ) : (
-                    <p className="leading-relaxed opacity-90">
-                      Your deposit is shielded behind {inspection.subsequentDeposits} newer
-                      deposits. Maintain hygiene by withdrawing via Relayer HTTP or Offline Export
-                      to a fresh address.
-                    </p>
-                  )}
-                  <p className="text-[10px] opacity-80">
-                    Fresh recipient reminder: always withdraw to a brand-new, never-spent address
-                    (also hides your secp256k1 EOA public key from future quantum attacks).
-                  </p>
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
       {/* Recipient Address */}
-      <div className="space-y-2">
-        <div className="flex items-center justify-between">
-          <label
-            htmlFor="zc-recipient-input"
-            className="text-xs font-medium uppercase tracking-wider text-slate-400"
-          >
-            2. Fresh Recipient Address
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between font-mono text-[11px]">
+          <label htmlFor="zc-recipient-input" className="uppercase tracking-wider text-[#8b96a3]">
+            Recipient Address
           </label>
-          <span className="text-[11px] text-slate-500">
-            Cryptographically bound inside STARK transcript
-          </span>
+          <span className="text-[#5c6670]">Fresh EOA</span>
         </div>
 
         <input
@@ -805,272 +771,234 @@ export function WithdrawTab({
           type="text"
           value={recipientInput}
           onChange={(e) => setRecipientInput(e.target.value)}
-          placeholder="0x... (use a fresh, never-used Ethereum address)"
+          placeholder="0x…"
           spellCheck={false}
-          className="zc-input w-full rounded-xl px-3.5 py-3 font-mono text-xs text-slate-100 placeholder:text-slate-600"
+          className="zc-input h-10 w-full rounded-[3px] px-3 font-mono text-xs text-[#e6ebf0] placeholder:text-[#4e5862]"
         />
 
         {recipientInput.trim() && !validRecipient && (
-          <p className="text-xs text-rose-300">Enter a valid 20-byte Ethereum address (0x...).</p>
+          <p className="font-mono text-[11px] text-[#e06c75]">Invalid Ethereum address.</p>
         )}
       </div>
 
-      {/* Step 3: Broadcast Transport Mode (Audit PRIV-WEB-02) */}
-      <div className="space-y-3 rounded-xl border border-slate-800 bg-[#0b0e14] p-4 text-xs">
-        <div className="flex items-center justify-between">
-          <span className="font-medium uppercase tracking-wider text-slate-400">
-            3. Broadcast Transport (Wallet-less Recommended)
+      {/* Collapsible Relayer / Advanced */}
+      <details className="group rounded-[3px] border border-[#1e242a] bg-[#0b0e10]">
+        <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2.5 font-mono text-[11px] text-[#8b96a3] select-none hover:text-[#e6ebf0]">
+          <span className="inline-flex items-center gap-1.5">
+            <ChevronRight className="h-3.5 w-3.5 text-[#5c6670] transition-transform group-open:rotate-90" />
+            <span>Relayer / Advanced</span>
           </span>
-          <span className="font-mono text-[10px] text-emerald-300">
-            No wallet required to prove
+          <span className="text-[10px] text-[#5c6670]">
+            {broadcastMode === 'relayer'
+              ? relayerUrlInput.trim()
+                ? 'Relayer'
+                : 'Wallet-less'
+              : broadcastMode === 'export'
+                ? 'Raw JSON'
+                : 'Self-Relay'}{' '}
+            · {selectedProfile.logBlowup}/{selectedProfile.friRounds}/{selectedProfile.friQueries}/
+            {selectedProfile.friPowBits}
           </span>
-        </div>
+        </summary>
 
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-          <button
-            type="button"
-            onClick={() => setBroadcastMode('relayer')}
-            className={`rounded-lg border p-2.5 text-left transition ${
-              broadcastMode === 'relayer'
-                ? 'border-emerald-500/55 bg-emerald-500/12 text-emerald-200'
-                : 'border-slate-800 bg-[#080a0f] text-slate-300 hover:border-slate-700'
-            }`}
-          >
-            <div className="flex items-center gap-1.5 font-semibold">
-              <Radio className="h-3.5 w-3.5 text-emerald-400" />
-              <span>Relayer HTTP</span>
+        <div className="space-y-3.5 border-t border-[#1e242a] px-3 py-3 text-xs">
+          {/* Broadcast Transport Mode (Audit PRIV-WEB-02 & PRIV-WEB-03) */}
+          <div className="space-y-1.5">
+            <div className="font-mono text-[10px] uppercase tracking-wider text-[#64707c]">
+              Broadcast Transport
             </div>
-            <p className="mt-1 text-[10.5px] text-slate-400">
-              Wallet-less POST to HTTPS / .onion relayer. Best for 0-ETH recipients.
-            </p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setBroadcastMode('export')}
-            className={`rounded-lg border p-2.5 text-left transition ${
-              broadcastMode === 'export'
-                ? 'border-cyan-500/55 bg-cyan-500/12 text-cyan-200'
-                : 'border-slate-800 bg-[#080a0f] text-slate-300 hover:border-slate-700'
-            }`}
-          >
-            <div className="flex items-center gap-1.5 font-semibold">
-              <FileJson className="h-3.5 w-3.5 text-cyan-400" />
-              <span>Offline Export</span>
-            </div>
-            <p className="mt-1 text-[10.5px] text-slate-400">
-              Copy/Download raw proof &amp; calldata JSON for Flashbots, Tor, or CLI.
-            </p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setBroadcastMode('self-relay')}
-            className={`rounded-lg border p-2.5 text-left transition ${
-              broadcastMode === 'self-relay'
-                ? 'border-amber-500/55 bg-amber-950/30 text-amber-200'
-                : 'border-slate-800 bg-[#080a0f] text-slate-300 hover:border-slate-700'
-            }`}
-          >
-            <div className="flex items-center gap-1.5 font-semibold">
-              <Wallet className="h-3.5 w-3.5 text-amber-400" />
-              <span>Self-Relay (Wallet)</span>
-            </div>
-            <p className="mt-1 text-[10.5px] text-slate-400">
-              Broadcast via injected EOA. Lower privacy unless unlinked burner.
-            </p>
-          </button>
-        </div>
-
-        {/* Relayer HTTP Configuration */}
-        {broadcastMode === 'relayer' && (
-          <div className="space-y-3 border-t border-slate-800/80 pt-3">
-            <div className="space-y-1">
-              <label className="block text-[11px] text-slate-400" htmlFor="zc-relayer-url">
-                Relayer HTTP / .onion Endpoint URL
-              </label>
-              <input
-                id="zc-relayer-url"
-                type="text"
-                value={relayerUrlInput}
-                onChange={(e) => setRelayerUrlInput(e.target.value)}
-                placeholder="https://relayer.example.org/v1/withdraw"
-                spellCheck={false}
-                className="zc-input w-full rounded-lg px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-600"
-              />
-              <p className="text-[10.5px] text-slate-500">
-                Sent with `credentials: omit` and `referrerPolicy: no-referrer`. Never touches your
-                browser wallet.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div className="space-y-1 sm:col-span-2">
-                <label className="block text-[11px] text-slate-400" htmlFor="zc-relayer-input">
-                  Relayer Payout Address (bound in STARK proof)
-                </label>
-                <input
-                  id="zc-relayer-input"
-                  type="text"
-                  value={relayerInput}
-                  onChange={(e) => setRelayerInput(e.target.value)}
-                  placeholder="0x... (relayer's fee payout address)"
-                  spellCheck={false}
-                  className="zc-input w-full rounded-lg px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-600"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="block text-[11px] text-slate-400" htmlFor="zc-fee-input">
-                  Relayer Fee (ETH)
-                </label>
-                <input
-                  id="zc-fee-input"
-                  type="text"
-                  value={feeEthInput}
-                  onChange={(e) => setFeeEthInput(e.target.value)}
-                  placeholder="0"
-                  className="zc-input w-full rounded-lg px-3 py-2 font-mono text-xs text-slate-100"
-                />
-              </div>
-            </div>
-
-            {/* Standardized Fee Presets to prevent unique fee fingerprinting (Audit PRIV-WEB-02) */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[11px] text-slate-400">
-                Standardized fee tiers (anti-fingerprinting):
-              </span>
-              <div className="flex flex-wrap gap-1.5">
-                {STANDARD_RELAYER_FEE_BPS.map((tier) => (
-                  <button
-                    key={tier.label}
-                    type="button"
-                    onClick={() => applyStandardFeeBps(tier.bps)}
-                    className="rounded-md border border-slate-700 bg-[#080a0f] px-2.5 py-1 font-mono text-[10.5px] text-slate-200 transition hover:border-emerald-500/50 hover:text-emerald-300"
-                  >
-                    {tier.label}
-                  </button>
-                ))}
+            <div className="grid grid-cols-3 gap-1.5 font-mono text-[11px]">
+              {(
+                [
+                  { id: 'relayer', label: 'Relayer HTTP' },
+                  { id: 'export', label: 'Raw Export' },
+                  { id: 'self-relay', label: 'Self-Relay' },
+                ] as const
+              ).map((m) => (
                 <button
+                  key={m.id}
                   type="button"
-                  onClick={() => setFeeEthInput('0')}
-                  className="rounded-md border border-slate-800 bg-[#080a0f] px-2.5 py-1 font-mono text-[10.5px] text-slate-400 hover:text-slate-200"
+                  onClick={() => setBroadcastMode(m.id)}
+                  className={`h-8 rounded-[2px] border px-2 transition ${
+                    broadcastMode === m.id
+                      ? 'border-[#10b981] bg-[#10b981]/10 text-[#34d399]'
+                      : 'border-[#1e242a] bg-[#090b0c] text-[#8b96a3] hover:border-[#2c353e] hover:text-[#e6ebf0]'
+                  }`}
                 >
-                  0 ETH
+                  {m.label}
                 </button>
-              </div>
+              ))}
             </div>
           </div>
-        )}
 
-        {/* Offline Export Relayer/Fee optional binding */}
-        {broadcastMode === 'export' && (
-          <div className="space-y-3 border-t border-slate-800/80 pt-3">
-            <p className="text-[11px] text-slate-400">
-              Generate the STARK proof locally in your browser without connecting a wallet, then
-              export the exact ABI-encoded calldata &amp; JSON payload to broadcast via Flashbots
-              Protect, Tor CLI (`cast send`), or a separate burner node.
-            </p>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div className="space-y-1 sm:col-span-2">
-                <label className="block text-[11px] text-slate-400" htmlFor="zc-export-relayer">
-                  Optional Relayer Address (blank = 0x00..00)
-                </label>
-                <input
-                  id="zc-export-relayer"
-                  type="text"
-                  value={relayerInput}
-                  onChange={(e) => setRelayerInput(e.target.value)}
-                  placeholder="0x0000000000000000000000000000000000000000"
-                  spellCheck={false}
-                  className="zc-input w-full rounded-lg px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-600"
-                />
-              </div>
+          {/* Relayer URL & Fee (Relayer HTTP / Raw Export) */}
+          {broadcastMode === 'relayer' && (
+            <div className="space-y-2.5">
               <div className="space-y-1">
-                <label className="block text-[11px] text-slate-400" htmlFor="zc-export-fee">
-                  Fee (ETH)
+                <label
+                  htmlFor="zc-relayer-url"
+                  className="block font-mono text-[10px] uppercase tracking-wider text-[#64707c]"
+                >
+                  Relayer URL (HTTPS / .onion · no cookies)
                 </label>
                 <input
-                  id="zc-export-fee"
+                  id="zc-relayer-url"
                   type="text"
-                  value={feeEthInput}
-                  onChange={(e) => setFeeEthInput(e.target.value)}
-                  placeholder="0"
-                  className="zc-input w-full rounded-lg px-3 py-2 font-mono text-xs text-slate-100"
+                  value={relayerUrlInput}
+                  onChange={(e) => setRelayerUrlInput(e.target.value)}
+                  placeholder="https://relayer.example.org/v1/withdraw"
+                  spellCheck={false}
+                  className="zc-input h-8 w-full rounded-[2px] px-2.5 font-mono text-xs text-[#e6ebf0] placeholder:text-[#4e5862]"
                 />
               </div>
-            </div>
-          </div>
-        )}
 
-        {/* Self-Relay Blocking Red Confirmation Banner (Audit PRIV-WEB-03) */}
-        {broadcastMode === 'self-relay' && (
-          <div className="space-y-3 border-t border-slate-800/80 pt-3">
-            <div className="space-y-2 rounded-xl border border-rose-500/45 bg-rose-950/35 p-3 text-[11px] text-rose-200">
-              <div className="flex items-center gap-2 font-semibold text-rose-100">
-                <ShieldAlert className="h-4 w-4 shrink-0 text-rose-400" />
-                <span>Self-Relay Privacy Warning (Wallet Linkage Risk)</span>
+              <div className="grid grid-cols-3 gap-2">
+                <div className="col-span-2 space-y-1">
+                  <label
+                    htmlFor="zc-relayer-input"
+                    className="block font-mono text-[10px] uppercase tracking-wider text-[#64707c]"
+                  >
+                    Relayer Address
+                  </label>
+                  <input
+                    id="zc-relayer-input"
+                    type="text"
+                    value={relayerInput}
+                    onChange={(e) => setRelayerInput(e.target.value)}
+                    placeholder="0x0000…0000"
+                    spellCheck={false}
+                    className="zc-input h-8 w-full rounded-[2px] px-2.5 font-mono text-xs text-[#e6ebf0] placeholder:text-[#4e5862]"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label
+                    htmlFor="zc-fee-input"
+                    className="block font-mono text-[10px] uppercase tracking-wider text-[#64707c]"
+                  >
+                    Fee (ETH)
+                  </label>
+                  <input
+                    id="zc-fee-input"
+                    type="text"
+                    value={feeEthInput}
+                    onChange={(e) => setFeeEthInput(e.target.value)}
+                    placeholder="0"
+                    className="zc-input h-8 w-full rounded-[2px] px-2.5 font-mono text-xs text-[#e6ebf0]"
+                  />
+                </div>
               </div>
-              <ul className="list-disc space-y-1 pl-4 leading-relaxed">
+
+              {/* Standardized Fee Tiers (Audit PRIV-WEB-02) */}
+              <div className="flex flex-wrap items-center justify-between gap-1.5 font-mono text-[10px]">
+                <span className="text-[#5c6670]">Fee tier:</span>
+                <div className="flex gap-1">
+                  {STANDARD_RELAYER_FEE_BPS.map((tier) => (
+                    <button
+                      key={tier.label}
+                      type="button"
+                      onClick={() => applyStandardFeeBps(tier.bps)}
+                      className="rounded-[2px] border border-[#1e242a] bg-[#090b0c] px-2 py-0.5 text-[#8b96a3] transition hover:border-[#2c353e] hover:text-[#34d399]"
+                    >
+                      {tier.label}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setFeeEthInput('0')}
+                    className="rounded-[2px] border border-[#1e242a] bg-[#090b0c] px-2 py-0.5 text-[#64707c] hover:text-[#d1d8e0]"
+                  >
+                    0
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {broadcastMode === 'export' && (
+            <div className="space-y-2">
+              <p className="text-[11px] leading-relaxed text-[#8b96a3]">
+                Proves wallet-lessly in a Web Worker and exports raw ABI calldata + JSON for
+                Flashbots Protect, Tor CLI, or a separate broadcaster.
+              </p>
+              <div className="grid grid-cols-3 gap-2">
+                <div className="col-span-2 space-y-1">
+                  <label
+                    htmlFor="zc-export-relayer"
+                    className="block font-mono text-[10px] uppercase tracking-wider text-[#64707c]"
+                  >
+                    Optional Relayer
+                  </label>
+                  <input
+                    id="zc-export-relayer"
+                    type="text"
+                    value={relayerInput}
+                    onChange={(e) => setRelayerInput(e.target.value)}
+                    placeholder="0x0000…0000"
+                    spellCheck={false}
+                    className="zc-input h-8 w-full rounded-[2px] px-2.5 font-mono text-xs text-[#e6ebf0] placeholder:text-[#4e5862]"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label
+                    htmlFor="zc-export-fee"
+                    className="block font-mono text-[10px] uppercase tracking-wider text-[#64707c]"
+                  >
+                    Fee (ETH)
+                  </label>
+                  <input
+                    id="zc-export-fee"
+                    type="text"
+                    value={feeEthInput}
+                    onChange={(e) => setFeeEthInput(e.target.value)}
+                    placeholder="0"
+                    className="zc-input h-8 w-full rounded-[2px] px-2.5 font-mono text-xs text-[#e6ebf0]"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {broadcastMode === 'self-relay' && (
+            <div className="space-y-2 rounded-[2px] border border-[#993942]/50 bg-[#170c0e] p-2.5 text-[11px] text-[#e06c75]">
+              <div className="font-mono text-[10px] uppercase tracking-wider">
+                Self-Relay Privacy Warning
+              </div>
+              <ul className="list-disc space-y-1 pl-4 leading-snug text-[#d68c93]">
                 {selfRelayHazards.map((w, idx) => (
                   <li key={idx}>{w}</li>
                 ))}
               </ul>
-              <label className="mt-2 flex cursor-pointer items-start gap-2 rounded-lg border border-rose-500/35 bg-rose-950/50 p-2 text-rose-100 select-none">
+              <label className="flex cursor-pointer items-start gap-2 pt-1 text-[#e6ebf0] select-none">
                 <input
                   type="checkbox"
                   checked={selfRelayRiskAccepted}
                   onChange={(e) => setSelfRelayRiskAccepted(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded border-rose-500 bg-slate-900 accent-rose-500"
+                  className="mt-0.5 h-3.5 w-3.5 rounded-[2px] accent-[#e06c75]"
                 />
-                <span>
-                  I understand self-relaying exposes my connected wallet address and wallet RPC IP,
-                  and I accept the reduced privacy vs. Relayer HTTP / Offline Export.
-                </span>
+                <span>I accept the wallet/IP linkage risk of self-relaying.</span>
               </label>
             </div>
-          </div>
-        )}
+          )}
 
-        {!relayerFeeValid && (
-          <p className="text-[11px] text-rose-300">
-            Invalid relayer/fee: non-zero fee requires a valid non-zero relayer address and cannot
-            exceed pool denomination.
-          </p>
-        )}
+          {!relayerFeeValid && (
+            <p className="font-mono text-[11px] text-[#e06c75]">
+              Non-zero fee requires a valid relayer address and cannot exceed denomination.
+            </p>
+          )}
 
-        {netPayoutEth !== null && relayerFeeValid && (
-          <div className="flex items-center justify-between rounded-lg border border-slate-800 bg-[#080a0f] px-3 py-2 font-mono text-[11px]">
-            <span className="text-slate-400">Recipient Net Payout:</span>
-            <span className="font-semibold text-emerald-300">{netPayoutEth} ETH</span>
-          </div>
-        )}
-      </div>
+          {netPayoutEth !== null && relayerFeeValid && (
+            <div className="flex items-center justify-between font-mono text-[11px] text-[#8b96a3]">
+              <span>Net recipient payout</span>
+              <span className="text-[#e6ebf0]">{netPayoutEth} ETH</span>
+            </div>
+          )}
 
-      {/* Expandable STARK Security Profile Selector */}
-      <div className="rounded-xl border border-slate-800 bg-[#0b0e14]">
-        <button
-          type="button"
-          onClick={() => setShowAdvanced((v) => !v)}
-          className="flex w-full items-center justify-between px-4 py-3 text-xs font-medium text-slate-300 hover:text-white"
-        >
-          <span className="flex items-center gap-2">
-            <SlidersHorizontal className="h-3.5 w-3.5 text-emerald-400" />
-            <span>STARK Soundness Profile</span>
-          </span>
-          <span className="flex items-center gap-2 font-mono text-[11px] text-slate-400">
-            <span>{selectedProfile.label}</span>
-            {showAdvanced ? (
-              <ChevronUp className="h-4 w-4" />
-            ) : (
-              <ChevronDown className="h-4 w-4" />
-            )}
-          </span>
-        </button>
-
-        {showAdvanced && (
-          <div className="space-y-3 border-t border-slate-800 px-4 py-4 text-xs">
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {/* STARK Security Profile */}
+          <div className="space-y-1.5 border-t border-[#1e242a] pt-3">
+            <div className="font-mono text-[10px] uppercase tracking-wider text-[#64707c]">
+              STARK Soundness Profile
+            </div>
+            <div className="grid grid-cols-2 gap-1.5 font-mono text-[11px]">
               {(['alpha_default', 'alpha_rate8'] as SecurityProfileId[]).map((id) => {
                 const prof = SECURITY_PROFILES[id];
                 const active = profileId === id;
@@ -1079,274 +1007,166 @@ export function WithdrawTab({
                     key={id}
                     type="button"
                     onClick={() => setProfileId(id)}
-                    className={`rounded-lg border p-3 text-left transition ${
+                    className={`rounded-[2px] border px-2.5 py-2 text-left transition ${
                       active
-                        ? 'border-emerald-500/55 bg-emerald-500/12 text-emerald-200'
-                        : 'border-slate-800 bg-[#080a0f] text-slate-300 hover:border-slate-700'
+                        ? 'border-[#10b981] bg-[#10b981]/10 text-[#34d399]'
+                        : 'border-[#1e242a] bg-[#090b0c] text-[#8b96a3] hover:border-[#2c353e]'
                     }`}
                   >
-                    <div className="flex items-center justify-between font-mono text-xs font-semibold">
-                      <span>{prof.shortLabel}</span>
-                      <span className="text-[11px] text-emerald-400">{prof.approxGas}</span>
+                    <div className="font-medium">
+                      {prof.logBlowup}/{prof.friRounds}/{prof.friQueries}/{prof.friPowBits}
                     </div>
-                    <p className="mt-1 text-[11px] text-slate-400">
-                      {prof.description} ({prof.approxProofKb})
-                    </p>
+                    <div className="mt-0.5 text-[10px] text-[#64707c]">
+                      {prof.approxProofKb} · {prof.approxGas}
+                    </div>
                   </button>
                 );
               })}
             </div>
             {verifierMismatchWarning && (
-              <p className="rounded-lg border border-amber-500/30 bg-amber-950/25 px-3 py-2 text-[11px] text-amber-200">
-                {verifierMismatchWarning}
-              </p>
+              <p className="font-mono text-[10px] text-[#c99b4f]">{verifierMismatchWarning}</p>
             )}
           </div>
-        )}
-      </div>
 
-      {/* Web Worker WASM Prover Console */}
-      <div className="rounded-xl border border-slate-800/90 bg-[#07090d] p-3.5 text-xs">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Cpu className="h-4 w-4 text-cyan-400" />
-            <span className="font-medium text-slate-200">Web Worker STARK Prover</span>
-          </div>
-          <span
-            className={`rounded px-2 py-0.5 font-mono text-[10px] ${
-              wasmStatus?.bundled
-                ? 'bg-emerald-500/15 text-emerald-300'
-                : 'bg-amber-500/15 text-amber-300'
-            }`}
-          >
-            {wasmStatus?.bundled ? 'WASM READY' : 'WASM NOT BUILT YET'}
-          </span>
-        </div>
-
-        {progressSteps.length > 0 ? (
-          <div className="mt-2.5 space-y-1 border-t border-slate-800/80 pt-2.5 font-mono text-[11px]">
-            {progressSteps.map((step, i) => (
-              <div key={`${step.stage}-${i}`} className="flex items-start gap-2">
-                <span className="text-emerald-400">&gt;</span>
-                <span
-                  className={
-                    step.stage === 'done' ? 'font-semibold text-emerald-300' : 'text-slate-300'
-                  }
-                >
-                  {step.message}
-                </span>
+          {/* Raw Proof / Calldata JSON Export (also surfaced in progress area when ready) */}
+          {proofResult && withdrawalPayload && (
+            <div className="space-y-1.5 border-t border-[#1e242a] pt-3">
+              <div className="font-mono text-[10px] uppercase tracking-wider text-[#64707c]">
+                Raw Proof &amp; Calldata Export
               </div>
-            ))}
-          </div>
-        ) : (
-          <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
-            {wasmStatus?.bundled
-              ? 'Proof generation runs off the main thread in a dedicated Web Worker (27-col KoalaBear/Ext4 AIR + 3-layer perfect ZK: 288 trace rows, 5 overlapping Q chunks, FRI mask M) with zero network calls.'
-              : 'Waiting for `prover-wasm/pkg` artifact. Build the Rust WASM crate with `wasm-pack` and re-run `npm run build` in `web/` to enable client-side STARK proof synthesis.'}
-          </p>
-        )}
+              <div className="grid grid-cols-3 gap-1.5 font-mono text-[10px]">
+                <button
+                  type="button"
+                  onClick={() => void handleCopyCalldata()}
+                  className="flex h-8 items-center justify-center gap-1 rounded-[2px] border border-[#1e242a] bg-[#090b0c] text-[#d1d8e0] hover:border-[#2c353e]"
+                >
+                  {copiedCalldata ? <Check className="h-3 w-3 text-[#34d399]" /> : <Copy className="h-3 w-3" />}
+                  <span>Calldata</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyPayloadJson()}
+                  className="flex h-8 items-center justify-center gap-1 rounded-[2px] border border-[#1e242a] bg-[#090b0c] text-[#d1d8e0] hover:border-[#2c353e]"
+                >
+                  {copiedJson ? <Check className="h-3 w-3 text-[#34d399]" /> : <Copy className="h-3 w-3" />}
+                  <span>Copy JSON</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownloadPayloadJson}
+                  className="flex h-8 items-center justify-center gap-1 rounded-[2px] border border-[#10b981]/50 bg-[#10b981]/10 text-[#34d399] hover:bg-[#10b981]/20"
+                >
+                  {downloadedJson ? <Check className="h-3 w-3" /> : <Download className="h-3 w-3" />}
+                  <span>Save JSON</span>
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </details>
 
-        {/* Proof Ready + Raw Proof & Calldata Export Bar (Audit PRIV-WEB-02) */}
-        {proofResult && withdrawalPayload && (
-          <div className="mt-3 space-y-2.5 rounded-lg border border-emerald-500/30 bg-emerald-950/20 p-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-emerald-200">
-              <span>
-                Proof ready: {(proofResult.proofBytesLength / 1024).toFixed(1)} KB (
-                {proofResult.proofBytesLength.toLocaleString()} B) ·{' '}
+      {/* Web Worker Proving Progress Bar */}
+      {(proving || proofResult || !wasmStatus?.bundled) && (
+        <div className="space-y-2 rounded-[3px] border border-[#1e242a] bg-[#0b0e10] p-3 font-mono text-[11px]">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[#8b96a3]">
+              {proving
+                ? latestProgress?.message ?? 'Running STARK prover in Web Worker…'
+                : proofResult
+                  ? `Proof ready · ${(proofResult.proofBytesLength / 1024).toFixed(1)} KB · ${proofResult.provingTimeMs} ms`
+                  : 'WASM prover artifact pending (prover-wasm/pkg)'}
+            </span>
+            {(proving || proofResult) && (
+              <span className="shrink-0 text-[#34d399]">{progressPct}%</span>
+            )}
+          </div>
+
+          {(proving || proofResult) && (
+            <div className="h-1 w-full overflow-hidden rounded-[1px] bg-[#1a2026]">
+              <div
+                className="h-full bg-[#10b981] transition-all duration-300"
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
+          )}
+
+          {proofResult && withdrawalPayload && (
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[10px]">
+              <span className="text-[#64707c]">
                 {proofResult.johnsonSecurityBits}b Johnson / {proofResult.securityBits}b conj.
+                {proofResult.locallyVerified ? ' · verified locally' : ''}
               </span>
-              <span>{proofResult.provingTimeMs} ms</span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleCopyCalldata()}
+                  className="text-[#8b96a3] underline decoration-[#2a323b] underline-offset-2 hover:text-[#34d399]"
+                >
+                  {copiedCalldata ? 'Copied calldata' : 'Copy calldata'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownloadPayloadJson}
+                  className="text-[#34d399] underline decoration-[#10b981]/40 underline-offset-2 hover:text-[#6ee7b7]"
+                >
+                  {downloadedJson ? 'Saved JSON' : 'Download JSON'}
+                </button>
+              </div>
             </div>
-
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-              <button
-                type="button"
-                onClick={() => void handleCopyCalldata()}
-                className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-[#0b0e14] px-2.5 py-2 font-mono text-[11px] text-slate-200 transition hover:border-cyan-500/50 hover:text-white"
-              >
-                {copiedCalldata ? (
-                  <>
-                    <Check className="h-3.5 w-3.5 text-emerald-400" />
-                    <span className="text-emerald-300">Copied Calldata</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-3.5 w-3.5" />
-                    <span>Copy Calldata</span>
-                  </>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => void handleCopyPayloadJson()}
-                className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-[#0b0e14] px-2.5 py-2 font-mono text-[11px] text-slate-200 transition hover:border-cyan-500/50 hover:text-white"
-              >
-                {copiedJson ? (
-                  <>
-                    <Check className="h-3.5 w-3.5 text-emerald-400" />
-                    <span className="text-emerald-300">Copied JSON</span>
-                  </>
-                ) : (
-                  <>
-                    <FileJson className="h-3.5 w-3.5" />
-                    <span>Copy Proof JSON</span>
-                  </>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={handleDownloadPayloadJson}
-                className="flex items-center justify-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-2 font-mono text-[11px] font-medium text-emerald-200 transition hover:bg-emerald-500/25"
-              >
-                {downloadedJson ? (
-                  <>
-                    <Check className="h-3.5 w-3.5 text-emerald-400" />
-                    <span>Saved JSON</span>
-                  </>
-                ) : (
-                  <>
-                    <Download className="h-3.5 w-3.5" />
-                    <span>Download JSON</span>
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
+          )}
+        </div>
+      )}
 
       {proveError && (
-        <div className="rounded-xl border border-rose-500/35 bg-rose-950/35 p-3 text-xs text-rose-200">
+        <div className="rounded-[3px] border border-[#993942]/50 bg-[#170c0e] px-3 py-2 font-mono text-[11px] text-[#e06c75]">
           {proveError}
         </div>
       )}
 
       {txError && (
-        <div className="rounded-xl border border-rose-500/35 bg-rose-950/35 p-3 text-xs text-rose-200">
+        <div className="rounded-[3px] border border-[#993942]/50 bg-[#170c0e] px-3 py-2 font-mono text-[11px] text-[#e06c75]">
           {txError}
         </div>
       )}
 
-      {/* Action Buttons */}
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <button
-          type="button"
-          onClick={() => void handleGenerateProof()}
-          disabled={!canProve}
-          className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-cyan-500/45 bg-cyan-500/12 px-4 py-3 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/20 disabled:cursor-not-allowed disabled:border-slate-800 disabled:bg-slate-900 disabled:text-slate-500"
-        >
-          <Cpu className={`h-4 w-4 ${proving ? 'animate-spin' : ''}`} />
-          <span>
-            {proving
-              ? 'Proving in Web Worker...'
-              : proofResult
-                ? 'Re-generate STARK Proof'
-                : 'Generate STARK Proof (Wallet-less)'}
-          </span>
-        </button>
+      {/* Primary Withdraw Button */}
+      <button
+        type="button"
+        onClick={() => void handlePrimaryAction()}
+        disabled={primaryDisabled}
+        className="h-11 w-full rounded-[3px] bg-[#10b981] font-mono text-xs font-semibold uppercase tracking-wider text-[#06100c] transition hover:bg-[#34d399] disabled:cursor-not-allowed disabled:bg-[#1a2026] disabled:text-[#5c6670]"
+      >
+        {primaryLabel}
+      </button>
 
-        {broadcastMode === 'relayer' && (
-          <button
-            type="button"
-            onClick={() => void handleRelayerSubmit()}
-            disabled={
-              !canProve ||
-              !relayerUrlInput.trim() ||
-              txStage === 'relaying' ||
-              txStage === 'confirming'
-            }
-            className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-3 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500"
-          >
-            <Radio className="h-4 w-4" />
-            <span>
-              {txStage === 'relaying' && 'Submitting to Relayer...'}
-              {txStage === 'confirming' && 'Waiting for L1 Confirmation...'}
-              {(txStage === 'idle' || txStage === 'confirmed') &&
-                (proofResult ? 'Submit via Relayer HTTP' : 'Prove & Submit via Relayer')}
-            </span>
-          </button>
-        )}
-
-        {broadcastMode === 'export' && (
-          <button
-            type="button"
-            onClick={handleDownloadPayloadJson}
-            disabled={!withdrawalPayload}
-            className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-cyan-400 px-4 py-3 text-sm font-semibold text-slate-950 transition hover:bg-cyan-300 disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500"
-          >
-            <Download className="h-4 w-4" />
-            <span>
-              {withdrawalPayload
-                ? 'Download Raw Proof & Calldata JSON'
-                : 'Generate Proof First to Export'}
-            </span>
-          </button>
-        )}
-
-        {broadcastMode === 'self-relay' && (
-          <button
-            type="button"
-            onClick={() => void handleSelfRelayWithdraw()}
-            disabled={
-              !canProve ||
-              (Boolean(wallet.address) && !selfRelayRiskAccepted) ||
-              txStage === 'signing' ||
-              txStage === 'confirming'
-            }
-            className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 py-3 text-sm font-semibold text-slate-950 transition hover:bg-amber-400 disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500"
-          >
-            {txStage === 'signing' && 'Confirm Withdrawal in Wallet...'}
-            {txStage === 'confirming' && 'Verifying STARK Proof On-Chain...'}
-            {(txStage === 'idle' || txStage === 'confirmed') && (
-              <span>
-                {!wallet.address
-                  ? 'Connect Burner Wallet to Self-Relay'
-                  : wallet.chainMismatch
-                    ? `Switch Wallet to ${deployment.shortName}`
-                    : proofResult
-                      ? 'Self-Relay StarkPool.withdraw()'
-                      : 'Prove & Self-Relay'}
-              </span>
-            )}
-          </button>
-        )}
-      </div>
-
-      {/* Withdrawal Receipt (Audit PRIV-WEB-06: Explorer link gated by privacy warning) */}
+      {/* Withdrawal Receipt (Audit PRIV-WEB-06: Explorer link gated) */}
       {txStage === 'confirmed' && (txHash || relayerStatusNote) && (
-        <div className="space-y-2 rounded-xl border border-emerald-500/40 bg-emerald-950/25 p-4 text-xs">
-          <div className="flex items-center gap-2 font-semibold text-emerald-300">
-            <CheckCircle2 className="h-4 w-4" />
-            <span>
-              {txHash
-                ? 'STARK Proof Verified & ETH Withdrawn'
-                : 'Withdrawal Accepted by Relayer'}
-            </span>
+        <div className="space-y-1.5 rounded-[3px] border border-[#10b981]/40 bg-[#0b1310] p-3 font-mono text-[11px]">
+          <div className="text-[#34d399]">
+            {txHash ? 'Withdrawal Confirmed On-Chain' : 'Withdrawal Accepted by Relayer'}
           </div>
-          {relayerStatusNote && <p className="text-[11px] text-slate-300">{relayerStatusNote}</p>}
+          {relayerStatusNote && <p className="text-[#8b96a3]">{relayerStatusNote}</p>}
           {txHash && (
             <>
-              <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-slate-300">
-                <span className="text-slate-500">Tx Hash:</span>
+              <div className="flex items-center justify-between gap-2 text-[#8b96a3]">
+                <span>Tx:</span>
                 <div className="flex items-center gap-2">
                   {deployment.explorerUrl &&
                   (deployment.enableExplorerLinks || revealExplorerLink) ? (
                     <a
                       href={`${deployment.explorerUrl}/tx/${txHash}`}
                       target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 text-cyan-300 hover:underline"
+                      rel="noreferrer noopener"
+                      className="inline-flex items-center gap-1 text-[#34d399] hover:underline"
                     >
                       <span>
-                        {txHash.slice(0, 12)}...{txHash.slice(-8)}
+                        {txHash.slice(0, 10)}…{txHash.slice(-8)}
                       </span>
                       <ExternalLink className="h-3 w-3" />
                     </a>
                   ) : (
-                    <span>
-                      {txHash.slice(0, 12)}...{txHash.slice(-8)}
+                    <span className="text-[#d1d8e0]">
+                      {txHash.slice(0, 10)}…{txHash.slice(-8)}
                     </span>
                   )}
                   <button
@@ -1357,30 +1177,23 @@ export function WithdrawTab({
                         setTimeout(() => setTxHashCopied(false), 2000);
                       });
                     }}
-                    className="text-slate-400 hover:text-white"
+                    className="text-[#64707c] hover:text-[#e6ebf0]"
                     title="Copy tx hash"
                   >
-                    {txHashCopied ? (
-                      <Check className="h-3 w-3 text-emerald-400" />
-                    ) : (
-                      <Copy className="h-3 w-3" />
-                    )}
+                    {txHashCopied ? <Check className="h-3 w-3 text-[#34d399]" /> : <Copy className="h-3 w-3" />}
                   </button>
                 </div>
               </div>
 
               {deployment.explorerUrl && !deployment.enableExplorerLinks && !revealExplorerLink && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/25 bg-amber-950/20 px-2.5 py-1.5 text-[10.5px] text-amber-200/90">
-                  <span>
-                    External explorer link hidden to prevent IP/cookie correlation with your deposit
-                    transaction.
-                  </span>
+                <div className="flex items-center justify-between gap-2 pt-1 text-[10px] text-[#8b96a3]">
+                  <span>Explorer link hidden to avoid IP/cookie correlation.</span>
                   <button
                     type="button"
                     onClick={() => setRevealExplorerLink(true)}
-                    className="font-mono text-amber-300 underline hover:text-amber-100"
+                    className="text-[#c99b4f] underline hover:text-[#e6ebf0]"
                   >
-                    Reveal Link
+                    Reveal
                   </button>
                 </div>
               )}

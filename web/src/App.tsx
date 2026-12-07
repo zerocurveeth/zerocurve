@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowDownToLine, ArrowUpFromLine } from 'lucide-react';
 import { AlphaBanner } from './components/AlphaBanner';
 import { DepositTab } from './components/DepositTab';
 import { Header } from './components/Header';
@@ -8,6 +7,7 @@ import { SettingsDrawer } from './components/SettingsDrawer';
 import { WithdrawTab } from './components/WithdrawTab';
 import type { DenominationKey } from './config/denominations';
 import {
+  getDefaultNetwork,
   loadDeploymentOverrides,
   resolveDeployment,
   saveDeploymentOverrides,
@@ -24,8 +24,8 @@ type ActiveTab = 'deposit' | 'withdraw';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('deposit');
-  const [network, setNetwork] = useState<NetworkKey>('anvil');
-  const [denomination, setDenomination] = useState<DenominationKey>('1');
+  const [network, setNetwork] = useState<NetworkKey>(() => getDefaultNetwork());
+  const [denomination, setDenomination] = useState<DenominationKey>('0.1');
   const [overrides, setOverrides] = useState<DeploymentOverrides>(() =>
     loadDeploymentOverrides(),
   );
@@ -44,7 +44,7 @@ export function App() {
   });
 
   // Audit PRIV-WEB-01 & PRIV-WEB-04: Sync ALL configured pools (Deposit + Withdrawal logs)
-  // uniformly on load so pasting a note triggers ZERO RPC requests!
+  // uniformly when deployed on non-local RPC so pasting a note triggers ZERO RPC requests.
   const allPoolsState = useAllPoolsState(wallet.publicClient, deployment);
   const poolState = allPoolsState.pools[denomination];
 
@@ -88,7 +88,7 @@ export function App() {
   };
 
   return (
-    <div className="zc-grid-bg flex min-h-screen flex-col text-slate-100">
+    <div className="flex min-h-screen flex-col bg-[#090b0c] text-[#e6ebf0]">
       <AlphaBanner />
 
       <Header
@@ -99,39 +99,12 @@ export function App() {
         onOpenSettings={() => setSettingsOpen(true)}
       />
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:py-10">
-        {/* Hero Tagline */}
-        <section className="mb-8 flex flex-col justify-between gap-4 border-b border-slate-800/70 pb-6 md:flex-row md:items-end">
-          <div className="max-w-2xl">
-            <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-emerald-500/25 bg-emerald-500/8 px-3 py-1 font-mono text-[11px] text-emerald-300">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 zc-pulse" />
-              <span>KOALABEAR EXT4 · POSEIDON2-16 · 3-LAYER ZK FRI</span>
-            </div>
-            <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
-              Curve-free, post-quantum Ethereum L1 privacy pools.
-            </h1>
-            <p className="mt-1.5 text-sm text-slate-400">
-              Zero BN254. Zero pairings. Zero trusted setup. Immutable smart contracts verified
-              purely by hash-based STARK proofs generated locally in your browser.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap gap-2 font-mono text-[11px]">
-            <span className="rounded-lg border border-slate-800 bg-[#0d1117] px-3 py-1.5 text-slate-300">
-              zerocurve.cash
-            </span>
-            <span className="rounded-lg border border-slate-800 bg-[#0d1117] px-3 py-1.5 text-slate-400">
-              zerocurve.org
-            </span>
-          </div>
-        </section>
-
-        {/* Primary 2-Column Layout: Deposit/Withdraw Terminal + Security Panel */}
-        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-          <section className="zc-card overflow-hidden rounded-2xl lg:col-span-7">
-            {/* Dead-simple 2-tab switcher */}
+      <main className="mx-auto flex w-full max-w-[460px] flex-1 flex-col justify-center px-4 py-8 sm:py-12">
+        <div className="w-full space-y-3">
+          {/* Primary Deposit | Withdraw Card */}
+          <section className="zc-card rounded-[3px]">
             <div
-              className="grid grid-cols-2 border-b border-slate-800/90 bg-[#0a0d13]"
+              className="grid grid-cols-2 border-b border-[#1e242a]"
               role="tablist"
               aria-label="Pool operation"
             >
@@ -140,14 +113,16 @@ export function App() {
                 role="tab"
                 aria-selected={activeTab === 'deposit'}
                 onClick={() => setActiveTab('deposit')}
-                className={`flex items-center justify-center gap-2 py-4 text-sm font-semibold transition ${
+                className={`relative h-11 font-mono text-xs font-medium uppercase tracking-wider transition ${
                   activeTab === 'deposit'
-                    ? 'border-b-2 border-emerald-400 bg-emerald-500/8 text-emerald-300'
-                    : 'text-slate-400 hover:bg-slate-900/50 hover:text-slate-200'
+                    ? 'text-[#34d399]'
+                    : 'text-[#64707c] hover:text-[#b4bec8]'
                 }`}
               >
-                <ArrowDownToLine className="h-4 w-4" />
                 <span>Deposit</span>
+                {activeTab === 'deposit' && (
+                  <span className="absolute inset-x-0 bottom-0 h-[2px] bg-[#10b981]" />
+                )}
               </button>
 
               <button
@@ -155,18 +130,20 @@ export function App() {
                 role="tab"
                 aria-selected={activeTab === 'withdraw'}
                 onClick={() => setActiveTab('withdraw')}
-                className={`flex items-center justify-center gap-2 py-4 text-sm font-semibold transition ${
+                className={`relative h-11 font-mono text-xs font-medium uppercase tracking-wider transition ${
                   activeTab === 'withdraw'
-                    ? 'border-b-2 border-cyan-400 bg-cyan-500/8 text-cyan-300'
-                    : 'text-slate-400 hover:bg-slate-900/50 hover:text-slate-200'
+                    ? 'text-[#34d399]'
+                    : 'text-[#64707c] hover:text-[#b4bec8]'
                 }`}
               >
-                <ArrowUpFromLine className="h-4 w-4" />
                 <span>Withdraw</span>
+                {activeTab === 'withdraw' && (
+                  <span className="absolute inset-x-0 bottom-0 h-[2px] bg-[#10b981]" />
+                )}
               </button>
             </div>
 
-            <div className="p-5 sm:p-6">
+            <div className="p-4 sm:p-5">
               {activeTab === 'deposit' ? (
                 <DepositTab
                   deployment={deployment}
@@ -190,20 +167,54 @@ export function App() {
             </div>
           </section>
 
-          <div className="lg:col-span-5">
-            <SecurityPanel
-              deployment={deployment}
-              poolState={poolState}
-              wasmStatus={wasmStatus}
-            />
-          </div>
+          {/* Collapsible Technical Verification Details */}
+          <SecurityPanel
+            deployment={deployment}
+            poolState={poolState}
+            wasmStatus={wasmStatus}
+          />
         </div>
       </main>
 
-      <footer className="border-t border-slate-800/70 bg-[#07090d]/90">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-4 font-mono text-[11px] text-slate-500">
-          <span>ZeroCurve v0.1 · Curve-Free Ethereum L1 STARK Privacy Pool</span>
-          <span>100% Static · IPFS-Safe · Zero Telemetry · Unaudited Alpha</span>
+      <footer className="border-t border-[#1e242a] bg-[#090b0c]">
+        <div className="mx-auto flex max-w-[920px] flex-wrap items-center justify-center gap-x-3 gap-y-1.5 px-4 py-3.5 font-mono text-[11px] text-[#5c6670]">
+          <a
+            href="https://docs.zerocurve.org"
+            target="_blank"
+            rel="noreferrer noopener"
+            className="transition hover:text-[#b4bec8]"
+          >
+            Docs
+          </a>
+          <span className="text-[#2a323b]">·</span>
+          <a
+            href="https://zerocurve.org/paper.html"
+            target="_blank"
+            rel="noreferrer noopener"
+            className="transition hover:text-[#b4bec8]"
+          >
+            Paper
+          </a>
+          <span className="text-[#2a323b]">·</span>
+          <a
+            href="https://docs.zerocurve.org/audits/final-signoff.html"
+            target="_blank"
+            rel="noreferrer noopener"
+            className="transition hover:text-[#b4bec8]"
+          >
+            Audits
+          </a>
+          <span className="text-[#2a323b]">·</span>
+          <a
+            href="https://github.com/zerocurve-eth/zerocurve-eth"
+            target="_blank"
+            rel="noreferrer noopener"
+            className="transition hover:text-[#b4bec8]"
+          >
+            GitHub
+          </a>
+          <span className="text-[#2a323b]">·</span>
+          <span>Zero BN254 · Curve-Free STARK</span>
         </div>
       </footer>
 
