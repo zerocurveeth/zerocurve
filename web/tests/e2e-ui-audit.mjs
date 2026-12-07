@@ -683,7 +683,7 @@ async function main() {
         }
       });
 
-      await page.route('https://alpha.zerocurve.cash/**', async (route) => {
+      await page.route('https://app.zerocurve.org/**', async (route) => {
         const reqUrl = new URL(route.request().url());
         const rel = reqUrl.pathname === '/' ? '/index.html' : reqUrl.pathname;
         const fp = path.join(WEB_DIST_DIR, rel);
@@ -714,7 +714,7 @@ async function main() {
         });
       });
 
-      await page.goto('https://alpha.zerocurve.cash/', { waitUntil: 'networkidle' });
+      await page.goto('https://app.zerocurve.org/', { waitUntil: 'networkidle' });
       assert.equal(await page.locator('#zc-network-select').inputValue(), 'sepolia');
       assert.equal(localRequests.length, 0, `Unexpected local requests: ${localRequests.join(', ')}`);
 

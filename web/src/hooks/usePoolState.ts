@@ -459,7 +459,7 @@ function buildIdleSnapshots(
  * and so all nullifier spent checks happen 100% locally against synced `Withdrawal` logs
  * with ZERO single-nullifier RPC queries (Audit PRIV-WEB-01).
  *
- * Local Network Access protection: from any non-local origin (e.g. `https://alpha.zerocurve.cash`),
+ * Local Network Access protection: from any non-local origin (e.g. `https://app.zerocurve.org`),
  * NEVER auto-fetch a localhost / 127.0.0.1 / private-LAN RPC on page load or network switch;
  * require an explicit click ("Sync") instead. Also skip unconfigured / zero-address pools cleanly.
  */

@@ -66,7 +66,7 @@ ZeroCurve `v0.1.1-alpha` is not a slide deck; it is live and verified on **Ether
 
 Everything is MIT-licensed, reproducible, and open for adversarial review. Try the Sepolia testnet app, inspect the verifier, or attempt to forge a proof:
 
-- **Sepolia Alpha App (Static IPFS):** [https://alpha.zerocurve.cash](https://alpha.zerocurve.cash)
+- **Sepolia Alpha App (Static IPFS):** [https://app.zerocurve.org](https://app.zerocurve.org)
 - **Project Website (Zero JS, Tor Safest):** [https://zerocurve.org](https://zerocurve.org)
 - **Documentation Portal (Zero JS, Tor Safest):** [https://docs.zerocurve.org](https://docs.zerocurve.org)
 - **Community, Matrix Chat & Governance:** [https://zerocurve.org/community.html](https://zerocurve.org/community.html) · Matrix [`#zerocurve:matrix.org`](https://matrix.to/#/#zerocurve:matrix.org) · [GitHub Discussions](https://github.com/zerocurve-eth/zerocurve-eth/discussions)

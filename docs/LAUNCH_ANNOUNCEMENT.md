@@ -23,7 +23,7 @@ Nor is proof forgery the only elliptic-curve failure mode. As shown in [`ethrese
 - **Full Technical Whitepaper:** `https://zerocurve.org/paper.html` (`docs/paper/ZEROCURVE_PAPER.md`)
 - **Website & Docs (0 JS, Tor Safest Mode):** `https://zerocurve.org` · `https://docs.zerocurve.org`
 - **Community & Matrix Chat:** `https://zerocurve.org/community.html` · `#zerocurve:matrix.org` (`https://matrix.to/#/#zerocurve:matrix.org`) · `https://github.com/zerocurve-eth/zerocurve-eth/discussions`
-- **Static IPFS Alpha UI (Sepolia Only):** `https://alpha.zerocurve.cash`
+- **Static IPFS Alpha UI (Sepolia Only):** `https://app.zerocurve.org`
 - **PGP Warrant Canary:** `https://zerocurve.org/canary.txt` (`66485DA3363CD04CD8EC4AB9D44C1E248EDC5BCE`)
 
 > **Honest Scope Notice:** `v0.1.1-alpha` has **zero external human audits** and is **Sepolia testnet only**. Do not deploy to Ethereum mainnet or deposit real ETH.
@@ -161,5 +161,5 @@ Read the 2-minute Litepaper, try to break the verifier, inspect every contract &
 - Code: https://github.com/zerocurve-eth/zerocurve-eth
 - Site & Docs (0 JS, Tor Safest): https://zerocurve.org · https://docs.zerocurve.org
 - Community & Matrix: https://zerocurve.org/community.html · #zerocurve:matrix.org
-- Alpha UI (Sepolia): https://alpha.zerocurve.cash
+- Alpha UI (Sepolia): https://app.zerocurve.org
 - Canary: https://zerocurve.org/canary.txt (`66485DA3363CD04CD8EC4AB9D44C1E248EDC5BCE`)

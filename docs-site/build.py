@@ -31,7 +31,7 @@ SITE_NAME = "ZeroCurve Docs"
 SITE_VERSION = "v0.1.1-alpha"
 SITE_URL = "https://docs.zerocurve.org"
 HOME_URL = "https://zerocurve.org"
-APP_URL = "https://alpha.zerocurve.cash"
+APP_URL = "https://app.zerocurve.org"
 GITHUB_URL = "https://github.com/zerocurve-eth/zerocurve-eth"
 
 DOCS_SITE_DIR = Path(__file__).resolve().parent
@@ -2890,7 +2890,7 @@ def render_page_html(idx: int, body_html: str, toc: List[Tuple[int, str, str]]) 
             <span>
               <a href="{HOME_URL}" target="_blank" rel="noopener noreferrer">zerocurve.org</a> &middot;
               <a href="{html.escape(community_doc_href, quote=True)}">Community</a> &middot;
-              <a href="{APP_URL}" target="_blank" rel="noopener noreferrer">alpha.zerocurve.cash</a> &middot;
+              <a href="{APP_URL}" target="_blank" rel="noopener noreferrer">app.zerocurve.org</a> &middot;
               <a href="{GITHUB_URL}" target="_blank" rel="noopener noreferrer">GitHub (MIT)</a>
             </span>
           </footer>

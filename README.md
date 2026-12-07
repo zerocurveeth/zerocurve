@@ -5,7 +5,7 @@
 - **Repository:** `https://github.com/zerocurve-eth/zerocurve-eth`
 - **Release:** `v0.1.1-alpha` (Live Ethereum Sepolia `5/7/34/20` `< 128 KiB` L1-P2P deployment, 42,500+ deep fuzz/invariant runs, zero-log reference relayer, OG static UI, and PGP warrant canary)
 - **Start Reading:** [One-Page Litepaper (2–3 min plain English)](./docs/paper/ZEROCURVE_LITEPAPER.md) · [Full Technical Whitepaper](./docs/paper/ZEROCURVE_PAPER.md)
-- **Live Sites:** [zerocurve.org](https://zerocurve.org) · [alpha.zerocurve.cash](https://alpha.zerocurve.cash) · [docs.zerocurve.org](https://docs.zerocurve.org)
+- **Live Sites:** [zerocurve.org](https://zerocurve.org) · [app.zerocurve.org](https://app.zerocurve.org) · [docs.zerocurve.org](https://docs.zerocurve.org)
 - **Community:** [zerocurve.org/community.html](https://zerocurve.org/community.html) · Matrix: [`#zerocurve:matrix.org`](https://matrix.to/#/#zerocurve:matrix.org) · [GitHub Discussions](https://github.com/zerocurve-eth/zerocurve-eth/discussions)
 - **PGP Warrant Canary:** [zerocurve.org/canary.txt](https://zerocurve.org/canary.txt) · Key: [zerocurve.org/pgp.txt](https://zerocurve.org/pgp.txt) · Fingerprint: `66485DA3363CD04CD8EC4AB9D44C1E248EDC5BCE`
 
@@ -85,7 +85,7 @@ zerocurve-eth/
 ├── prover-zk/                           # Audit-hardened 3-layer ZK-STARK Rust prover, CLI & deep fuzzer
 ├── prover-wasm/                         # Browser WebAssembly (wasm-bindgen) wrapper around prover-zk
 ├── relayer/                             # Minimal stateless zero-IP-logging HTTP/.onion reference relayer
-├── web/                                 # 100% static, IPFS-ready React + Vite + Web Worker UI (alpha.zerocurve.cash)
+├── web/                                 # 100% static, IPFS-ready React + Vite + Web Worker UI (app.zerocurve.org)
 ├── site/                                # Zero-JS, Tor-Safest static site generator (zerocurve.org + PGP canary)
 ├── docs-site/                           # Zero-JS, Tor-Safest GitBook documentation portal (docs.zerocurve.org)
 ├── scripts/alpha-e2e-anvil.sh           # Live Anvil Prague multi-user deposit/withdraw/attack soak test
@@ -277,7 +277,7 @@ npm start
 `web/vite.config.ts` automatically detects and bundles `../prover-wasm/pkg` into the off-main-thread Web Worker (`src/workers/prover.worker.ts`) whenever `prover-wasm/pkg` has been built locally.
 
 ```bash
-# Build static IPFS-safe dApp (alpha.zerocurve.cash)
+# Build static IPFS-safe dApp (app.zerocurve.org)
 cd web && npm install && npm run typecheck && npm run build
 
 # Build zero-JS Tor-Safest main website (zerocurve.org -> site/dist/)

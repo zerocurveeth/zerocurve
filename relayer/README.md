@@ -2,7 +2,7 @@
 
 Minimal, stateless, zero-IP-logging HTTP/`.onion` relayer for **ZeroCurve (`StarkPool` v0.1)**.
 
-Self-hosting a relayer lets users withdraw from ZeroCurve pools directly from `alpha.zerocurve.cash` (or any compatible client) to a **brand-new zero-ETH recipient address** without ever connecting a browser wallet or linking a gas-funding EOA to the withdrawal.
+Self-hosting a relayer lets users withdraw from ZeroCurve pools directly from `app.zerocurve.org` (or any compatible client) to a **brand-new zero-ETH recipient address** without ever connecting a browser wallet or linking a gas-funding EOA to the withdrawal.
 
 ## Security & Privacy Guarantees
 
@@ -52,7 +52,7 @@ npm start
    RELAYER_FEE_BPS=50
    ```
 3. Run `npm run build && npm start`.
-4. Open `alpha.zerocurve.cash` (or local `web/`), select **Withdraw → Relayer / Advanced → Relayer HTTP**, set:
+4. Open `app.zerocurve.org` (or local `web/`), select **Withdraw → Relayer / Advanced → Relayer HTTP**, set:
    - **Relayer URL:** `http://127.0.0.1:8787/relay`
    - **Relayer Address:** the `relayerAddress` printed at startup (or returned by `GET /status`)
    - **Fee (ETH):** at least `pools[i].minFeeWei` from `GET /status` (in ETH)
@@ -68,7 +68,7 @@ HOST=127.0.0.1
 PORT=8787
 RELAYER_FEE_BPS=50
 MIN_FEE_WEI=0
-CORS_ORIGINS=https://alpha.zerocurve.cash
+CORS_ORIGINS=https://app.zerocurve.org
 ```
 
 ## HTTP API

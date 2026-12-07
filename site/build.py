@@ -20,7 +20,7 @@ SITE_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SITE_DIR.parent
 DIST_DIR = SITE_DIR / "dist"
 
-APP_URL = "https://alpha.zerocurve.cash"
+APP_URL = "https://app.zerocurve.org"
 DOCS_URL = "https://docs.zerocurve.org"
 GITHUB_URL = "https://github.com/zerocurve-eth/zerocurve-eth"
 MATRIX_URL = "https://matrix.to/#/#zerocurve:matrix.org"
