@@ -722,13 +722,16 @@ async function main() {
       const cspContent = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
       assert.ok(cspContent && cspContent.includes("default-src 'self'"), 'Missing CSP meta tag');
 
-      // Switch to Anvil -> must pause local RPC with 0 requests
+      // UI-06 + OPUS-03: WithdrawTab has visible Sync button & public RPC privacy notice on Sepolia!
+      await page.getByRole('tab', { name: 'Withdraw' }).click();
+      await page
+        .getByText(/Using a public RPC — for strongest privacy, use Tor Browser or your own RPC node in Settings\./i)
+        .waitFor({ timeout: 3000 });
       await page.locator('#zc-network-select').selectOption('anvil');
       await page.waitForTimeout(400);
       assert.equal(localRequests.length, 0);
+      await page.getByRole('tab', { name: 'Deposit' }).click();
       await page.getByText(/Local Anvil RPC.*Click Sync to query manually/i).waitFor({ timeout: 3000 });
-
-      // UI-06: WithdrawTab now has a visible Sync button!
       await page.getByRole('tab', { name: 'Withdraw' }).click();
       await page.locator('#zc-note-input').fill(
         'zerocurve-eth-0.1-0x0000000000000000000000000000000000000000000000000000000000000001-0x0000000000000000000000000000000000000000000000000000000000000002',
@@ -742,7 +745,89 @@ async function main() {
       assert.equal(pageErrors.length, 0);
 
       await ctx.close();
-      return 'Sepolia default, 0 local requests, CSP meta verified, WithdrawTab Sync button present';
+      return 'Sepolia default, public RPC privacy notice, 0 local requests, CSP meta verified, WithdrawTab Sync button present';
+    });
+
+    await runCheck('T1.1b', 'OPUS-04: Silent localStorage pool substitution blocked on Sepolia & path-style /ipfs/ gateway warning shown', async () => {
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      const p = await ctx.newPage();
+
+      // Inject tampered localStorage trying to substitute Sepolia 1 ETH pool & malicious RPC without opt-in
+      await p.addInitScript(() => {
+        window.localStorage.setItem(
+          'zerocurve.deployments.v4',
+          JSON.stringify({
+            sepolia: {
+              rpcUrl: 'http://evil-cleartext.example.org',
+              pools: { '1': '0x1111111111111111111111111111111111111111' },
+              verifierAddress: '0x2222222222222222222222222222222222222222',
+            },
+          }),
+        );
+      });
+
+      await p.route('https://ipfs.example.org/**', async (route) => {
+        const reqUrl = new URL(route.request().url());
+        const stripped = reqUrl.pathname.replace(/^\/ipfs\/[^/]+/, '') || '/';
+        const rel = stripped === '/' ? '/index.html' : stripped;
+        const fp = path.join(WEB_DIST_DIR, rel);
+        if (fs.existsSync(fp) && !fs.statSync(fp).isDirectory()) {
+          const ext = path.extname(fp).toLowerCase();
+          await route.fulfill({
+            status: 200,
+            contentType: MIME_TYPES[ext] ?? 'application/octet-stream',
+            body: fs.readFileSync(fp),
+          });
+        } else {
+          await route.fulfill({ status: 404, body: 'Not found' });
+        }
+      });
+
+      await p.route('https://ethereum-sepolia-rpc.publicnode.com/**', async (route) => {
+        const body = JSON.parse(route.request().postData() || '{}');
+        const respondOne = (item) => {
+          if (item.method === 'eth_blockNumber') return { jsonrpc: '2.0', id: item.id, result: '0xbb7d6e' };
+          if (item.method === 'eth_getCode') return { jsonrpc: '2.0', id: item.id, result: '0x' };
+          return { jsonrpc: '2.0', id: item.id, result: '0x0' };
+        };
+        const out = Array.isArray(body) ? body.map(respondOne) : respondOne(body);
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(out) });
+      });
+
+      await p.goto('https://ipfs.example.org/ipfs/bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi/', {
+        waitUntil: 'networkidle',
+      });
+
+      // Path-style IPFS gateway banner must render with 0px overflow on 390px mobile
+      await p.getByText(/Shared-origin IPFS path gateway detected/i).waitFor({ timeout: 3000 });
+
+      // Canonical Sepolia 1 ETH pool address (0x8275…b14E) MUST remain active — tampered 0x1111… ignored!
+      await p.getByRole('radio', { name: '1', exact: true }).click();
+      await p.getByText(/0x8275…b14E/i).waitFor({ timeout: 3000 });
+      assert.equal(await p.getByText(/0x1111/i).count(), 0, 'Tampered localStorage pool override was NOT blocked!');
+      assert.equal(
+        await p.getByText(/Custom contract addresses active/i).count(),
+        0,
+        'Unapproved custom contracts should not activate',
+      );
+
+      // Verify SettingsDrawer requires explicit checkbox before editing Sepolia contracts
+      await p.locator('header').getByRole('button', { name: 'Config' }).click();
+      assert.equal(await p.locator('#zc-verifier-addr').isDisabled(), true);
+      await p.locator('#zc-allow-custom-contracts').check();
+      assert.equal(await p.locator('#zc-verifier-addr').isDisabled(), false);
+      // Save an explicit custom verifier address and verify persistent top banner renders with 0px overflow
+      await p.locator('#zc-verifier-addr').fill('0x3333333333333333333333333333333333333333');
+      await p.getByRole('button', { name: /^Save$/ }).click();
+      await p
+        .getByText(/Custom contract addresses active — verify every address before depositing/i)
+        .waitFor({ timeout: 3000 });
+
+      const layout = await auditViewportLayout(p, 'mobile-390-ipfs-and-custom-contracts');
+      assert.equal(layout.horizontalOverflowPx, 0, `Banner overflow: +${layout.horizontalOverflowPx}px`);
+
+      await ctx.close();
+      return 'Tampered Sepolia localStorage pool & cleartext RPC discarded; opt-in custom contracts banner & path-style /ipfs/ warning verified (0px overflow)';
     });
 
     // Only override RPC URL (ephemeral Anvil port) — leave DEFAULT_DEPLOYMENTS.anvil pool addresses untouched to prove UI-08!
@@ -771,8 +856,8 @@ async function main() {
     const mockWallet = await installMockWallet(page, anvilRpcUrl, DEPOSITOR_ADDR);
 
     await page.addInitScript((ovJson) => {
-      if (!window.localStorage.getItem('zerocurve.deployments.v3')) {
-        window.localStorage.setItem('zerocurve.deployments.v3', ovJson);
+      if (!window.localStorage.getItem('zerocurve.deployments.v4')) {
+        window.localStorage.setItem('zerocurve.deployments.v4', ovJson);
       }
     }, JSON.stringify(anvilOverrides));
 
@@ -813,7 +898,7 @@ async function main() {
         mPage.on('pageerror', (e) => mPageErrs.push(e.message));
         const mWallet = await installMockWallet(mPage, anvilRpcUrl, DEPOSITOR_ADDR);
         await mPage.addInitScript((ovJson) => {
-          window.localStorage.setItem('zerocurve.deployments.v3', ovJson);
+          window.localStorage.setItem('zerocurve.deployments.v4', ovJson);
         }, JSON.stringify(anvilOverrides));
 
         await mPage.goto(webServer.url, { waitUntil: 'networkidle' });
@@ -1145,7 +1230,7 @@ async function main() {
 
     const freshRecipient1 = privateKeyToAccount(generatePrivateKey()).address;
 
-    await runCheck('T3.5', 'Mode A — Relayer /status Quote (UI-03), Base-URL Normalize (UI-07), WASM 120,756 B Proof, POST /relay & ZERO eth_getTransactionReceipt (R2-02)', async () => {
+    await runCheck('T3.5', 'Mode A — Relayer /status Quote (UI-03), Base-URL Normalize (UI-07), WASM 120,756 B Proof, POST /relay, /job/:txHash Polling & ZERO RPC Burst (R2-02, OPUS-03)', async () => {
       const recipientBefore = await chainClient.getBalance({ address: freshRecipient1 });
       const relayerBefore = await chainClient.getBalance({ address: RELAYER_ADDR });
       assert.equal(recipientBefore, 0n);
@@ -1164,7 +1249,7 @@ async function main() {
       const primaryBtn = page.locator('section.zc-card button.h-11.w-full:visible');
       assert.equal(await primaryBtn.isDisabled(), true, 'Must block proving when Relayer URL set but Relayer Address is zero');
 
-      // Click Fetch Quote -> queries GET /status and auto-fills Relayer Address & buffered Fee!
+      // Click Fetch Quote -> queries GET /status and auto-fills Relayer Address & quantized Fee!
       await page.getByRole('button', { name: 'Fetch Quote' }).click();
       await page.getByText(/Relayer healthy · min fee/i).waitFor({ timeout: 10_000 });
 
@@ -1174,18 +1259,34 @@ async function main() {
       const quotedFeeWei = parseEther(quotedFeeEth);
       assert.ok(quotedFeeWei > 0n && quotedFeeWei < parseEther('0.2'));
 
-      // Mark RPC tracker BEFORE clicking Withdraw -> R2-02 STRICT ASSERTION!
+      // Track relayer /job/:txHash requests to confirm OPUS-03 polls relayer only!
+      const jobPollRequests = [];
+      const onReq = (req) => {
+        if (req.url().startsWith(`${relayerBaseUrl}/job/0x`)) {
+          jobPollRequests.push(req.url());
+        }
+      };
+      page.on('request', onReq);
+
+      // Mark RPC tracker BEFORE clicking Withdraw -> R2-02 & OPUS-03 STRICT ASSERTION!
       rpcTracker.mark();
       assert.equal(await primaryBtn.isDisabled(), false);
 
       const proveStart = Date.now();
       await primaryBtn.click();
 
-      await page.getByText('Withdrawal Confirmed On-Chain').waitFor({ timeout: 120_000 });
-      await page.getByText(/0 direct receipt RPC calls/i).waitFor({ timeout: 3000 });
+      // Accepts either live `/job/:txHash` 200 confirmation OR graceful 404 fallback ("Withdrawal Submitted to Relayer")
+      await page
+        .getByText(/Withdrawal Confirmed On-Chain|Withdrawal Submitted to Relayer/)
+        .waitFor({ timeout: 120_000 });
       const totalMs = Date.now() - proveStart;
+      page.off('request', onReq);
 
-      // R2-02 REGRESSION GUARD: ZERO eth_getTransactionReceipt or eth_getTransactionByHash in Relayer mode!
+      // OPUS-03 & R2-02 REGRESSION GUARD:
+      // 1. Client MUST have polled `<relayerBase>/job/<txHash>`
+      // 2. ZERO `eth_getTransactionReceipt` / `eth_getTransactionByHash` RPC calls
+      // 3. ZERO post-relay `refreshAll()` RPC burst calls!
+      assert.ok(jobPollRequests.length >= 1, 'OPUS-03: Expected client to poll relayer GET /job/<txHash>');
       const relayerRpcCalls = rpcTracker.sinceMark();
       const receiptCalls = rpcTracker.getReceiptOrTxCalls(relayerRpcCalls);
       assert.equal(
@@ -1193,17 +1294,100 @@ async function main() {
         0,
         `R2-02 VIOLATION: Relayer mode issued direct receipt/tx RPC calls: ${JSON.stringify(receiptCalls)}`,
       );
+      assert.equal(
+        relayerRpcCalls.length,
+        0,
+        `OPUS-03 VIOLATION: Relayer mode triggered post-relay RPC burst (${relayerRpcCalls.length} calls): ${JSON.stringify(relayerRpcCalls.map((c) => c.method))}`,
+      );
 
-      // Verify on-chain balances on Anvil!
-      const recipientAfter = await chainClient.getBalance({ address: freshRecipient1 });
+      // Wait briefly for Anvil tx mining if relayer returned 404 fallback immediately after broadcast
+      const deadline = Date.now() + 15_000;
+      let recipientAfter = 0n;
+      while (Date.now() < deadline) {
+        recipientAfter = await chainClient.getBalance({ address: freshRecipient1 });
+        if (recipientAfter > 0n) break;
+        await new Promise((r) => setTimeout(r, 250));
+      }
       const relayerAfter = await chainClient.getBalance({ address: RELAYER_ADDR });
       assert.equal(recipientAfter, parseEther('1') - quotedFeeWei);
       assert.ok(relayerAfter > relayerBefore, 'Relayer must earn positive net fee after gas');
 
+      // If older relayer returned 404 fallback, also verify manual "Verify on-chain" button upgrades to Confirmed!
+      const verifyBtn = page.getByRole('button', { name: 'Verify on-chain' });
+      if (await verifyBtn.isVisible()) {
+        await verifyBtn.click();
+        await page.getByText('Withdrawal Confirmed On-Chain').waitFor({ timeout: 15_000 });
+        await page.getByText(/0 direct receipt RPC calls/i).waitFor({ timeout: 3000 });
+        assert.equal(rpcTracker.getReceiptOrTxCalls(rpcTracker.sinceMark()).length, 0);
+      }
+
       const allRelayerLogs = relayerLogs.join('\n').toLowerCase();
       assert.equal(allRelayerLogs.includes(freshRecipient1.toLowerCase()), false);
 
-      return `Fetch Quote + base-URL normalize + WASM 120,756 B + POST /relay settled in ${totalMs}ms; 0 receipt RPCs (R2-02); recipient=+${formatEther(recipientAfter)} ETH`;
+      return `Fetch Quote + WASM 120,756 B + POST /relay + /job/:txHash settled in ${totalMs}ms; 0 receipt RPCs, 0 post-relay RPC burst (OPUS-03); recipient=+${formatEther(recipientAfter)} ETH`;
+    });
+
+    await runCheck('T3.5b', 'OPUS-05 (Head Root Mismatch Warning) & OPUS-08 (No Unquantized Fee Fallback)', async () => {
+      const fakeStaleRoot = '0x' + 'ab'.repeat(32);
+      const mockRelayerOrigin = 'https://mock-relayer.example.org';
+      let quoteScenario = 'mismatch_and_floor';
+
+      await page.route(`${mockRelayerOrigin}/status`, async (route) => {
+        const minFeeWei =
+          quoteScenario === 'mismatch_and_floor'
+            ? parseEther('0.999').toString() // buffered = 1.04895 > 1 ETH -> floors cleanly to 0.999 ETH on 0.001 grid!
+            : parseEther('0.9995').toString(); // buffered > 1 ETH AND floor 0.999 < minFeeWei -> must REFUSE (no unquantized fallback)!
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            status: 'ok',
+            chainId: CHAIN_ID,
+            relayerAddress: RELAYER_ADDR,
+            healthy: true,
+            relayerFeeBps: 50,
+            pools: [
+              {
+                address: deployed.pools['1'],
+                denominationWei: parseEther('1').toString(),
+                minFeeWei,
+                expectedProofBytes: 120756,
+                relayable: true,
+                latestRoot: fakeStaleRoot,
+              },
+            ],
+          }),
+        });
+      });
+
+      const details = page.locator('details', { hasText: 'Relayer / Advanced' });
+      if ((await details.getAttribute('open')) === null) {
+        await details.locator('summary').click();
+      }
+      await page.locator('#zc-relayer-url').fill(mockRelayerOrigin);
+      await page.getByRole('button', { name: 'Fetch Quote' }).click();
+
+      // OPUS-05: Mismatched latestRoot must trigger explicit head root warning!
+      await page.getByText(/Head root mismatch:/i).waitFor({ timeout: 5000 });
+      // OPUS-08: Floor-to-step grid produces exact 0.999 ETH (on 0.001 grid, never unquantized exact-wei)
+      assert.equal(await page.locator('#zc-fee-input').inputValue(), '0.999');
+
+      // Now test impossible grid floor (minFeeWei = 0.9995 ETH -> must NOT fill 0.9995, must show error!)
+      quoteScenario = 'refuse_unquantized';
+      await page.locator('#zc-fee-input').fill('0');
+      await page.getByRole('button', { name: 'Fetch Quote' }).click();
+      await page
+        .getByText(/Current gas exceeds pool denomination; try a larger pool or lower gas/i)
+        .waitFor({ timeout: 5000 });
+      assert.equal(
+        await page.locator('#zc-fee-input').inputValue(),
+        '0',
+        'OPUS-08 VIOLATION: Must never fall back to unquantized exact-wei fee',
+      );
+
+      await page.unroute(`${mockRelayerOrigin}/status`);
+      await page.locator('#zc-relayer-url').fill(relayerBaseUrl);
+      return 'OPUS-05 head-root mismatch warning + OPUS-08 quantized floor & unquantized refusal verified';
     });
 
     await runCheck('T3.6', 'Re-pasting just-spent note after reload flags Spent locally (0 nullifier RPCs)', async () => {
@@ -1405,7 +1589,7 @@ async function main() {
       const ePage = await eipCtx.newPage();
 
       await ePage.addInitScript((ovJson) => {
-        window.localStorage.setItem('zerocurve.deployments.v3', ovJson);
+        window.localStorage.setItem('zerocurve.deployments.v4', ovJson);
         window.__passiveEthAccountsCalls = 0;
 
         const makeProvider = (addr) => ({
@@ -1454,7 +1638,7 @@ async function main() {
       const bPage = await bCtx.newPage();
 
       await bPage.addInitScript((ovJson) => {
-        window.localStorage.setItem('zerocurve.deployments.v3', ovJson);
+        window.localStorage.setItem('zerocurve.deployments.v4', ovJson);
       }, JSON.stringify(anvilOverrides));
 
       // Intercept eth_getLogs for the 1 ETH pool (which has 2 deposits on-chain) and return [] (truncated RPC attack!)

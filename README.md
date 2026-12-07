@@ -56,6 +56,8 @@ Deployed on **Ethereum Sepolia (`chainId = 11155111`)** at blocks `12285790`–`
 - **Litepaper (Plain English, 2–3 min read):** [docs/paper/ZEROCURVE_LITEPAPER.md](./docs/paper/ZEROCURVE_LITEPAPER.md)
 - **Whitepaper (Math, Proofs & Benchmarks):** [docs/paper/ZEROCURVE_PAPER.md](./docs/paper/ZEROCURVE_PAPER.md)
 - **Cryptographic Specification:** [SPEC-ZK.md](./SPEC-ZK.md)
+- **Independent Second-Model Audit (`OPUS-01..OPUS-14`):** [docs/audits/OPUS_INDEPENDENT_AUDIT.md](./docs/audits/OPUS_INDEPENDENT_AUDIT.md)
+- **Consolidated External Auditor Handoff Dossier:** [docs/audits/AUDITOR_HANDOFF_REDTEAM_DOSSIER.md](./docs/audits/AUDITOR_HANDOFF_REDTEAM_DOSSIER.md)
 - **Live Ethereum Sepolia Verification (`5/7/34/20`):** [docs/audits/SEPOLIA_LIVE_VERIFICATION.md](./docs/audits/SEPOLIA_LIVE_VERIFICATION.md)
 - **Round 3 Deep Adversarial Security & Privacy-Parity Audit (`100 ETH` pool, ring buffer, `R3-01..R3-07`):** [docs/audits/ROUND3_ADVERSARIAL_PRIVACY_AUDIT.md](./docs/audits/ROUND3_ADVERSARIAL_PRIVACY_AUDIT.md)
 - **Round 2 Red-Team, Blue-Team & UI/UX Audits:** [REDTEAM_ROUND2.md](./docs/audits/REDTEAM_ROUND2.md) · [BLUETEAM_AUDIT.md](./docs/audits/BLUETEAM_AUDIT.md) · [UI_UX_AUDIT.md](./docs/audits/UI_UX_AUDIT.md)
@@ -105,7 +107,7 @@ zerocurve-eth/
 
 ## Live `5/7/34/20` Benchmarks & Verification Summary
 
-Canonical L1-P2P Alpha default profile (`Deploy.s.sol` & live Sepolia): `logTraceLen=10` ($N=1024$), `logBlowup=5` ($\rho = 1/32$), `friRounds=7` (`finalPoly=8`), `friQueries=34`, `friPowBits=20` (**`105.0b`** proven Johnson query+PoW / **`111.6b`** conjectured union bound / **`69.5b`** strict BCIKS20).
+Canonical L1-P2P Alpha default profile (`Deploy.s.sol` & live Sepolia): `logTraceLen=10` ($N=1024$), `logBlowup=5` ($\rho = 1/32$), `friRounds=7` (`finalPoly=8`), `friQueries=34`, `friPowBits=20` (**`~69.5 bits`** complete proven BCIKS20 soundness on $\mathbb{F}_{p^4}$ · `105.0 bits` query+PoW Johnson component · `111.6 bits` conjectured; $\mathbb{F}_{p^5}$/$\mathbb{F}_{p^6}$ for $\ge 100$b proven total soundness required before Mainnet; 248-bit Poseidon2 digests provide `~2^124` classical / `~2^83` quantum BHT collision & preimage bounds).
 
 | Metric | Measured Result (`v0.1.1-alpha`, `5/7/34/20`) |
 | --- | --- |
@@ -209,7 +211,7 @@ forge script script/Deploy.s.sol:Deploy \
 | `VERIFIER_LOG_TRACE_LEN` | `10` | `log2(N)` execution trace height (`N = 1024`). |
 | `VERIFIER_LOG_BLOWUP` | `5` | `log2(rate^-1)` LDE blowup factor (`32x`, rate `1/32`). |
 | `VERIFIER_FRI_ROUNDS` | `7` | Number of radix-2 FRI folding rounds (`finalPolyLen = 8`). |
-| `VERIFIER_FRI_QUERIES` | `34` | Number of FRI query openings (`105.0b` proven Johnson q+PoW / `111.6b` conj, `120,756 B` proof `< 128 KiB` L1 P2P cap). |
+| `VERIFIER_FRI_QUERIES` | `34` | Number of FRI query openings (`~69.5b` complete proven BCIKS20 on $\mathbb{F}_{p^4}$; `105.0b` query+PoW Johnson component; `111.6b` conj; `120,756 B` proof `< 128 KiB` L1 P2P cap). |
 | `VERIFIER_FRI_POW_BITS` | `20` | PoW grinding bits checked before sampling FRI queries. |
 | `VERIFIER_DIGEST_BYTES` | `32` | Keccak-256 Merkle digest width in bytes (strictly `32`). |
 | `VERIFIER_DOMAIN_SHIFT` | `3` | KoalaBear coset shift generator (`KoalaBear.W`, disjoint from LDE subgroup). |

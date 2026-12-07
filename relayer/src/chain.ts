@@ -1,6 +1,7 @@
 import {
   BaseError,
   ContractFunctionRevertedError,
+  TransactionNotFoundError,
   createPublicClient,
   createWalletClient,
   defineChain,
@@ -63,6 +64,13 @@ export interface RootFreshnessResult {
 
 export interface TxReceiptOutcome {
   status: 'success' | 'reverted';
+  blockNumber?: bigint;
+}
+
+export interface PendingTxLookup {
+  found: boolean;
+  nonce?: number;
+  blockNumber?: bigint | null;
 }
 
 export interface RelayerChainClient {
@@ -72,6 +80,7 @@ export interface RelayerChainClient {
   init(): Promise<void>;
   getGasPrices(): Promise<GasPriceSnapshot>;
   getRelayerBalance(): Promise<bigint>;
+  getLastRoot(poolAddress: Address): Promise<Hex>;
   getAddressCode(address: Address): Promise<Hex>;
   isNullifierSpent(poolAddress: Address, nullifierHash: Hex): Promise<boolean>;
   checkRootFreshness(
@@ -83,6 +92,7 @@ export interface RelayerChainClient {
   estimateWithdrawGas(req: ValidatedRelayRequest): Promise<bigint>;
   getPendingNonce(): Promise<number>;
   getLatestNonce(): Promise<number>;
+  getTransactionByHash(txHash: Hex): Promise<PendingTxLookup>;
   broadcastWithdraw(req: ValidatedRelayRequest, params: BroadcastParams): Promise<Hex>;
   waitForReceipt(txHash: Hex, timeoutMs: number): Promise<TxReceiptOutcome | null>;
 }
@@ -275,6 +285,14 @@ export function createViemChainClient(config: RelayerConfig): RelayerChainClient
       return basePublicClient.getBalance({ address: account.address });
     },
 
+    async getLastRoot(poolAddress: Address): Promise<Hex> {
+      return basePublicClient.readContract({
+        address: poolAddress,
+        abi: STARK_POOL_ABI,
+        functionName: 'getLastRoot',
+      });
+    },
+
     async getAddressCode(address: Address): Promise<Hex> {
       const code = await basePublicClient.getCode({ address });
       return code && code !== '0x' ? code : '0x';
@@ -401,6 +419,29 @@ export function createViemChainClient(config: RelayerConfig): RelayerChainClient
       });
     },
 
+    async getTransactionByHash(txHash: Hex): Promise<PendingTxLookup> {
+      try {
+        const tx = await basePublicClient.getTransaction({ hash: txHash });
+        return {
+          found: true,
+          nonce: tx.nonce,
+          blockNumber: tx.blockNumber,
+        };
+      } catch (err) {
+        if (
+          err instanceof BaseError &&
+          err.walk(
+            (e) =>
+              e instanceof TransactionNotFoundError ||
+              (e instanceof Error && e.name === 'TransactionNotFoundError'),
+          )
+        ) {
+          return { found: false };
+        }
+        throw err;
+      }
+    },
+
     async broadcastWithdraw(
       req: ValidatedRelayRequest,
       params: BroadcastParams,
@@ -435,6 +476,7 @@ export function createViemChainClient(config: RelayerConfig): RelayerChainClient
         });
         return {
           status: receipt.status === 'success' ? 'success' : 'reverted',
+          blockNumber: receipt.blockNumber,
         };
       } catch {
         return null;

@@ -100,6 +100,7 @@ Returns relayer health, bound relayer address, supported pools, and live minimum
       "denominationWei": "1000000000000000000",
       "verifierAddress": "0x...",
       "expectedProofBytes": 120756,
+      "latestRoot": "0x...",
       "estimatedGas": "8200000",
       "gasLimit": "9430000",
       "estimatedGasCostWei": "20746000000000000",
@@ -110,7 +111,8 @@ Returns relayer health, bound relayer address, supported pools, and live minimum
   ],
   "endpoints": {
     "status": "/status",
-    "relay": "/relay"
+    "relay": "/relay",
+    "job": "/job/{txHash}"
   },
   "privacy": {
     "zeroIpLogging": true,
@@ -118,6 +120,20 @@ Returns relayer health, bound relayer address, supported pools, and live minimum
   }
 }
 ```
+
+### `GET /job/{txHash}`
+
+Returns ephemeral, zero-DB confirmation status strictly for transactions broadcast by this relayer (bounded in-memory FIFO cache, 30-minute TTL, zero IP or txHash logging):
+
+```json
+{
+  "txHash": "0x...",
+  "status": "pending",
+  "blockNumber": "1234567"
+}
+```
+
+`status` is one of `"pending"`, `"confirmed"`, `"reverted"`, or `"unknown"` (`blockNumber` is included once mined when available).
 
 ### `POST /relay` (alias: `POST /v1/withdraw`)
 
@@ -216,6 +232,7 @@ relayer.example.org {
 | `STATUS_RATE_LIMIT_GLOBAL_MAX` | No | `120` | Global `/status` requests per rate-limit window |
 | `STATUS_RATE_LIMIT_PER_CLIENT_MAX` | No | `30` | Per-connection `/status` bucket per window (`0` disables) |
 | `TRUST_PROXY` | No | `false` | Only trust `X-Forwarded-For` for ephemeral HMAC bucketing when `true` (never logged) |
+| `TRUST_PROXY_HOPS` | No | `1` | Number of trusted reverse-proxy hops appended to `X-Forwarded-For` (selects rightmost untrusted hop) |
 | `RPC_TIMEOUT_MS` | No | `12000` | Per-call upstream RPC timeout in milliseconds |
 | `TX_CONFIRM_TIMEOUT_MS` | No | `120000` | Background receipt confirmation timeout (ms) before nonce reconciliation & quarantine |
 | `NONCE_STALE_MS` | No | `60000` | Staleness window (ms) to reclaim dropped/evicted mempool nonces safely |

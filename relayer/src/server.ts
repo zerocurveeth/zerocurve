@@ -1,5 +1,6 @@
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import type { Hex } from 'viem';
 import {
   DEFAULT_PROOF_BYTES,
   MAX_L1_P2P_TX_BYTES,
@@ -16,8 +17,12 @@ import {
   marginedBaselineGasForProofBytes,
 } from './fees.js';
 import type { PrivacyLogger } from './logger.js';
-import { EphemeralNullifierGuard, NonceQueue } from './queue.js';
-import { PrivacyRateLimiter } from './rateLimit.js';
+import {
+  EphemeralNullifierGuard,
+  EphemeralRecipientGuard,
+  NonceQueue,
+} from './queue.js';
+import { normalizeClientIpForBucket, PrivacyRateLimiter } from './rateLimit.js';
 import { validateRelayPayload } from './validation.js';
 
 export interface RelayerServerDeps {
@@ -25,9 +30,11 @@ export interface RelayerServerDeps {
   chain: RelayerChainClient;
   logger: PrivacyLogger;
   rateLimiter?: PrivacyRateLimiter;
+  malformedRateLimiter?: PrivacyRateLimiter;
   statusRateLimiter?: PrivacyRateLimiter;
   nonceQueue?: NonceQueue;
   nullifierGuard?: EphemeralNullifierGuard;
+  recipientGuard?: EphemeralRecipientGuard;
   now?: () => number;
 }
 
@@ -41,6 +48,16 @@ interface CachedStatusSnapshot {
   fetchedAt: number;
   body: Record<string, unknown>;
 }
+
+interface RecentJobRecord {
+  status: 'pending' | 'confirmed' | 'reverted';
+  blockNumber: string | null;
+  updatedAt: number;
+}
+
+const TX_HASH_HEX_RE = /^0x[0-9a-fA-F]{64}$/;
+const MAX_RECENT_JOBS = 2_048;
+const RECENT_JOB_TTL_MS = 30 * 60 * 1_000;
 
 class BodyTooLargeError extends Error {
   constructor() {
@@ -65,24 +82,36 @@ function resolveCorsOrigin(
 }
 
 /**
- * Derive an ephemeral rate-limit key without ever storing or logging raw IP addresses (R2-06).
- * Only honors `X-Forwarded-For` when `trustProxy` is explicitly enabled behind a trusted proxy.
+ * Derive an ephemeral rate-limit key without ever storing or logging raw IP addresses (R2-06 / OPUS-02).
+ * Only honors `X-Forwarded-For` when `trustProxy` is explicitly enabled behind trusted reverse proxy hop(s),
+ * reading the rightmost untrusted hop (`parts[max(0, len - trustProxyHops)]`) rather than the spoofable
+ * leftmost value, and normalizing IPv4-mapped IPv6 and pure IPv6 `/64` prefixes.
  */
 export function extractEphemeralClientKey(
   req: IncomingMessage,
   trustProxy: boolean,
+  trustProxyHops = 1,
 ): string | undefined {
   if (trustProxy) {
     const xff = req.headers['x-forwarded-for'];
-    const raw = Array.isArray(xff) ? xff[0] : xff;
+    const raw = Array.isArray(xff) ? xff.join(',') : xff;
     if (typeof raw === 'string') {
-      const first = raw.split(',')[0]?.trim();
-      if (first && first.length <= 64) {
-        return first;
+      const parts = raw
+        .split(',')
+        .map((part) => part.trim())
+        .filter((part) => part.length > 0);
+      if (parts.length > 0) {
+        const hops = Math.max(1, Math.floor(trustProxyHops));
+        const idx = Math.max(0, parts.length - hops);
+        const selected = parts[idx];
+        if (selected && selected.length <= 64) {
+          return normalizeClientIpForBucket(selected);
+        }
       }
     }
   }
-  return req.socket.remoteAddress ?? undefined;
+  const remote = req.socket.remoteAddress;
+  return remote ? normalizeClientIpForBucket(remote) : undefined;
 }
 
 function applySecurityAndCorsHeaders(
@@ -212,6 +241,17 @@ export function createRelayerServer(deps: RelayerServerDeps): RelayerServerHandl
       now: nowFn,
     });
 
+  // OPUS-02: Separate generous cheap HTTP-abuse limiter applied before body parsing so
+  // malformed junk floods cannot consume the strict `/relay` RPC/simulation quota for honest users.
+  const malformedRateLimiter =
+    deps.malformedRateLimiter ??
+    new PrivacyRateLimiter({
+      windowMs: config.rateLimitWindowMs,
+      globalMax: Math.max(config.rateLimitGlobalMax * 10, 600),
+      perClientMax: config.rateLimitPerClientMax > 0 ? config.rateLimitPerClientMax * 4 : 0,
+      now: nowFn,
+    });
+
   const statusRateLimiter =
     deps.statusRateLimiter ??
     new PrivacyRateLimiter({
@@ -229,6 +269,38 @@ export function createRelayerServer(deps: RelayerServerDeps): RelayerServerHandl
     });
 
   const nullifierGuard = deps.nullifierGuard ?? new EphemeralNullifierGuard({ now: nowFn });
+  const recipientGuard = deps.recipientGuard ?? new EphemeralRecipientGuard({ now: nowFn });
+
+  // OPUS-03: Ephemeral FIFO-bounded in-memory map of txHashes broadcast ONLY by this relayer
+  const recentJobs = new Map<Hex, RecentJobRecord>();
+
+  const pruneExpiredJobs = (now: number): void => {
+    for (const [hash, entry] of recentJobs) {
+      if (now - entry.updatedAt >= RECENT_JOB_TTL_MS) {
+        recentJobs.delete(hash);
+      }
+    }
+  };
+
+  const recordJobStatus = (
+    txHash: Hex,
+    status: 'pending' | 'confirmed' | 'reverted',
+    blockNumber: string | null,
+  ): void => {
+    const key = txHash.toLowerCase() as Hex;
+    const now = nowFn();
+    if (!recentJobs.has(key) && recentJobs.size >= MAX_RECENT_JOBS) {
+      pruneExpiredJobs(now);
+      if (recentJobs.size >= MAX_RECENT_JOBS) {
+        const oldestKey = recentJobs.keys().next().value;
+        if (oldestKey !== undefined) {
+          recentJobs.delete(oldestKey);
+        }
+      }
+    }
+    recentJobs.delete(key);
+    recentJobs.set(key, { status, blockNumber, updatedAt: now });
+  };
 
   let statusCache: CachedStatusSnapshot | null = null;
   let statusInFlight: Promise<Record<string, unknown>> | null = null;
@@ -236,12 +308,14 @@ export function createRelayerServer(deps: RelayerServerDeps): RelayerServerHandl
   const activeBackgroundTasks = new Set<Promise<void>>();
 
   const buildFreshStatusPayload = async (): Promise<Record<string, unknown>> => {
-    const [gasPrices, balanceWei] = await Promise.all([
+    const poolList = Array.from(chain.allowedPools.values());
+    const [gasPrices, balanceWei, latestRoots] = await Promise.all([
       chain.getGasPrices(),
       chain.getRelayerBalance(),
+      Promise.all(poolList.map((pool) => chain.getLastRoot(pool.address))),
     ]);
 
-    const pools = Array.from(chain.allowedPools.values()).map((pool) => {
+    const pools = poolList.map((pool, idx) => {
       const baselineGas = baselineGasForProofBytes(
         pool.expectedProofBytes,
         config.estimatedWithdrawGasOverride,
@@ -265,6 +339,7 @@ export function createRelayerServer(deps: RelayerServerDeps): RelayerServerHandl
         denominationWei: pool.denominationWei.toString(),
         verifierAddress: pool.verifierAddress,
         expectedProofBytes: pool.expectedProofBytes,
+        latestRoot: latestRoots[idx],
         estimatedGas: baselineGas.toString(),
         gasLimit: quotedGasLimit.toString(),
         estimatedGasCostWei: quote.estimatedGasCostWei.toString(),
@@ -302,6 +377,7 @@ export function createRelayerServer(deps: RelayerServerDeps): RelayerServerHandl
       endpoints: {
         status: '/status',
         relay: '/relay',
+        job: '/job/{txHash}',
       },
       privacy: {
         zeroIpLogging: true,
@@ -337,26 +413,40 @@ export function createRelayerServer(deps: RelayerServerDeps): RelayerServerHandl
   };
 
   const trackBroadcastConfirmation = (
-    txHash: `0x${string}`,
+    txHash: Hex,
     nonce: number,
     poolAddress: string,
     nullifierHash: string,
+    recipient: string,
   ): void => {
+    recordJobStatus(txHash, 'pending', null);
+
     const task = (async () => {
       try {
         const outcome = await chain.waitForReceipt(txHash, config.txConfirmTimeoutMs);
         if (isClosing) return;
 
         if (outcome?.status === 'success') {
+          recordJobStatus(
+            txHash,
+            'confirmed',
+            outcome.blockNumber !== undefined ? outcome.blockNumber.toString() : null,
+          );
           nonceQueue.markConfirmed(nonce);
           nullifierGuard.markConfirmed(poolAddress, nullifierHash, config.failedNullifierTtlMs);
           return;
         }
 
         if (outcome?.status === 'reverted') {
+          recordJobStatus(
+            txHash,
+            'reverted',
+            outcome.blockNumber !== undefined ? outcome.blockNumber.toString() : null,
+          );
           nonceQueue.markConfirmed(nonce);
-          // R2-01: Quarantine reverted nullifier to prevent repeated zero-cost relayer ETH drain
+          // R2-01 / OPUS-01: Quarantine BOTH nullifier and recipient HMAC to prevent repeated relayer ETH drain
           nullifierGuard.quarantine(poolAddress, nullifierHash, config.failedNullifierTtlMs);
+          recipientGuard.quarantine(recipient, config.failedNullifierTtlMs);
           logger.warn('relay_tx_reverted', {
             poolAddress,
             reason: 'onchain_revert_quarantined',
@@ -364,15 +454,17 @@ export function createRelayerServer(deps: RelayerServerDeps): RelayerServerHandl
           return;
         }
 
-        // Timed out without confirmation: reconcile nonce safely against pending/latest & quarantine nullifier (B-02 / R2-05)
+        // Timed out without confirmation: verify txHash presence before reclaiming nonce (B-02 / R2-05 / OPUS-09)
         try {
           const [pending, latest] = await Promise.all([
             chain.getPendingNonce(),
             chain.getLatestNonce(),
           ]);
-          nonceQueue.markTimedOut(nonce, pending, latest);
+          await nonceQueue.markTimedOutSafe(nonce, txHash, pending, latest, (hash) =>
+            chain.getTransactionByHash(hash),
+          );
         } catch {
-          // Next submission will reconcile against RPC pending/latest via nonceStaleMs
+          // Next submission will reconcile safely via resolveNextNonceSafe
         }
         nullifierGuard.quarantine(poolAddress, nullifierHash, config.failedNullifierTtlMs);
         logger.warn('relay_tx_unconfirmed', {
@@ -397,7 +489,7 @@ export function createRelayerServer(deps: RelayerServerDeps): RelayerServerHandl
   const handleStatus = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const ephemeralClientKey =
       config.statusRateLimitPerClientMax > 0
-        ? extractEphemeralClientKey(req, config.trustProxy)
+        ? extractEphemeralClientKey(req, config.trustProxy, config.trustProxyHops)
         : undefined;
     const rateDecision = statusRateLimiter.consume(ephemeralClientKey);
     if (!rateDecision.allowed) {
@@ -424,6 +516,59 @@ export function createRelayerServer(deps: RelayerServerDeps): RelayerServerHandl
     }
   };
 
+  const handleJobStatus = (
+    req: IncomingMessage,
+    res: ServerResponse,
+    rawTxHash: string,
+  ): void => {
+    const ephemeralClientKey =
+      config.statusRateLimitPerClientMax > 0
+        ? extractEphemeralClientKey(req, config.trustProxy, config.trustProxyHops)
+        : undefined;
+    const rateDecision = statusRateLimiter.consume(ephemeralClientKey);
+    if (!rateDecision.allowed) {
+      logger.warn('job_status_rejected', { statusCode: 429, reason: 'rate_limited' });
+      sendJson(
+        req,
+        res,
+        config.corsOrigins,
+        429,
+        { error: 'Status rate limit exceeded; please retry shortly' },
+        { 'Retry-After': String(rateDecision.retryAfterSeconds) },
+      );
+      return;
+    }
+
+    if (!TX_HASH_HEX_RE.test(rawTxHash)) {
+      sendJson(req, res, config.corsOrigins, 400, {
+        error: 'Invalid transaction hash; expected 32-byte 0x-prefixed hex',
+      });
+      return;
+    }
+
+    const normalizedHash = rawTxHash.toLowerCase() as Hex;
+    const entry = recentJobs.get(normalizedHash);
+    if (!entry || nowFn() - entry.updatedAt >= RECENT_JOB_TTL_MS) {
+      if (entry) {
+        recentJobs.delete(normalizedHash);
+      }
+      sendJson(req, res, config.corsOrigins, 200, {
+        txHash: normalizedHash,
+        status: 'unknown',
+      });
+      return;
+    }
+
+    const body: Record<string, unknown> = {
+      txHash: normalizedHash,
+      status: entry.status,
+    };
+    if (entry.blockNumber !== null) {
+      body.blockNumber = entry.blockNumber;
+    }
+    sendJson(req, res, config.corsOrigins, 200, body);
+  };
+
   const handleRelay = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     if (isClosing) {
       sendJson(req, res, config.corsOrigins, 503, {
@@ -432,21 +577,24 @@ export function createRelayerServer(deps: RelayerServerDeps): RelayerServerHandl
       return;
     }
 
-    // Ephemeral rate-limit key: hashed under a rotating random salt, never stored or logged.
+    // Ephemeral rate-limit key: normalized & hashed under a rotating random salt, never stored or logged.
     const ephemeralSocketKey =
       config.rateLimitPerClientMax > 0
-        ? extractEphemeralClientKey(req, config.trustProxy)
+        ? extractEphemeralClientKey(req, config.trustProxy, config.trustProxyHops)
         : undefined;
-    const rateDecision = rateLimiter.consume(ephemeralSocketKey);
-    if (!rateDecision.allowed) {
-      logger.warn('relay_rejected', { statusCode: 429, reason: 'rate_limited' });
+
+    // OPUS-02: Cheap pre-parse HTTP-abuse bucket (4x per-client, 10x global) protects body parsing
+    // without letting malformed junk floods exhaust the strict `/relay` RPC/simulation quota.
+    const preParseDecision = malformedRateLimiter.consume(ephemeralSocketKey);
+    if (!preParseDecision.allowed) {
+      logger.warn('relay_rejected', { statusCode: 429, reason: 'rate_limited_preparse' });
       sendJson(
         req,
         res,
         config.corsOrigins,
         429,
         { error: 'Rate limit exceeded; please retry shortly' },
-        { 'Retry-After': String(rateDecision.retryAfterSeconds) },
+        { 'Retry-After': String(preParseDecision.retryAfterSeconds) },
       );
       return;
     }
@@ -478,7 +626,7 @@ export function createRelayerServer(deps: RelayerServerDeps): RelayerServerHandl
       return;
     }
 
-    // 1. Strict schema, pool allowlist, relayer binding, proof length & calldata check (0 RPC calls, R2-06)
+    // 1. Strict schema, pool allowlist, relayer binding, proof length & calldata check (0 RPC calls, R2-06 / OPUS-02)
     const validated = validateRelayPayload(rawBody, {
       chainId: chain.chainId,
       relayerAddress: chain.relayerAddress,
@@ -490,6 +638,52 @@ export function createRelayerServer(deps: RelayerServerDeps): RelayerServerHandl
       return;
     }
     const relayReq = validated.data;
+
+    // 1b. Zero-RPC static fee floor check BEFORE consuming strict `/relay` rate-limit quota (OPUS-02)
+    const staticServiceFeeWei =
+      (relayReq.pool.denominationWei * BigInt(config.relayerFeeBps)) / 10_000n;
+    const staticMinFeeWei =
+      staticServiceFeeWei > config.minFeeWei ? staticServiceFeeWei : config.minFeeWei;
+    if (relayReq.feeWei < staticMinFeeWei) {
+      logger.warn('relay_rejected', {
+        statusCode: 400,
+        reason: 'underpaid_fee_static',
+        poolAddress: relayReq.poolAddress,
+      });
+      sendJson(req, res, config.corsOrigins, 400, {
+        error: `Relayer fee too low: minimum required is ${staticMinFeeWei.toString()} wei`,
+        minFeeWei: staticMinFeeWei.toString(),
+      });
+      return;
+    }
+
+    // 1c. OPUS-01: Ephemeral HMAC-keyed per-recipient quarantine check BEFORE any RPC calls or strict quota
+    if (recipientGuard.isQuarantined(relayReq.recipient)) {
+      logger.warn('relay_rejected', {
+        statusCode: 400,
+        reason: 'recipient_quarantined',
+        poolAddress: relayReq.poolAddress,
+      });
+      sendJson(req, res, config.corsOrigins, 400, {
+        error: 'Recipient temporarily quarantined after a prior failed or reverted relay',
+      });
+      return;
+    }
+
+    // 1d. Strict `/relay` RPC/simulation rate limiter (only charged after all zero-RPC validation passes, OPUS-02)
+    const rateDecision = rateLimiter.consume(ephemeralSocketKey);
+    if (!rateDecision.allowed) {
+      logger.warn('relay_rejected', { statusCode: 429, reason: 'rate_limited' });
+      sendJson(
+        req,
+        res,
+        config.corsOrigins,
+        429,
+        { error: 'Rate limit exceeded; please retry shortly' },
+        { 'Retry-After': String(rateDecision.retryAfterSeconds) },
+      );
+      return;
+    }
 
     // 2. Ephemeral nullifier guard check BEFORE any RPC calls (blocks in-flight, spent, or quarantined replays)
     const acquired = nullifierGuard.tryAcquire(
@@ -759,6 +953,7 @@ export function createRelayerServer(deps: RelayerServerDeps): RelayerServerHandl
         let rootFreshness: { known: boolean; fresh: boolean };
         let rpcPendingNonce: number;
         let rpcLatestNonce: number;
+        let freshRecipientCode: Hex = '0x';
 
         try {
           [
@@ -768,6 +963,7 @@ export function createRelayerServer(deps: RelayerServerDeps): RelayerServerHandl
             rootFreshness,
             rpcPendingNonce,
             rpcLatestNonce,
+            freshRecipientCode,
           ] = await Promise.all([
             chain.getGasPrices(),
             chain.getRelayerBalance(),
@@ -779,6 +975,9 @@ export function createRelayerServer(deps: RelayerServerDeps): RelayerServerHandl
             ),
             chain.getPendingNonce(),
             chain.getLatestNonce(),
+            !config.allowContractRecipients
+              ? chain.getAddressCode(relayReq.recipient)
+              : Promise.resolve('0x' as Hex),
           ]);
         } catch {
           return {
@@ -786,6 +985,18 @@ export function createRelayerServer(deps: RelayerServerDeps): RelayerServerHandl
             statusCode: 503 as const,
             reason: 'pre_broadcast_rpc_error',
             error: 'Upstream RPC error while preparing transaction broadcast',
+          };
+        }
+
+        // OPUS-01: Re-check eth_getCode(recipient) inside the serialized broadcast slot right before
+        // signing to close the pre-simulation -> broadcast TOCTOU window (CREATE2 / EIP-7702).
+        if (!config.allowContractRecipients && freshRecipientCode !== '0x') {
+          return {
+            ok: false as const,
+            statusCode: 400 as const,
+            reason: 'contract_recipient_rejected',
+            error:
+              'Contract recipients and delegated EOAs are rejected by default (EOA recipient required)',
           };
         }
 
@@ -852,7 +1063,12 @@ export function createRelayerServer(deps: RelayerServerDeps): RelayerServerHandl
           };
         }
 
-        const nonce = nonceQueue.resolveNextNonce(rpcPendingNonce, rpcLatestNonce);
+        // OPUS-09: Verify any tracked pending txHash via eth_getTransactionByHash before reusing a stale nonce
+        const nonce = await nonceQueue.resolveNextNonceSafe(
+          rpcPendingNonce,
+          rpcLatestNonce,
+          (hash) => chain.getTransactionByHash(hash),
+        );
 
         try {
           const txHash = await chain.broadcastWithdraw(relayReq, {
@@ -872,10 +1088,9 @@ export function createRelayerServer(deps: RelayerServerDeps): RelayerServerHandl
           );
           return { ok: true as const, txHash, nonce };
         } catch {
-          // R2-05 / R3-01: Safely reconcile against RPC pending/latest rather than blind resetNonce(),
-          // and hold the nullifier lock if the upstream node already accepted our nonce or its state is ambiguous
-          // (prevents duplicate on-chain broadcasts after an RPC timeout on eth_sendRawTransaction).
-          let ambiguousOrAccepted = true;
+          // R2-05 / R3-01 / OPUS-01 / OPUS-09: Safely reconcile against RPC pending/latest & txHash presence,
+          // and quarantine BOTH the nullifier (unless already accepted as in_flight) AND the recipient HMAC
+          // so post-simulation broadcast failures cannot be abused to loop relayer spending.
           try {
             const [postPending, postLatest] = await Promise.all([
               chain.getPendingNonce(),
@@ -892,21 +1107,24 @@ export function createRelayerServer(deps: RelayerServerDeps): RelayerServerHandl
                 config.inFlightNullifierTtlMs,
               );
             } else {
-              ambiguousOrAccepted = false;
-              nonceQueue.reconcileAfterBroadcastError(postPending, postLatest);
+              await nonceQueue.reconcileAfterBroadcastErrorSafe(
+                postPending,
+                postLatest,
+                (hash) => chain.getTransactionByHash(hash),
+              );
             }
           } catch {
-            // Upstream nonce check failed too -> treat broadcast outcome as ambiguous and hold brief cooldown
-            ambiguousOrAccepted = true;
+            // Upstream nonce check failed too -> fall through to quarantine below
           }
-          if (ambiguousOrAccepted && !keepNullifierGuard) {
+          if (!keepNullifierGuard) {
             keepNullifierGuard = true;
             nullifierGuard.quarantine(
               relayReq.poolAddress,
               relayReq.nullifierHash,
-              Math.min(config.nonceStaleMs, config.failedNullifierTtlMs),
+              config.failedNullifierTtlMs,
             );
           }
+          recipientGuard.quarantine(relayReq.recipient, config.failedNullifierTtlMs);
           return {
             ok: false as const,
             statusCode: 502 as const,
@@ -940,6 +1158,7 @@ export function createRelayerServer(deps: RelayerServerDeps): RelayerServerHandl
         txResult.nonce,
         relayReq.poolAddress,
         relayReq.nullifierHash,
+        relayReq.recipient,
       );
 
       logger.info('relay_accepted', {
@@ -988,6 +1207,16 @@ export function createRelayerServer(deps: RelayerServerDeps): RelayerServerHandl
       return;
     }
 
+    if (pathname.startsWith('/job/')) {
+      if (method !== 'GET') {
+        sendJson(req, res, config.corsOrigins, 405, { error: 'Method not allowed; use GET' });
+        return;
+      }
+      const rawTxHash = pathname.slice('/job/'.length);
+      handleJobStatus(req, res, rawTxHash);
+      return;
+    }
+
     if (pathname === '/relay' || pathname === '/v1/withdraw') {
       if (method !== 'POST') {
         sendJson(req, res, config.corsOrigins, 405, { error: 'Method not allowed; use POST' });
@@ -1004,7 +1233,7 @@ export function createRelayerServer(deps: RelayerServerDeps): RelayerServerHandl
     }
 
     sendJson(req, res, config.corsOrigins, 404, {
-      error: 'Not found; available endpoints are GET /status and POST /relay',
+      error: 'Not found; available endpoints are GET /status, GET /job/{txHash}, and POST /relay',
     });
   });
 

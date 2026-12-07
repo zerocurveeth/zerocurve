@@ -47,7 +47,7 @@ export function SecurityPanel({
           <div className="flex justify-between gap-3">
             <dt className="text-[var(--zc-faint)]">Profiles</dt>
             <dd className="text-right text-[var(--zc-text-secondary)]">
-              5/7/34/20 (105b Johnson, &lt;128 KiB L1) · 3/8/50/20 (95b)
+              5/7/34/20 (~69.5b BCIKS20 · 105b Johnson q+PoW, &lt;128 KiB L1) · 3/8/50/20
             </dd>
           </div>
           <div className="flex justify-between gap-3">
@@ -108,8 +108,9 @@ export function SecurityPanel({
               <div className="flex justify-between gap-3">
                 <dt className="text-[var(--zc-faint)]">Soundness</dt>
                 <dd className="text-right font-medium text-[var(--zc-text)]">
-                  {poolState.verifierInfo.johnsonQuerySecurityBits.toFixed(0)}b Johnson ·{' '}
-                  {poolState.verifierInfo.conjecturedSecurityBits}b conj.
+                  ~{poolState.verifierInfo.logBlowup === 3 ? '76.5' : '69.5'}b BCIKS20 (𝔽
+                  <sub>p⁴</sub>) · {poolState.verifierInfo.johnsonQuerySecurityBits.toFixed(0)}b
+                  Johnson q+PoW · {poolState.verifierInfo.conjecturedSecurityBits}b conj.
                 </dd>
               </div>
             </>

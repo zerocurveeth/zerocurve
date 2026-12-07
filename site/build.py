@@ -36,6 +36,8 @@ SITE_DOC_MAP: Dict[str, str] = {
     "docs/THREAT_MODEL.md": "threat-model.html",
     "docs/ROADMAP.md": "roadmap.html",
     "docs/TESTNET_DEPLOY_PLAN.md": "roadmap.html#part-sepolia",
+    "docs/audits/OPUS_INDEPENDENT_AUDIT.md": "audits/opus-independent-audit.html",
+    "docs/audits/AUDITOR_HANDOFF_REDTEAM_DOSSIER.md": "audits/auditor-handoff-dossier.html",
     "docs/audits/SEPOLIA_LIVE_VERIFICATION.md": "audits/sepolia-live.html",
     "docs/audits/ROUND3_ADVERSARIAL_PRIVACY_AUDIT.md": "audits/round3-adversarial-privacy.html",
     "docs/audits/DEEP_FUZZ_REPORT.md": "audits/deep-fuzz.html",
@@ -906,7 +908,7 @@ def build_index_html() -> str:
         <span class="section-kicker">02 · Rationale</span>
         <h2>Why curve-free matters</h2>
         <p>
-          Tornado Cash's contracts are immutable and cannot be upgraded. They depend on BN254—now classically broken—and Baby Jubjub Pedersen commitments, which leak roughly 7× anonymity under discrete-log attacks (<a href="https://ethresear.ch/t/26329" target="_blank" rel="noopener noreferrer">ethresear.ch/t/26329</a>).
+          Tornado Cash's contracts are immutable and cannot be upgraded. They depend on BN254—the subject of the December 6, 2026 Ethereum Foundation BN254 security advisory following warnings on accelerating AI-assisted classical elliptic-curve cryptanalysis—and Baby Jubjub Pedersen commitments, which <a href="https://ethresear.ch/t/26329" target="_blank" rel="noopener noreferrer">ethresear.ch/t/26329</a> analyzes as suffering roughly 7× retroactive anonymity shrinkage under discrete-log (quantum) adversaries.
         </p>
         <p>
           ZeroCurve removes elliptic curves from every layer—commitments, Merkle tree, nullifiers, and on-chain proofs—relying only on hash functions (Poseidon2 + Keccak-256) and a raw L1 STARK verifier with no trusted setup and no admin keys.
@@ -946,7 +948,7 @@ def build_index_html() -> str:
               <tr>
                 <td>Post-quantum</td>
                 <td>Broken by Shor's algorithm</td>
-                <td class="zc-col">Hash-based (no curves; 𝔽<sub>p⁵</sub>/𝔽<sub>p⁶</sub> upgrade path)</td>
+                <td class="zc-col">Hash-based (~69.5b proven BCIKS20 on 𝔽<sub>p⁴</sub> in Alpha; ~2<sup>124</sup> cl. / ~2<sup>83</sup> q. digests; 𝔽<sub>p⁵</sub>/𝔽<sub>p⁶</sub> ≥100b proven upgrade before mainnet)</td>
               </tr>
               <tr>
                 <td>Proof size</td>
@@ -1083,6 +1085,20 @@ def build_audits_hub_html() -> str:
             </thead>
             <tbody>
               <tr>
+                <td><strong>Independent Second-Model Security, Crypto &amp; Privacy Audit</strong><br><code>OPUS_INDEPENDENT_AUDIT.md</code></td>
+                <td>Independent line-by-line review of Solidity/Yul (36 blocks), 186 AIR constraints, Rust/WASM ZK, relayer &amp; browser privacy (<code>OPUS-01..OPUS-14</code>); confirmed 0 Critical/High issues and Sepolia Alpha ship verdict.</td>
+                <td>0 Crit/High · 4 Med · 5 Low · 5 Info (<code>OPUS-03/04/05/06/08/10/12</code> fixed; <code>OPUS-01</code>/<code>06</code> Mainnet gates)</td>
+                <td><span class="tag tag-ok">Sepolia Alpha OK</span></td>
+                <td><a href="audits/opus-independent-audit.html">Read →</a></td>
+              </tr>
+              <tr>
+                <td><strong>Consolidated External Auditor Handoff Dossier</strong><br><code>AUDITOR_HANDOFF_REDTEAM_DOSSIER.md</code></td>
+                <td>Master unified registry of all audit rounds (<code>C-01..11</code>, <code>S-01..09</code>, <code>R2-01..10</code>, <code>B-01..17</code>, <code>UI-01..14</code>, <code>R3-01..08</code>, <code>OPUS-01..14</code>), high-ROI external auditor guide, and reproducible verification playbook.</td>
+                <td>Full 13-report lineage &amp; pre-mainnet gates synchronized</td>
+                <td><span class="tag tag-ok">Synchronized</span></td>
+                <td><a href="audits/auditor-handoff-dossier.html">Read →</a></td>
+              </tr>
+              <tr>
                 <td><strong>Live Ethereum Sepolia Verification (<code>5/7/34/20</code>)</strong><br><code>SEPOLIA_LIVE_VERIFICATION.md</code></td>
                 <td>128 KiB L1 DevP2P mempool discovery &amp; fix, 6/6 Sourcify <code>exact_match</code> contracts (incl. <code>100 ETH</code> pool <code>0x83943C91feD7c404227A4Af17451F9Cb22d93041</code>), live zero-log relayer (<code>relay-sepolia.zerocurve.org</code>), 39-leaf ring-buffer rollover, 7/7 live attack reverts.</td>
                 <td>L1 P2P cap fixed (<code>120,756 B</code>); 0 regressions</td>
@@ -1152,7 +1168,7 @@ def build_audits_hub_html() -> str:
         <div class="note-box">
           <h3>Mandatory Pre-Mainnet Security Gates</h3>
           <p>
-            Closing all 28 internal findings clears <strong>Ethereum Sepolia Alpha only</strong>. Before any mainnet deployment or real ETH deposits, ZeroCurve requires: (1) minimum two independent external human cryptography &amp; Solidity audits, (2) 𝔽<sub>p⁵</sub> or 𝔽<sub>p⁶</sub> extension-field upgrade for ≥100-bit strict proven BCIKS20 soundness, (3) reproducible WASM builds, and (4) decentralized relayer hardening &amp; public bug bounty. See <a href="threat-model.html">Threat Model</a> and <a href="roadmap.html">Roadmap</a>.
+            Closing internal &amp; second-model findings clears <strong>Ethereum Sepolia Alpha only</strong> (~69.5b complete proven BCIKS20 soundness on 𝔽<sub>p⁴</sub>; 105.0b query+PoW Johnson component; 111.6b conjectured; ~2<sup>124</sup> classical / ~2<sup>83</sup> quantum BHT 248-bit Poseidon2 digests). Before any mainnet deployment or real ETH deposits, ZeroCurve requires: (1) minimum two independent external human cryptography &amp; Solidity audits, (2) 𝔽<sub>p⁵</sub> or 𝔽<sub>p⁶</sub> extension-field upgrade for ≥100-bit complete proven BCIKS20 soundness, (3) v0.2 pull-payment recipient payouts (<code>OPUS-01</code>) &amp; verifier hardening, and (4) reproducible WASM builds, decentralized relayers &amp; public bug bounty. See <a href="threat-model.html">Threat Model</a> and <a href="roadmap.html">Roadmap</a>.
           </p>
         </div>
       </div>
@@ -1412,7 +1428,15 @@ def build_community_html() -> str:
             <ul class="dir-list">
               <li>
                 <a href="audits.html">audits.html</a>
-                <span class="dir-meta">Audit Hub &amp; Matrix (28/28 Closed)</span>
+                <span class="dir-meta">Audit Hub &amp; Matrix</span>
+              </li>
+              <li>
+                <a href="audits/opus-independent-audit.html">opus-independent-audit.html</a>
+                <span class="dir-meta">Independent Second-Model Audit (OPUS-01..14)</span>
+              </li>
+              <li>
+                <a href="audits/auditor-handoff-dossier.html">auditor-handoff-dossier.html</a>
+                <span class="dir-meta">Consolidated External Auditor Handoff Dossier</span>
               </li>
               <li>
                 <a href="audits/sepolia-live.html">sepolia-live.html</a>
@@ -1636,6 +1660,22 @@ def build_site() -> None:
 
     # 4. Individual Audit Reports under site/dist/audits/
     audit_docs = [
+        {
+            "src": REPO_ROOT / "docs/audits/OPUS_INDEPENDENT_AUDIT.md",
+            "out": DIST_DIR / "audits/opus-independent-audit.html",
+            "page_title": "Independent Second-Model Audit (OPUS-01..14)",
+            "heading": "ZeroCurve v0.1 (5/7/34/20): Independent Second-Model Security, Cryptography & Privacy Audit",
+            "description": "Independent second-model line-by-line review of Solidity/Yul, 186 AIR constraints, Rust/WASM ZK, relayer, and browser client privacy (OPUS-01..OPUS-14; 0 Critical/High findings).",
+            "meta": ["Source: docs/audits/OPUS_INDEPENDENT_AUDIT.md", "Findings: 0 Crit/High · 4 Med · 5 Low · 5 Info", "Date: 2026-12-07"],
+        },
+        {
+            "src": REPO_ROOT / "docs/audits/AUDITOR_HANDOFF_REDTEAM_DOSSIER.md",
+            "out": DIST_DIR / "audits/auditor-handoff-dossier.html",
+            "page_title": "External Auditor Handoff Dossier",
+            "heading": "Consolidated Master Red-Team & External Auditor Handoff Dossier",
+            "description": "Master unified finding registry across all audit rounds (C/S/R2/B/UI/R3/OPUS), high-ROI external auditor focus guide, and 100% reproducible verification playbook.",
+            "meta": ["Source: docs/audits/AUDITOR_HANDOFF_REDTEAM_DOSSIER.md", "Profile: 5/7/34/20 (~69.5b Proven BCIKS20)", "Date: 2026-12-07"],
+        },
         {
             "src": REPO_ROOT / "docs/audits/SEPOLIA_LIVE_VERIFICATION.md",
             "out": DIST_DIR / "audits/sepolia-live.html",

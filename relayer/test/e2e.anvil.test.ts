@@ -306,6 +306,7 @@ describe('Live Anvil End-to-End Relayer Test (Real 5/7/34/20 STARK Proof)', { ti
       statusRateLimitGlobalMax: 120,
       statusRateLimitPerClientMax: 100,
       trustProxy: false,
+      trustProxyHops: 1,
       rpcTimeoutMs: 12_000,
       txConfirmTimeoutMs: 30_000,
       nonceStaleMs: 60_000,
@@ -339,9 +340,15 @@ describe('Live Anvil End-to-End Relayer Test (Real 5/7/34/20 STARK Proof)', { ti
         address: Address;
         denominationWei: string;
         expectedProofBytes: number;
+        latestRoot: Hex;
         minFeeWei: string;
         relayable: boolean;
       }>;
+      endpoints: {
+        status: string;
+        relay: string;
+        job: string;
+      };
     };
     assert.equal(statusJson.status, 'ok');
     assert.equal(statusJson.chainId, CHAIN_ID);
@@ -352,9 +359,11 @@ describe('Live Anvil End-to-End Relayer Test (Real 5/7/34/20 STARK Proof)', { ti
     assert.equal(statusJson.maxL1TxBytes, MAX_L1_P2P_TX_BYTES);
     assert.equal(statusJson.allowContractRecipients, false);
     assert.equal(statusJson.healthy, true);
+    assert.equal(statusJson.endpoints.job, '/job/{txHash}');
     assert.equal(statusJson.pools.length, 1);
     assert.equal(statusJson.pools[0]?.expectedProofBytes, DEFAULT_PROOF_BYTES);
     assert.equal(statusJson.pools[0]?.denominationWei, parseEther('1').toString());
+    assert.match(statusJson.pools[0]?.latestRoot ?? '', /^0x[0-9a-fA-F]{64}$/);
     assert.equal(statusJson.pools[0]?.relayable, true);
 
     const quotedMinFee = BigInt(statusJson.pools[0]?.minFeeWei ?? '0');
@@ -620,6 +629,19 @@ describe('Live Anvil End-to-End Relayer Test (Real 5/7/34/20 STARK Proof)', { ti
       args: [vector.nullifier_hash],
     });
     assert.equal(isSpent, true);
+
+    // OPUS-03: Verify ephemeral GET /job/:txHash confirms our broadcast tx on live Anvil
+    let jobJson: { txHash: Hex; status: string; blockNumber?: string } | null = null;
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const jobRes = await fetch(`${relayerUrl}/job/${body.txHash}`);
+      assert.equal(jobRes.status, 200);
+      assert.equal(jobRes.headers.get('cache-control'), 'no-store');
+      jobJson = (await jobRes.json()) as { txHash: Hex; status: string; blockNumber?: string };
+      if (jobJson.status === 'confirmed') break;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    assert.equal(jobJson?.status, 'confirmed');
+    assert.equal(jobJson?.blockNumber, receipt.blockNumber.toString());
 
     // Replay the exact same request -> must return HTTP 400 and spend ZERO gas!
     const nonceAfterSuccess = await publicClient.getTransactionCount({

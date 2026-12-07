@@ -18,10 +18,15 @@ import {
 } from '../src/chain.js';
 import { parseConfigFromEnv, type RelayerConfig } from '../src/config.js';
 import { createPrivacyLogger, redactSensitiveMessage } from '../src/logger.js';
-import { EphemeralNullifierGuard, NonceQueue } from '../src/queue.js';
-import { PrivacyRateLimiter } from '../src/rateLimit.js';
+import {
+  EphemeralNullifierGuard,
+  EphemeralRecipientGuard,
+  NonceQueue,
+} from '../src/queue.js';
+import { normalizeClientIpForBucket, PrivacyRateLimiter } from '../src/rateLimit.js';
 import {
   createRelayerServer,
+  extractEphemeralClientKey,
   type RelayerServerHandle,
 } from '../src/server.js';
 import { validateRelayPayload, type PoolMetadata } from '../src/validation.js';
@@ -122,6 +127,7 @@ function makeMockConfig(overrides?: Partial<RelayerConfig>): RelayerConfig {
     statusRateLimitGlobalMax: 120,
     statusRateLimitPerClientMax: 100,
     trustProxy: false,
+    trustProxyHops: 1,
     rpcTimeoutMs: 12_000,
     txConfirmTimeoutMs: 5_000,
     nonceStaleMs: 60_000,
@@ -152,6 +158,9 @@ function makeMockChain(overrides?: Partial<RelayerChainClient>): RelayerChainCli
     async getRelayerBalance() {
       return parseEther('5');
     },
+    async getLastRoot() {
+      return SAMPLE_ROOT;
+    },
     async getAddressCode() {
       return '0x';
     },
@@ -173,12 +182,15 @@ function makeMockChain(overrides?: Partial<RelayerChainClient>): RelayerChainCli
     async getLatestNonce() {
       return nextNonce;
     },
+    async getTransactionByHash() {
+      return { found: false };
+    },
     async broadcastWithdraw(_req, params) {
       nextNonce = params.nonce + 1;
       return SAMPLE_TX_HASH;
     },
     async waitForReceipt() {
-      return { status: 'success' };
+      return { status: 'success', blockNumber: 100n };
     },
     ...overrides,
   };
@@ -1260,6 +1272,714 @@ describe('Round 3 Adversarial Relayer Hardening (100 ETH Pool, Concurrency & Amb
       const unfloored = await zeroFloorClient.getGasPrices();
       assert.equal(unfloored.maxPriorityFeePerGas, 2n);
       assert.ok(unfloored.maxFeePerGas >= unfloored.maxPriorityFeePerGas * 2n);
+    } finally {
+      await new Promise<void>((resolve) => mockRpc.close(() => resolve()));
+    }
+  });
+});
+
+describe('OPUS Security Hardening Suite (OPUS-01, OPUS-02, OPUS-03, OPUS-05, OPUS-09)', () => {
+  it('OPUS-01: re-checks eth_getCode(recipient) inside nonceQueue right before broadcast (blocks CREATE2/7702 TOCTOU)', async () => {
+    const toctouRecipient: Address = '0x8626f6940E2eb28930eFb4CeF49B2d1F2C9C1199';
+    let codeCallCount = 0;
+    let simCalls = 0;
+    let txCalls = 0;
+
+    const chain = makeMockChain({
+      async getAddressCode(addr) {
+        if (addr.toLowerCase() === toctouRecipient.toLowerCase()) {
+          codeCallCount += 1;
+          // 1st call (pre-sim): looks like a clean EOA
+          // 2nd call (inside nonceQueue right before broadcast): EIP-7702 delegation bytecode appears!
+          return codeCallCount === 1 ? '0x' : (`0xef0100${'22'.repeat(20)}` as Hex);
+        }
+        return '0x';
+      },
+      async simulateWithdraw() {
+        simCalls += 1;
+        return { ok: true };
+      },
+      async broadcastWithdraw() {
+        txCalls += 1;
+        return SAMPLE_TX_HASH;
+      },
+    });
+
+    const srv = createRelayerServer({
+      config: makeMockConfig({ allowContractRecipients: false }),
+      chain,
+      logger: createPrivacyLogger(() => {}),
+    });
+    const { url } = await srv.start();
+    try {
+      const res = await fetch(`${url}/relay`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(
+          makePayload({ recipient: toctouRecipient, nullifierHash: `0x${'1a'.repeat(32)}` }),
+        ),
+      });
+      assert.equal(res.status, 400);
+      const body = (await res.json()) as { error: string };
+      assert.match(body.error, /contract recipients|eoa recipient required/i);
+      assert.equal(simCalls, 1, 'Pre-sim should have run when first getCode returned 0x');
+      assert.equal(codeCallCount, 2, 'getAddressCode MUST be re-checked inside nonceQueue before broadcast');
+      assert.equal(txCalls, 0, 'TOCTOU contract recipient MUST never be broadcast');
+    } finally {
+      await srv.close();
+    }
+  });
+
+  it('OPUS-01: EphemeralRecipientGuard quarantines recipient HMAC on revert & broadcast failure (0 RPC calls, FIFO-bounded, zero PII)', async () => {
+    // 1. Direct unit check of EphemeralRecipientGuard FIFO eviction, TTL expiry, and zero raw address storage
+    let fakeNow = 100_000;
+    const guard = new EphemeralRecipientGuard({ now: () => fakeNow, maxEntries: 2 });
+    const addrA: Address = '0x1111111111111111111111111111111111111111';
+    const addrB: Address = '0x2222222222222222222222222222222222222222';
+    const addrC: Address = '0x3333333333333333333333333333333333333333';
+
+    guard.quarantine(addrA, 3_600_000);
+    assert.equal(guard.isQuarantined(addrA.toLowerCase()), true);
+    assert.equal(guard.isQuarantined(addrA.toUpperCase().replace('0X', '0x')), true);
+
+    // Ensure raw recipient address is NOT stored anywhere inside guard's internal map keys
+    const internalEntries = (guard as unknown as { entries: Map<string, number> }).entries;
+    for (const storedKey of internalEntries.keys()) {
+      assert.equal(storedKey.includes('1111111111111111'), false);
+      assert.match(storedKey, /^[0-9a-f]{64}$/);
+    }
+
+    guard.quarantine(addrB, 3_600_000);
+    guard.quarantine(addrC, 3_600_000); // FIFO-evicts addrA
+    assert.equal(guard.activeEntryCount, 2);
+    assert.equal(guard.isQuarantined(addrA), false);
+    assert.equal(guard.isQuarantined(addrB), true);
+    assert.equal(guard.isQuarantined(addrC), true);
+
+    fakeNow += 3_600_001;
+    assert.equal(guard.isQuarantined(addrB), false);
+    assert.equal(guard.activeEntryCount, 0);
+
+    // 2. On-chain revert quarantines BOTH nullifier AND recipient HMAC (rejecting brand-new nullifier to same recipient with 0 RPC calls)
+    const badRecipient: Address = '0x23618e81E3f5cdF7f54C3d65f7FBc0aBf5B21E8f';
+    const cleanRecipient: Address = '0xa0Ee7A142d267C1f36714E4a8F75612F20a79720';
+    const broadcastFailRecipient: Address = '0xBcd4042DE499D14e55001CcbB24a551F3b954096';
+    let gasRpcCalls = 0;
+    let simCalls = 0;
+    let txCalls = 0;
+    let mode: 'revert' | 'success' | 'broadcast_fail' = 'revert';
+    const logs: string[] = [];
+
+    const chain = makeMockChain({
+      async getGasPrices() {
+        gasRpcCalls += 1;
+        return { maxFeePerGas: 2_000_000_000n, maxPriorityFeePerGas: 1_000_000_000n };
+      },
+      async simulateWithdraw() {
+        simCalls += 1;
+        return { ok: true };
+      },
+      async broadcastWithdraw() {
+        txCalls += 1;
+        if (mode === 'broadcast_fail') {
+          throw new Error('RPC rejected broadcast after simulation');
+        }
+        return `0x${String(txCalls).padStart(64, '0')}` as Hex;
+      },
+      async waitForReceipt() {
+        return mode === 'revert'
+          ? { status: 'reverted', blockNumber: 500n }
+          : { status: 'success', blockNumber: 501n };
+      },
+    });
+
+    const srv = createRelayerServer({
+      config: makeMockConfig({ failedNullifierTtlMs: 3_600_000 }),
+      chain,
+      logger: createPrivacyLogger((line) => logs.push(line)),
+    });
+    const { url } = await srv.start();
+    try {
+      // First relay to badRecipient broadcasts and reverts on-chain
+      const r1 = await fetch(`${url}/relay`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(
+          makePayload({ recipient: badRecipient, nullifierHash: `0x${'2a'.repeat(32)}` }),
+        ),
+      });
+      assert.equal(r1.status, 200);
+      await new Promise((r) => setTimeout(r, 30));
+
+      // Second relay to SAME badRecipient with a BRAND-NEW nullifier must be rejected BEFORE any RPC calls!
+      const gasBefore = gasRpcCalls;
+      const simBefore = simCalls;
+      const r2 = await fetch(`${url}/relay`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(
+          makePayload({ recipient: badRecipient, nullifierHash: `0x${'2b'.repeat(32)}` }),
+        ),
+      });
+      assert.equal(r2.status, 400);
+      const b2 = (await r2.json()) as { error: string };
+      assert.match(b2.error, /Recipient temporarily quarantined/);
+      assert.equal(gasRpcCalls, gasBefore, 'Quarantined recipient must trigger 0 gas RPC calls');
+      assert.equal(simCalls, simBefore, 'Quarantined recipient must trigger 0 simulation calls');
+
+      // Relay to an unrelated cleanRecipient still succeeds
+      mode = 'success';
+      const r3 = await fetch(`${url}/relay`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(
+          makePayload({ recipient: cleanRecipient, nullifierHash: `0x${'2c'.repeat(32)}` }),
+        ),
+      });
+      assert.equal(r3.status, 200);
+
+      // Post-simulation broadcast failure also quarantines BOTH nullifier and recipient
+      mode = 'broadcast_fail';
+      const failedNf: Hex = `0x${'2d'.repeat(32)}`;
+      const r4 = await fetch(`${url}/relay`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(
+          makePayload({ recipient: broadcastFailRecipient, nullifierHash: failedNf }),
+        ),
+      });
+      assert.equal(r4.status, 502);
+
+      const gasBefore5 = gasRpcCalls;
+      const r5 = await fetch(`${url}/relay`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(
+          makePayload({ recipient: broadcastFailRecipient, nullifierHash: `0x${'2e'.repeat(32)}` }),
+        ),
+      });
+      assert.equal(r5.status, 400);
+      const b5 = (await r5.json()) as { error: string };
+      assert.match(b5.error, /Recipient temporarily quarantined/);
+      assert.equal(gasRpcCalls, gasBefore5, 'Broadcast-fail quarantined recipient must trigger 0 RPC calls');
+
+      // Same nullifier to a different recipient is also quarantined
+      const r6 = await fetch(`${url}/relay`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(
+          makePayload({ recipient: cleanRecipient, nullifierHash: failedNf }),
+        ),
+      });
+      assert.equal(r6.status, 400);
+      const b6 = (await r6.json()) as { error: string };
+      assert.match(b6.error, /quarantined/i);
+
+      // Zero PII leak check
+      const joinedLogs = logs.join('\n').toLowerCase();
+      assert.equal(joinedLogs.includes(badRecipient.toLowerCase()), false);
+      assert.equal(joinedLogs.includes(broadcastFailRecipient.toLowerCase()), false);
+    } finally {
+      await srv.close();
+    }
+  });
+
+  it('OPUS-02: parses rightmost X-Forwarded-For hop, buckets IPv6 by /64 & strips ::ffff:, and isolates malformed junk from global /relay quota', async () => {
+    // 1. Config parsing for TRUST_PROXY_HOPS
+    const baseEnv = {
+      RPC_URL: 'http://127.0.0.1:8545',
+      RELAYER_PRIVATE_KEY: `0x${'1'.repeat(64)}`,
+      ALLOWED_POOLS: TEST_POOL,
+    };
+    assert.equal(parseConfigFromEnv(baseEnv).trustProxyHops, 1);
+    assert.equal(parseConfigFromEnv({ ...baseEnv, TRUST_PROXY_HOPS: '2' }).trustProxyHops, 2);
+    assert.throws(() => parseConfigFromEnv({ ...baseEnv, TRUST_PROXY_HOPS: '0' }), /TRUST_PROXY_HOPS/);
+    assert.throws(() => parseConfigFromEnv({ ...baseEnv, TRUST_PROXY_HOPS: '17' }), /TRUST_PROXY_HOPS/);
+
+    // 2. IPv6 /64 bucketing and IPv4-mapped ::ffff: normalization
+    assert.equal(normalizeClientIpForBucket('::ffff:198.51.100.10'), '198.51.100.10');
+    assert.equal(normalizeClientIpForBucket('::FFFF:c633:640a'), '198.51.100.10');
+    assert.equal(normalizeClientIpForBucket('0:0:0:0:0:ffff:198.51.100.10'), '198.51.100.10');
+    assert.equal(
+      normalizeClientIpForBucket('2001:db8:abcd:12::1'),
+      '2001:0db8:abcd:0012::/64',
+    );
+    assert.equal(
+      normalizeClientIpForBucket('2001:0DB8:ABCD:0012:ffff:eeee:dddd:cccc'),
+      '2001:0db8:abcd:0012::/64',
+    );
+    assert.equal(
+      normalizeClientIpForBucket('[2001:db8:abcd:12::99]:443'),
+      '2001:0db8:abcd:0012::/64',
+    );
+    assert.equal(
+      normalizeClientIpForBucket('2001:db8:abcd:13::1'),
+      '2001:0db8:abcd:0013::/64',
+    );
+
+    // Rate limiter shares one bucket across rotating /128 suffixes in the same /64 and across IPv4 + ::ffff:
+    const v6Limiter = new PrivacyRateLimiter({ windowMs: 60_000, globalMax: 100, perClientMax: 1 });
+    assert.equal(v6Limiter.consume('2001:db8:abcd:12::1').allowed, true);
+    assert.equal(v6Limiter.consume('2001:db8:abcd:12:aaaa:bbbb:cccc:dddd').allowed, false);
+    assert.equal(v6Limiter.consume('2001:db8:abcd:13::1').allowed, true);
+    assert.equal(v6Limiter.consume('198.51.100.77').allowed, true);
+    assert.equal(v6Limiter.consume('::ffff:198.51.100.77').allowed, false);
+
+    // 3. extractEphemeralClientKey reads rightmost untrusted hop (never spoofable leftmost)
+    const fakeReq = (xff: string) =>
+      ({
+        headers: { 'x-forwarded-for': xff },
+        socket: { remoteAddress: '127.0.0.1' },
+      }) as unknown as http.IncomingMessage;
+    assert.equal(extractEphemeralClientKey(fakeReq('1.1.1.1, 2.2.2.2, 203.0.113.9'), true, 1), '203.0.113.9');
+    assert.equal(extractEphemeralClientKey(fakeReq('1.1.1.1, 203.0.113.50, 10.0.0.2'), true, 2), '203.0.113.50');
+    assert.equal(extractEphemeralClientKey(fakeReq('203.0.113.50'), true, 3), '203.0.113.50');
+    assert.equal(extractEphemeralClientKey(fakeReq('1.1.1.1, 203.0.113.9'), false, 1), '127.0.0.1');
+
+    // 4. HTTP server: spoofed leftmost XFF cannot bypass limit when TRUST_PROXY=true, AND malformed junk
+    //    cannot consume the strict global 2/min `/relay` quota!
+    const srv = createRelayerServer({
+      config: makeMockConfig({
+        trustProxy: true,
+        trustProxyHops: 1,
+        statusRateLimitGlobalMax: 20,
+        statusRateLimitPerClientMax: 1,
+        rateLimitGlobalMax: 2,
+        rateLimitPerClientMax: 2,
+      }),
+      chain: makeMockChain(),
+      logger: createPrivacyLogger(() => {}),
+    });
+    const { url } = await srv.start();
+    try {
+      // Spoofed leftmost IP rotation with same rightmost Caddy-appended IP hits 429 on 2nd request
+      const s1 = await fetch(`${url}/status`, {
+        headers: { 'X-Forwarded-For': '198.51.100.1, 203.0.113.88' },
+      });
+      assert.equal(s1.status, 200);
+      const s2 = await fetch(`${url}/status`, {
+        headers: { 'X-Forwarded-For': '198.51.100.2, 203.0.113.88' },
+      });
+      assert.equal(s2.status, 429, 'Rotating spoofed leftmost XFF must NOT bypass rightmost-hop limit');
+
+      // Rotating IPv6 /128 suffixes under same /64 also share one bucket
+      const s3 = await fetch(`${url}/status`, {
+        headers: { 'X-Forwarded-For': '2001:db8:beef:1::1' },
+      });
+      assert.equal(s3.status, 200);
+      const s4 = await fetch(`${url}/status`, {
+        headers: { 'X-Forwarded-For': '2001:db8:beef:1:dead:beef:cafe:1234' },
+      });
+      assert.equal(s4.status, 429, 'Rotating IPv6 /128 suffix must NOT bypass /64 bucket');
+
+      // Flood 6 malformed /relay requests (all zero-RPC failures) — MUST NOT consume global 2-token relay quota!
+      const junkReqs = [
+        fetch(`${url}/relay`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain', 'X-Forwarded-For': '203.0.113.101' },
+          body: 'not json',
+        }),
+        fetch(`${url}/relay`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.102' },
+          body: '{broken-json',
+        }),
+        fetch(`${url}/relay`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.103' },
+          body: JSON.stringify(makePayload({ relayer: WRONG_RELAYER })),
+        }),
+        fetch(`${url}/relay`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.104' },
+          body: JSON.stringify(makePayload({ poolAddress: DISALLOWED_POOL, to: DISALLOWED_POOL })),
+        }),
+        fetch(`${url}/relay`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.105' },
+          body: JSON.stringify(makePayload({ fee: '1' })), // static fee floor fail
+        }),
+        fetch(`${url}/relay`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.106' },
+          body: JSON.stringify({ junk: 'a'.repeat(800_000) }), // 413 oversized
+        }),
+      ];
+      const junkRes = await Promise.all(junkReqs);
+      assert.deepEqual(
+        junkRes.map((r) => r.status),
+        [415, 400, 400, 400, 400, 413],
+      );
+
+      // Now 2 valid /relay requests MUST still both succeed (proving global quota=2 was untouched by junk!)
+      const v1 = await fetch(`${url}/relay`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.201' },
+        body: JSON.stringify(makePayload({ nullifierHash: `0x${'3a'.repeat(32)}` })),
+      });
+      assert.equal(v1.status, 200);
+
+      const v2 = await fetch(`${url}/relay`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.202' },
+        body: JSON.stringify(makePayload({ nullifierHash: `0x${'3b'.repeat(32)}` })),
+      });
+      assert.equal(v2.status, 200);
+
+      // 3rd valid /relay request hits strict global limit (429)
+      const v3 = await fetch(`${url}/relay`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.203' },
+        body: JSON.stringify(makePayload({ nullifierHash: `0x${'3c'.repeat(32)}` })),
+      });
+      assert.equal(v3.status, 429);
+
+      // Single IP flooding > 4 * perClientMax (8) malformed requests hits pre-parse 429
+      for (let i = 0; i < 8; i++) {
+        const j = await fetch(`${url}/relay`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.250' },
+          body: '{bad',
+        });
+        assert.equal(j.status, 400);
+      }
+      const jBlocked = await fetch(`${url}/relay`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.250' },
+        body: '{bad',
+      });
+      assert.equal(jBlocked.status, 429);
+    } finally {
+      await srv.close();
+    }
+  });
+
+  it('OPUS-03: GET /job/:txHash tracks pending -> confirmed and pending -> reverted with TTL, clean headers, and zero logging', async () => {
+    let fakeNow = 1_000_000;
+    const txHash1: Hex = `0x${'aa'.repeat(32)}`;
+    const txHash2: Hex = `0x${'bb'.repeat(32)}`;
+    const unknownHash: Hex = `0x${'cc'.repeat(32)}`;
+    const logs: string[] = [];
+
+    const resolvers = new Map<Hex, (outcome: { status: 'success' | 'reverted'; blockNumber?: bigint } | null) => void>();
+    let broadcastIdx = 0;
+
+    const chain = makeMockChain({
+      async broadcastWithdraw() {
+        broadcastIdx += 1;
+        return broadcastIdx === 1 ? txHash1 : txHash2;
+      },
+      waitForReceipt(hash) {
+        return new Promise((resolve) => {
+          resolvers.set(hash.toLowerCase() as Hex, resolve);
+        });
+      },
+    });
+
+    const srv = createRelayerServer({
+      config: makeMockConfig(),
+      chain,
+      logger: createPrivacyLogger((line) => logs.push(line)),
+      now: () => fakeNow,
+    });
+    const { url } = await srv.start();
+    try {
+      // /status advertises endpoints.job
+      const st = (await (await fetch(`${url}/status`)).json()) as {
+        endpoints: { status: string; relay: string; job: string };
+      };
+      assert.equal(st.endpoints.job, '/job/{txHash}');
+
+      // Invalid txHash returns 400
+      const bad = await fetch(`${url}/job/0x1234`);
+      assert.equal(bad.status, 400);
+
+      // Unknown valid txHash returns 200 unknown with Cache-Control: no-store
+      const unk = await fetch(`${url}/job/${unknownHash}`, {
+        headers: { 'X-Forwarded-For': '198.51.100.77' },
+      });
+      assert.equal(unk.status, 200);
+      assert.equal(unk.headers.get('cache-control'), 'no-store');
+      assert.equal(unk.headers.get('access-control-allow-origin'), '*');
+      assert.deepEqual(await unk.json(), { txHash: unknownHash, status: 'unknown' });
+
+      // Broadcast tx1 -> immediately pending
+      const r1 = await fetch(`${url}/relay`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(makePayload({ nullifierHash: `0x${'4a'.repeat(32)}` })),
+      });
+      assert.equal(r1.status, 200);
+
+      const j1Pending = await fetch(`${url}/job/${txHash1}`);
+      assert.equal(j1Pending.status, 200);
+      assert.deepEqual(await j1Pending.json(), { txHash: txHash1, status: 'pending' });
+
+      // Resolve tx1 as confirmed at block 9876543
+      resolvers.get(txHash1)?.({ status: 'success', blockNumber: 9876543n });
+      await new Promise((r) => setTimeout(r, 20));
+
+      // Uppercase hex lookup resolves to normalized confirmed status + blockNumber
+      const j1Confirmed = await fetch(`${url}/job/${txHash1.toUpperCase().replace('0X', '0x')}`);
+      assert.equal(j1Confirmed.status, 200);
+      assert.deepEqual(await j1Confirmed.json(), {
+        txHash: txHash1,
+        status: 'confirmed',
+        blockNumber: '9876543',
+      });
+
+      // Broadcast tx2 -> pending -> reverted
+      const r2 = await fetch(`${url}/relay`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(
+          makePayload({
+            recipient: '0xa0Ee7A142d267C1f36714E4a8F75612F20a79720',
+            nullifierHash: `0x${'4b'.repeat(32)}`,
+          }),
+        ),
+      });
+      assert.equal(r2.status, 200);
+      assert.deepEqual(await (await fetch(`${url}/job/${txHash2}`)).json(), {
+        txHash: txHash2,
+        status: 'pending',
+      });
+
+      resolvers.get(txHash2)?.({ status: 'reverted', blockNumber: 9876544n });
+      await new Promise((r) => setTimeout(r, 20));
+      assert.deepEqual(await (await fetch(`${url}/job/${txHash2}`)).json(), {
+        txHash: txHash2,
+        status: 'reverted',
+        blockNumber: '9876544',
+      });
+
+      // Advance past 30-minute TTL -> expires cleanly to 'unknown'
+      fakeNow += 30 * 60 * 1_000 + 1;
+      assert.deepEqual(await (await fetch(`${url}/job/${txHash1}`)).json(), {
+        txHash: txHash1,
+        status: 'unknown',
+      });
+
+      // Zero IP and zero txHash logging check
+      const joined = logs.join('\n').toLowerCase();
+      assert.equal(joined.includes(txHash1.toLowerCase()), false);
+      assert.equal(joined.includes(txHash2.toLowerCase()), false);
+      assert.equal(joined.includes(unknownHash.toLowerCase()), false);
+      assert.equal(joined.includes('198.51.100.77'), false);
+    } finally {
+      await srv.close();
+    }
+  });
+
+  it('OPUS-05: exposes latestRoot per pool inside cached GET /status without per-request RPC amplification', async () => {
+    const poolA: Address = TEST_POOL;
+    const poolB: Address = '0x5F8bD49CD9F0cB2bD5Bb9D4320DFe9B61023249D';
+    const rootA: Hex = `0x${'51'.repeat(32)}`;
+    const rootB: Hex = `0x${'52'.repeat(32)}`;
+    let rootRpcCalls = 0;
+
+    const allowedPools = new Map<string, PoolMetadata>([
+      [poolA.toLowerCase(), TEST_POOL_META],
+      [
+        poolB.toLowerCase(),
+        {
+          address: poolB,
+          denominationWei: parseEther('10'),
+          verifierAddress: TEST_VERIFIER,
+          expectedProofBytes: DEFAULT_PROOF_BYTES,
+          rootHistorySize: 30,
+        },
+      ],
+    ]);
+
+    const chain = makeMockChain({
+      allowedPools,
+      async getLastRoot(poolAddress) {
+        rootRpcCalls += 1;
+        return poolAddress.toLowerCase() === poolA.toLowerCase() ? rootA : rootB;
+      },
+    });
+
+    const srv = createRelayerServer({
+      config: makeMockConfig({ allowedPools: [poolA, poolB], statusCacheTtlMs: 10_000 }),
+      chain,
+      logger: createPrivacyLogger(() => {}),
+    });
+    const { url } = await srv.start();
+    try {
+      const [r1, r2, r3] = await Promise.all([
+        fetch(`${url}/status`),
+        fetch(`${url}/status`),
+        fetch(`${url}/status`),
+      ]);
+      assert.equal(r1.status, 200);
+      assert.equal(r2.status, 200);
+      assert.equal(r3.status, 200);
+      // Exactly 1 getLastRoot call per pool (2 total) across 3 concurrent /status requests
+      assert.equal(rootRpcCalls, 2);
+
+      const body = (await r1.json()) as {
+        pools: Array<{ address: Address; latestRoot: Hex }>;
+      };
+      assert.equal(body.pools.length, 2);
+      assert.equal(body.pools[0]?.latestRoot, rootA);
+      assert.equal(body.pools[1]?.latestRoot, rootB);
+    } finally {
+      await srv.close();
+    }
+  });
+
+  it('OPUS-09: checks eth_getTransactionByHash on tracked pending txHash before reusing stale/timed-out nonces', async () => {
+    // 1. Direct NonceQueue unit checks
+    let fakeNow = 200_000;
+    const queue = new NonceQueue({ nonceStaleMs: 60_000, now: () => fakeNow });
+    const txHash10: Hex = `0x${'9a'.repeat(32)}`;
+    assert.equal(queue.resolveNextNonce(10, 10), 10);
+    queue.commitNonce(10, { txHash: txHash10 });
+    assert.deepEqual(queue.getLastBroadcast(), { nonce: 10, txHash: txHash10 });
+
+    // Advance past nonceStaleMs while RPC lags at pending=10, latest=10
+    fakeNow += 60_001;
+
+    // 1a. Tx is STILL present in mempool at nonce 10 -> MUST NOT roll back onto 10!
+    const keptNonce = await queue.resolveNextNonceSafe(10, 10, async (h) => {
+      assert.equal(h, txHash10);
+      return { found: true, nonce: 10, blockNumber: null };
+    });
+    assert.equal(keptNonce, 11);
+
+    // 1b. Advance past nonceStaleMs again; RPC throws during getTransactionByHash -> fail closed (keep 11!)
+    fakeNow += 60_001;
+    const failClosedNonce = await queue.resolveNextNonceSafe(10, 10, async () => {
+      throw new Error('RPC timeout');
+    });
+    assert.equal(failClosedNonce, 11);
+
+    // 1c. markTimedOutSafe while tx is still present -> MUST NOT roll back onto 10!
+    await queue.markTimedOutSafe(10, txHash10, 10, 10, async () => ({
+      found: true,
+      nonce: 10,
+      blockNumber: null,
+    }));
+    assert.equal(queue.resolveNextNonce(10, 10), 11);
+
+    // 1d. Once tx is genuinely absent from mempool ({ found: false }), stale reclaim safely reuses 10
+    fakeNow += 60_001;
+    const reclaimedNonce = await queue.resolveNextNonceSafe(10, 10, async () => ({
+      found: false,
+    }));
+    assert.equal(reclaimedNonce, 10);
+
+    // 2. End-to-end server test: stale RPC pending nonce does NOT collide when txHash is still in mempool
+    let serverNow = 500_000;
+    const seenNonces: number[] = [];
+    let txLookupCalls = 0;
+    const tx1: Hex = `0x${'91'.repeat(32)}`;
+    const tx2: Hex = `0x${'92'.repeat(32)}`;
+
+    const chain = makeMockChain({
+      async getPendingNonce() {
+        return 42; // Lags behind at 42 even after tx1 was sent at 42
+      },
+      async getLatestNonce() {
+        return 42;
+      },
+      async getTransactionByHash(hash) {
+        txLookupCalls += 1;
+        if (hash.toLowerCase() === tx1.toLowerCase()) {
+          return { found: true, nonce: 42, blockNumber: null };
+        }
+        return { found: false };
+      },
+      async broadcastWithdraw(_req, params) {
+        seenNonces.push(params.nonce);
+        return seenNonces.length === 1 ? tx1 : tx2;
+      },
+      waitForReceipt() {
+        // Never resolves during this test (tx stays pending in mempool)
+        return new Promise(() => {});
+      },
+    });
+
+    const srv = createRelayerServer({
+      config: makeMockConfig({ nonceStaleMs: 10_000, txConfirmTimeoutMs: 600_000 }),
+      chain,
+      logger: createPrivacyLogger(() => {}),
+      now: () => serverNow,
+    });
+    const { url } = await srv.start();
+    try {
+      const r1 = await fetch(`${url}/relay`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(makePayload({ nullifierHash: `0x${'6a'.repeat(32)}` })),
+      });
+      assert.equal(r1.status, 200);
+
+      // Advance past nonceStaleMs; RPC still returns pending=42, but tx1 is present via getTransactionByHash
+      serverNow += 15_000;
+      const r2 = await fetch(`${url}/relay`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(makePayload({ nullifierHash: `0x${'6b'.repeat(32)}` })),
+      });
+      assert.equal(r2.status, 200);
+      assert.ok(txLookupCalls >= 1, 'Expected getTransactionByHash check before stale nonce reuse');
+      assert.deepEqual(seenNonces, [42, 43], 'Must NOT reuse nonce 42 while tx1 is still in mempool');
+    } finally {
+      await srv.close();
+    }
+
+    // 3. Live viem createViemChainClient().getTransactionByHash() against mock JSON-RPC
+    const mockRpc = http.createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on('data', (c: Buffer) => chunks.push(c));
+      req.on('end', () => {
+        const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as {
+          id: number;
+          method: string;
+          params?: unknown[];
+        };
+        let result: unknown = null;
+        if (body.method === 'eth_getTransactionByHash' && body.params?.[0] === tx1) {
+          result = {
+            hash: tx1,
+            nonce: '0x2a',
+            blockHash: null,
+            blockNumber: null,
+            transactionIndex: null,
+            from: TEST_RELAYER,
+            to: TEST_POOL,
+            value: '0x0',
+            gas: '0x900000',
+            gasPrice: '0x3b9aca00',
+            input: '0x',
+            type: '0x2',
+            chainId: '0xaa36a7',
+            v: '0x0',
+            r: `0x${'1'.repeat(64)}`,
+            s: `0x${'2'.repeat(64)}`,
+          };
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ jsonrpc: '2.0', id: body.id, result }));
+      });
+    });
+
+    await new Promise<void>((resolve) => mockRpc.listen(0, '127.0.0.1', resolve));
+    const addr = mockRpc.address();
+    assert.ok(addr && typeof addr === 'object');
+    try {
+      const viemClient = createViemChainClient(
+        makeMockConfig({ rpcUrl: `http://127.0.0.1:${addr.port}` }),
+      );
+      const found = await viemClient.getTransactionByHash(tx1);
+      assert.equal(found.found, true);
+      assert.equal(found.nonce, 42);
+      assert.equal(found.blockNumber, null);
+
+      const missing = await viemClient.getTransactionByHash(tx2);
+      assert.deepEqual(missing, { found: false });
     } finally {
       await new Promise<void>((resolve) => mockRpc.close(() => resolve()));
     }

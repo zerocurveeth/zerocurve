@@ -24,6 +24,7 @@ export interface RelayerConfig {
   statusRateLimitGlobalMax: number;
   statusRateLimitPerClientMax: number;
   trustProxy: boolean;
+  trustProxyHops: number;
   rpcTimeoutMs: number;
   txConfirmTimeoutMs: number;
   nonceStaleMs: number;
@@ -264,8 +265,10 @@ export function parseConfigFromEnv(
     10_000,
   );
 
-  // R2-06: Only honor X-Forwarded-For for ephemeral HMAC bucketing when explicitly enabled behind a trusted proxy
+  // R2-06 / OPUS-02: Only honor X-Forwarded-For for ephemeral HMAC bucketing when explicitly enabled
+  // behind trusted reverse proxy hop(s); reads rightmost untrusted hop (never leftmost spoofable value).
   const trustProxy = parseBooleanFlag(env.TRUST_PROXY, 'TRUST_PROXY', false);
+  const trustProxyHops = parseIntInRange(env.TRUST_PROXY_HOPS, 'TRUST_PROXY_HOPS', 1, 1, 16);
 
   // B-01 / B-08: Explicit per-call RPC timeout (default: 12 seconds)
   const rpcTimeoutMs = parseIntInRange(
@@ -355,6 +358,7 @@ export function parseConfigFromEnv(
     statusRateLimitGlobalMax,
     statusRateLimitPerClientMax,
     trustProxy,
+    trustProxyHops,
     rpcTimeoutMs,
     txConfirmTimeoutMs,
     nonceStaleMs,

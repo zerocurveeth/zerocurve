@@ -34,10 +34,10 @@ import { StarkVerifier } from "../src/verifier/StarkVerifier.sol";
 ///        MERKLE_TREE_LEVELS      Poseidon2 Merkle tree depth, 1..31 (default: 20)
 ///        EXISTING_VERIFIER       Reuse an already-deployed IStarkVerifier address (default: deploy new)
 ///        VERIFIER_LOG_TRACE_LEN  log2(trace height), >= 2 (default: 10 => 1024 rows)
-///        VERIFIER_LOG_BLOWUP     log2(LDE blowup factor) (default: 3 => rate 1/8)
-///        VERIFIER_FRI_ROUNDS     Number of FRI folding rounds (default: 8)
-///        VERIFIER_FRI_QUERIES    Number of FRI query openings (default: 33)
-///        VERIFIER_FRI_POW_BITS   PoW grinding bits before FRI queries (default: 16)
+///        VERIFIER_LOG_BLOWUP     log2(LDE blowup factor) (default: 5 => rate 1/32)
+///        VERIFIER_FRI_ROUNDS     Number of FRI folding rounds (default: 7)
+///        VERIFIER_FRI_QUERIES    Number of FRI query openings (default: 34)
+///        VERIFIER_FRI_POW_BITS   PoW grinding bits before FRI queries (default: 20)
 ///        VERIFIER_DIGEST_BYTES   Keccak Merkle digest width in bytes, 1..32 (default: 32)
 ///        VERIFIER_DOMAIN_SHIFT   KoalaBear LDE coset shift (default: 3)
 contract Deploy is Script {
@@ -155,7 +155,7 @@ contract Deploy is Script {
     }
 
     /// @notice Deploy one shared immutable StarkVerifier (5/7/34/20 Alpha L1-P2P profile) and the full
-    ///         4-denomination ZeroCurve suite (0.01 ETH, 0.1 ETH, 1 ETH, 10 ETH) with zero admin keys.
+    ///         5-denomination ZeroCurve suite (0.01 ETH, 0.1 ETH, 1 ETH, 10 ETH, 100 ETH) with zero admin keys.
     /// @dev Invoke with `--sig "deploySepoliaSuite()"`.
     function deploySepoliaSuite()
         external
@@ -164,7 +164,8 @@ contract Deploy is Script {
             StarkPool pool001,
             StarkPool pool01,
             StarkPool pool1,
-            StarkPool pool10
+            StarkPool pool10,
+            StarkPool pool100
         )
     {
         DeployConfig memory cfg = loadConfig();
@@ -197,6 +198,7 @@ contract Deploy is Script {
         pool01 = new StarkPool(verifierInterface, 0.1 ether, cfg.merkleTreeLevels);
         pool1 = new StarkPool(verifierInterface, 1 ether, cfg.merkleTreeLevels);
         pool10 = new StarkPool(verifierInterface, 10 ether, cfg.merkleTreeLevels);
+        pool100 = new StarkPool(verifierInterface, 100 ether, cfg.merkleTreeLevels);
 
         vm.stopBroadcast();
 
@@ -208,6 +210,7 @@ contract Deploy is Script {
         console2.log("StarkPool 0.1 ETH:", address(pool01));
         console2.log("StarkPool 1 ETH:  ", address(pool1));
         console2.log("StarkPool 10 ETH: ", address(pool10));
+        console2.log("StarkPool 100 ETH:", address(pool100));
         console2.log("Merkle Levels:    ", uint256(cfg.merkleTreeLevels));
         console2.log("Initial Root:     ", vm.toString(IncrementalMerkleTree(address(pool001)).getLastRoot()));
     }

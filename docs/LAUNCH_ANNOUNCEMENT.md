@@ -64,7 +64,7 @@ Local Anvil does not enforce the universal DevP2P `txMaxSize = 128 KiB (131,072 
 | Metric | Old `4/8/40/20` (Rejected by L1 P2P) | Live `5/7/34/20` (Sepolia Verified) |
 | --- | --- | --- |
 | Proof / ABI Calldata / RLP Tx | `140,516 B` / `140,772 B` / `140,890 B` | **`120,756 B`** / **`120,996 B`** / **`~121,114 B`** (`~9.96 KiB` under cap) |
-| Proven Johnson Q+PoW / Conj / Strict BCIKS20 | `100.0 b` / `111.6 b` / `73.0 b` | **`105.0 b`** / **`111.6 b`** / **`69.5 b`** |
+| Complete Proven BCIKS20 / Johnson Q+PoW / Conj | `73.0 b` / `100.0 b` / `111.6 b` | **`~69.5 b` proven** / `105.0 b` q+PoW / `111.6 b` conj. |
 | Foundry `StarkVerifier.verifyProof()` Gas | `6,817,068` | **`5,767,377`** (`-1.05M`) |
 | Live Sepolia `StarkPool.withdraw()` Gas | Blocked by P2P | **`7.89M – 8.08M gas`** (`7.87M` Foundry) |
 
@@ -80,8 +80,9 @@ We ran two full internal adversarial audit rounds and published every report ver
 
 **Three hard gates remain explicitly open before any Mainnet deployment:**
 
-1. **Strict BCIKS20 soundness over $\mathbb{F}_{p^4}$ (`69.5 b`):** Over $|\mathbb{F}_{p^4}| \approx 2^{123.95}$, the conservative parameterized-curve BCIKS20 commit term caps strict proven soundness at `69.5 b` regardless of query count. Upgrading extension challenges to quintic $\mathbb{F}_{p^5}$ (`>100 b` strict PQ) or $\mathbb{F}_{p^6}$/$\mathbb{F}_{p^8}$ (`>128 b` strict PQ) with affine-space DEEP batching is a mandatory pre-mainnet gate.
-2. **`v0.2` verifier hardening (`R2-03` & `R2-04`):**
+1. **Complete proven BCIKS20 soundness over $\mathbb{F}_{p^4}$ (`~69.5 bits`):** Over $|\mathbb{F}_{p^4}| \approx 2^{123.95}$, the commit-phase term caps complete proven BCIKS20 soundness at `~69.5 bits` (`69.47 bits`) regardless of query count (`105.0 bits` counts only the query+PoW component; `111.6 bits` is conjectured; 248-bit Poseidon2 digests provide `~2^124` classical / `~2^83` quantum BHT bounds). Upgrading extension challenges to $\mathbb{F}_{p^5}$ or $\mathbb{F}_{p^6}$ for $\ge 100$ bits complete proven total soundness is a mandatory pre-mainnet gate.
+2. **`v0.2` verifier & pool hardening (`OPUS-01`, `R2-03`, `R2-04`):**
+   - **`OPUS-01`:** Convert failed recipient payout in `v0.2` `StarkPool` to pull-payment (`pendingWithdrawals[recipient]`) so CREATE2 / EIP-7702 recipient code appearing after relayer `eth_getCode` cannot burn `~7.8M` relayer gas.
    - **`R2-03`:** Degree-tightened DEEP $D'(X) = X \cdot D(X)$ does not enforce $D'(0) = 0$, permitting a 1025-dimensional Laurent polynomial $A(X) + c/X$. Because $0 \notin H$, clearing $X^4$ still forces the AIR identity on $H$ (no ETH theft or witness forgery), but it breaks strict $\deg \le N-1$. Planned `v0.2` fix: randomized degree adjustment $D'(X) = (1 + \lambda_{\text{deg}} \cdot X) \cdot D(X)$.
    - **`R2-04`:** Absorb all 8 verifier configuration immutables into the initial Fiat-Shamir transcript, observe statement points/evals inside standalone `WhirVerifier.sol`, and tighten the constructor floor to proven Johnson security.
 3. **Independent external human audits & L1 gas reduction:** Two independent external audits (ZK cryptography + Solidity/Yul), formal verification, LeanIMT deposit optimization, and WHIR proof compression (`< 65–80 KiB` / `< 4M` gas; `R2-08` documents why `0.01`/`0.1 ETH` pools are uneconomical to relay at elevated L1 gwei today).

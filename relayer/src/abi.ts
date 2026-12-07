@@ -61,6 +61,13 @@ export const STARK_POOL_ABI = [
   },
   {
     type: 'function',
+    name: 'getLastRoot',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'bytes32' }],
+  },
+  {
+    type: 'function',
     name: 'roots',
     stateMutability: 'view',
     inputs: [{ name: '', type: 'uint256' }],

@@ -25,7 +25,11 @@ import {
   type DenominationKey,
   type SecurityProfileId,
 } from '../config/denominations';
-import { isLocalRpcUrl, type NetworkDeployment } from '../config/deployments';
+import {
+  classifyRpcPrivacy,
+  isLocalRpcUrl,
+  type NetworkDeployment,
+} from '../config/deployments';
 import {
   decryptNoteBackup,
   deriveNoteNullifierHash,
@@ -35,6 +39,7 @@ import {
 import {
   buildWithdrawalPayload,
   downloadWithdrawalPayloadJson,
+  fetchRelayerJobStatus,
   fetchRelayerStatus,
   submitToRelayerHttp,
   type WithdrawalCalldataPayload,
@@ -139,13 +144,21 @@ export function WithdrawTab({
   const [downloadedJson, setDownloadedJson] = useState(false);
 
   const [txStage, setTxStage] = useState<
-    'idle' | 'relaying' | 'signing' | 'confirming' | 'confirmed'
+    'idle' | 'relaying' | 'signing' | 'confirming' | 'submitted' | 'confirmed'
   >('idle');
   const [txHash, setTxHash] = useState<Hex | null>(null);
   const [relayerStatusNote, setRelayerStatusNote] = useState<string | null>(null);
   const [txError, setTxError] = useState<string | null>(null);
   const [revealExplorerLink, setRevealExplorerLink] = useState(false);
   const [txHashCopied, setTxHashCopied] = useState(false);
+  const [verifyingOnChain, setVerifyingOnChain] = useState(false);
+  const [onChainVerified, setOnChainVerified] = useState(false);
+  const [submittedNullifier, setSubmittedNullifier] = useState<string | null>(null);
+  // Audit OPUS-05: Cross-source latest Merkle root reported by relayer /status
+  const [relayerLatestRoot, setRelayerLatestRoot] = useState<{
+    poolAddress: string;
+    root: Hex;
+  } | null>(null);
 
   useEffect(() => {
     setRelayerUrlInput(resolveDefaultRelayerUrl(deployment));
@@ -260,7 +273,28 @@ export function WithdrawTab({
     setCopiedJson(false);
     setDownloadedJson(false);
     setRevealExplorerLink(false);
+    setOnChainVerified(false);
+    setSubmittedNullifier(null);
   }, [inspection?.nullifierHash, poolState.poolAddress]);
+
+  const relayerRootMismatch = useMemo(() => {
+    if (!relayerLatestRoot || !poolState.poolAddress || !poolState.lastRoot) return null;
+    if (relayerLatestRoot.poolAddress.toLowerCase() !== poolState.poolAddress.toLowerCase()) {
+      return null;
+    }
+    if (relayerLatestRoot.root.toLowerCase() === poolState.lastRoot.toLowerCase()) {
+      return null;
+    }
+    return {
+      relayerRoot: relayerLatestRoot.root,
+      rpcRoot: poolState.lastRoot,
+    };
+  }, [relayerLatestRoot, poolState.poolAddress, poolState.lastRoot]);
+
+  const rpcPrivacyTier = useMemo(
+    () => classifyRpcPrivacy(deployment.defaultRpcUrl),
+    [deployment.defaultRpcUrl],
+  );
 
   const denomWei = poolState.denominationWei ?? DENOMINATION_MAP[activeDenomination].wei;
 
@@ -445,21 +479,33 @@ export function WithdrawTab({
         : status.pools.find((p) => p.denominationWei === denomWei);
 
       if (!poolMatch) {
+        setRelayerLatestRoot(null);
         setRelayerQuoteNote(
           `Relayer address loaded (${status.healthy ? 'healthy' : 'low balance'}). Selected ${activeDenomination} ETH pool not listed in relayer allowlist.`,
         );
         return;
       }
 
-      if (!poolMatch.relayable || poolMatch.minFeeWei > denomWei) {
+      // Audit OPUS-05: Record optional relayer-reported head root to cross-check RPC freshness
+      if (poolMatch.latestRoot) {
+        setRelayerLatestRoot({
+          poolAddress: poolMatch.address,
+          root: poolMatch.latestRoot,
+        });
+      } else {
+        setRelayerLatestRoot(null);
+      }
+
+      if (!poolMatch.relayable || poolMatch.minFeeWei >= denomWei) {
         setRelayerQuoteError(
-          `At current gas, relayer min fee (${formatEther(poolMatch.minFeeWei)} ETH) exceeds ${activeDenomination} ETH pool denomination.`,
+          'Current gas exceeds pool denomination; try a larger pool or lower gas',
         );
         return;
       }
 
-      // Audit R3-02: Add +5% gas-movement safety buffer and quantize UP to a coarse discrete ETH grid
+      // Audit R3-02 & OPUS-08: Add +5% gas-movement safety buffer and quantize onto a coarse discrete ETH grid
       // (0.0005 / 0.001 / 0.005 ETH) so exact sub-wei maxFeePerGas values never fingerprint quote block timing.
+      // Never fall back to an unquantized exact-wei fee when quantized upward exceeds the pool denomination.
       const buffered = poolMatch.minFeeWei + poolMatch.minFeeWei / 20n;
       const quantStep =
         denomWei <= 10_000_000_000_000_000n
@@ -467,13 +513,27 @@ export function WithdrawTab({
           : denomWei <= 1_000_000_000_000_000_000n
             ? 1_000_000_000_000_000n // 0.001 ETH for 0.1 / 1 ETH pools
             : 5_000_000_000_000_000n; // 0.005 ETH for >= 10 ETH pools
-      const quantized = ((buffered + quantStep - 1n) / quantStep) * quantStep;
-      const suggestedWei =
-        quantized <= denomWei
-          ? quantized
-          : buffered <= denomWei
-            ? buffered
-            : poolMatch.minFeeWei;
+      const quantizedUp = ((buffered + quantStep - 1n) / quantStep) * quantStep;
+      let suggestedWei: bigint | null = null;
+      if (quantizedUp < denomWei) {
+        suggestedWei = quantizedUp;
+      } else {
+        const floorToStep =
+          denomWei % quantStep === 0n
+            ? denomWei - quantStep
+            : (denomWei / quantStep) * quantStep;
+        if (floorToStep >= poolMatch.minFeeWei && floorToStep < denomWei) {
+          suggestedWei = floorToStep;
+        }
+      }
+
+      if (suggestedWei === null) {
+        setRelayerQuoteError(
+          'Current gas exceeds pool denomination; try a larger pool or lower gas',
+        );
+        return;
+      }
+
       setFeeEthInput(formatEther(suggestedWei));
       setRelayerQuoteNote(
         `Relayer ${status.healthy ? 'healthy' : 'low gas balance'} · min fee ${formatEther(poolMatch.minFeeWei)} ETH (quantized to ${formatEther(suggestedWei)} ETH for privacy).`,
@@ -528,9 +588,11 @@ export function WithdrawTab({
     }
   };
 
-  // Audit PRIV-WEB-02, R2-02 & B-04:
-  // Wallet-less Relayer HTTP submission with ZERO direct `eth_getTransactionReceipt(txHash)` RPC calls!
-  // Settlement is verified exclusively via jittered uniform bulk `Withdrawal`-log polling across all 4 pools.
+  // Audit PRIV-WEB-02, R2-02, OPUS-03 & B-04:
+  // Wallet-less Relayer HTTP submission with ZERO `eth_getTransactionReceipt(txHash)` calls
+  // AND ZERO post-relay `refreshAll()` RPC burst spikes!
+  // Settlement status is polled ONLY against the relayer's own `GET <relayerBase>/job/<txHash>` endpoint
+  // (which already knows the withdrawal), with graceful 404 fallback for older relayers.
   const handleRelayerSubmit = async () => {
     if (deployment.alphaLocked) {
       setTxError('Mainnet withdrawals are locked in this pre-audit alpha build.');
@@ -564,74 +626,157 @@ export function WithdrawTab({
     setTxError(null);
     setRelayerStatusNote(null);
     setTxHash(null);
+    setOnChainVerified(false);
+    setSubmittedNullifier(activeProof.nullifierHash.toLowerCase());
     setTxStage('relaying');
 
     try {
       const res = await submitToRelayerHttp(cleanUrl, payload);
+      const targetNullifier = activeProof.nullifierHash.toLowerCase();
       setRelayerStatusNote(res.statusMessage);
+
+      if (!res.txHash) {
+        setRelayerStatusNote(
+          res.jobId
+            ? `Submitted to relayer (job ${res.jobId}). Click Refresh later to verify on-chain.`
+            : 'Submitted to relayer. Click Refresh later to verify on-chain.',
+        );
+        setTxStage('submitted');
+        return;
+      }
+
+      const submittedHash = res.txHash;
+      setTxHash(submittedHash);
       setTxStage('confirming');
 
       const pollToken = ++pollCancelRef.current;
-      const targetNullifier = activeProof.nullifierHash.toLowerCase();
-      const localRpc = isLocalRpcUrl(deployment.defaultRpcUrl);
-      const maxAttempts = localRpc ? 16 : 20;
+      const localRelayer = isLocalRpcUrl(cleanUrl);
+      const maxAttempts = localRelayer ? 25 : 25;
+      let consecutiveErrors = 0;
 
-      let settledOnChain = false;
-      let verifiedTxHash: Hex | null = null;
-      let recipientMismatch = false;
       for (let attempt = 0; attempt < maxAttempts; attempt++) {
         if (pollCancelRef.current !== pollToken) return;
-        const delayMs = localRpc
+        const delayMs = localRelayer
           ? attempt === 0
-            ? 250
-            : 800 + Math.floor(Math.random() * 400)
-          : 5_000 + Math.floor(Math.random() * 4_000);
+            ? 200
+            : 500
+          : attempt === 0
+            ? 1_500
+            : 3_000;
         await new Promise((resolve) => globalThis.setTimeout(resolve, delayMs));
         if (pollCancelRef.current !== pollToken) return;
 
-        const freshPools = await allPoolsState.refreshAll();
-        if (pollCancelRef.current !== pollToken) return;
-        const freshPool = freshPools?.[activeDenomination];
-        if (freshPool?.spentNullifiers.has(targetNullifier)) {
-          const logEntry = freshPool.withdrawalByNullifier.get(targetNullifier);
-          if (logEntry && logEntry.to.toLowerCase() !== validRecipient.toLowerCase()) {
-            recipientMismatch = true;
-            break;
+        let job;
+        try {
+          job = await fetchRelayerJobStatus(cleanUrl, submittedHash);
+          consecutiveErrors = 0;
+        } catch {
+          consecutiveErrors += 1;
+          if (consecutiveErrors >= 3) {
+            setRelayerStatusNote(
+              `Submitted to relayer (${submittedHash}). Unable to reach relayer /job status — click Refresh later to verify on-chain.`,
+            );
+            setTxStage('submitted');
+            return;
           }
-          verifiedTxHash = logEntry?.txHash ?? res.txHash ?? null;
-          settledOnChain = true;
-          break;
+          continue;
+        }
+
+        if (pollCancelRef.current !== pollToken) return;
+
+        if (job.status === 'confirmed') {
+          setTxHash(job.txHash ?? submittedHash);
+          setRelayerStatusNote(
+            'Confirmed via relayer /job status (0 direct receipt RPC calls, 0 post-relay RPC burst).',
+          );
+          setTxStage('confirmed');
+          setLocallySpentNullifiers((prev) => {
+            const next = new Set(prev);
+            next.add(targetNullifier);
+            return next;
+          });
+          return;
+        }
+
+        if (job.status === 'unsupported') {
+          setTxHash(submittedHash);
+          setRelayerStatusNote(
+            `Submitted to relayer (${submittedHash}). Click Refresh later to verify on-chain.`,
+          );
+          setTxStage('submitted');
+          return;
+        }
+
+        if (job.status === 'reverted' || job.status === 'failed') {
+          setTxStage('idle');
+          setTxError(
+            job.error
+              ? `Relayed withdrawal failed on-chain: ${job.error}`
+              : 'Relayed withdrawal reverted on-chain. Verify pool logs before retrying.',
+          );
+          return;
+        }
+
+        if (job.status === 'timeout') {
+          setTxHash(submittedHash);
+          setRelayerStatusNote(
+            `Submitted to relayer (${submittedHash}). Confirmation timed out at relayer — click Refresh later to verify on-chain.`,
+          );
+          setTxStage('submitted');
+          return;
         }
       }
 
-      if (recipientMismatch) {
-        setTxStage('idle');
-        setTxError(
-          'Nullifier was spent on-chain to a different recipient address than expected. Verify pool logs before retrying.',
-        );
-      } else if (settledOnChain) {
-        if (verifiedTxHash) setTxHash(verifiedTxHash);
-        setRelayerStatusNote(
-          'Confirmed via uniform bulk Withdrawal logs (0 direct receipt RPC calls).',
-        );
+      if (pollCancelRef.current !== pollToken) return;
+      setTxHash(submittedHash);
+      setRelayerStatusNote(
+        `Submitted to relayer (${submittedHash}). Click Refresh later to verify on-chain.`,
+      );
+      setTxStage('submitted');
+    } catch (err) {
+      setTxStage('idle');
+      const msg = err instanceof Error ? err.message : String(err);
+      setTxError(msg.length > 240 ? `${msg.slice(0, 240)}…` : msg);
+    }
+  };
+
+  // Manual user-initiated on-chain log verification (never auto-triggered after relay, Audit OPUS-03 + R3-03)
+  const handleManualVerifyOnChain = async () => {
+    setVerifyingOnChain(true);
+    setTxError(null);
+    try {
+      const freshPools = await allPoolsState.refreshAll();
+      const freshPool = freshPools?.[activeDenomination];
+      const targetNullifier = submittedNullifier ?? inspection?.nullifierHash?.toLowerCase() ?? null;
+      if (targetNullifier && freshPool?.spentNullifiers.has(targetNullifier)) {
+        const logEntry = freshPool.withdrawalByNullifier.get(targetNullifier);
+        if (logEntry && validRecipient && logEntry.to.toLowerCase() !== validRecipient.toLowerCase()) {
+          setTxStage('idle');
+          setTxError(
+            'Nullifier was spent on-chain to a different recipient address than expected. Verify pool logs before retrying.',
+          );
+          return;
+        }
+        if (logEntry?.txHash) setTxHash(logEntry.txHash);
+        setOnChainVerified(true);
         setTxStage('confirmed');
+        setRelayerStatusNote(
+          'Verified on-chain via manual bulk Withdrawal log sync (0 direct receipt RPC calls).',
+        );
         setLocallySpentNullifiers((prev) => {
           const next = new Set(prev);
           next.add(targetNullifier);
           return next;
         });
       } else {
-        setTxStage('idle');
-        setTxError(
-          res.txHash
-            ? `Relayer returned ${res.txHash.slice(0, 12)}…, but Withdrawal log has not appeared on-chain yet. Click Sync to check settlement.`
-            : 'Relayer accepted payload, but Withdrawal log has not appeared on-chain yet. Click Sync shortly to verify.',
+        setRelayerStatusNote(
+          txHash
+            ? `Withdrawal log for ${txHash.slice(0, 10)}…${txHash.slice(-8)} not yet observed in synced logs. Click Refresh again shortly.`
+            : 'Withdrawal log not yet observed in synced logs. Click Refresh again shortly.',
         );
       }
-    } catch (err) {
-      setTxStage('idle');
-      const msg = err instanceof Error ? err.message : String(err);
-      setTxError(msg.length > 240 ? `${msg.slice(0, 240)}…` : msg);
+    } finally {
+      setVerifyingOnChain(false);
     }
   };
 
@@ -807,6 +952,23 @@ export function WithdrawTab({
       {deployment.alphaLocked && (
         <div className="rounded-[4px] border border-[var(--zc-danger-border)] bg-[var(--zc-danger-bg)] px-3 py-2 font-mono text-[11px] text-[var(--zc-danger-text)]">
           Mainnet withdrawals are locked. Switch to Sepolia or local Anvil.
+        </div>
+      )}
+
+      {rpcPrivacyTier === 'public-third-party' && (
+        <p className="rounded-[4px] border border-[var(--zc-border)] bg-[var(--zc-subtle)] px-2.5 py-1.5 font-mono text-[10px] leading-snug text-[var(--zc-muted)]">
+          Using a public RPC — for strongest privacy, use Tor Browser or your own RPC node in
+          Settings.
+        </p>
+      )}
+
+      {relayerRootMismatch && (
+        <div className="rounded-[4px] border border-[var(--zc-warn-border)] bg-[var(--zc-warn-bg)] px-3 py-2 font-mono text-[11px] leading-snug text-[var(--zc-warn-text)]">
+          Head root mismatch: RPC root ({relayerRootMismatch.rpcRoot.slice(0, 10)}…
+          {relayerRootMismatch.rpcRoot.slice(-6)}) differs from relayer head root (
+          {relayerRootMismatch.relayerRoot.slice(0, 10)}…
+          {relayerRootMismatch.relayerRoot.slice(-6)}). Your RPC may be stale or forked — click
+          Sync or switch RPCs in Config before proving.
         </div>
       )}
 
@@ -1080,6 +1242,7 @@ export function WithdrawTab({
                       setRelayerUrlInput(e.target.value);
                       setRelayerQuoteError(null);
                       setRelayerQuoteNote(null);
+                      setRelayerLatestRoot(null);
                     }}
                     placeholder="https://relay-sepolia.zerocurve.org"
                     autoComplete="off"
@@ -1400,7 +1563,8 @@ export function WithdrawTab({
           {proofResult && withdrawalPayload && (
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[10px]">
               <span className="text-[var(--zc-faint)]">
-                {proofResult.johnsonSecurityBits}b Johnson / {proofResult.securityBits}b conj.
+                {proofResult.bciks20SecurityBits.toFixed(1)}b BCIKS20 ·{' '}
+                {proofResult.johnsonSecurityBits}b Johnson q+PoW · {proofResult.securityBits}b conj.
                 {proofResult.locallyVerified ? ' · verified locally' : ''}
               </span>
               <div className="flex items-center gap-2">
@@ -1446,13 +1610,30 @@ export function WithdrawTab({
         {primaryLabel}
       </button>
 
-      {/* Withdrawal Receipt (Audit PRIV-WEB-06: Explorer link gated) */}
-      {txStage === 'confirmed' && (txHash || relayerStatusNote) && (
+      {/* Withdrawal Receipt (Audit PRIV-WEB-06 & OPUS-03: Explorer link gated, manual verify only) */}
+      {(txStage === 'confirmed' || txStage === 'submitted') && (txHash || relayerStatusNote) && (
         <div className="space-y-1.5 rounded-[4px] border border-[var(--zc-accent-border)] bg-[var(--zc-accent-soft)] p-3 font-mono text-[11px] tabular-nums">
-          <div className="font-medium text-[var(--zc-accent-text)]">
-            {txHash ? 'Withdrawal Confirmed On-Chain' : 'Withdrawal Accepted by Relayer'}
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-medium text-[var(--zc-accent-text)]">
+              {txStage === 'confirmed'
+                ? 'Withdrawal Confirmed On-Chain'
+                : 'Withdrawal Submitted to Relayer'}
+            </span>
+            {broadcastMode === 'relayer' && !onChainVerified && (
+              <button
+                type="button"
+                onClick={() => void handleManualVerifyOnChain()}
+                disabled={verifyingOnChain}
+                className="inline-flex shrink-0 items-center gap-1 rounded-[3px] border border-[var(--zc-accent-border)] bg-[var(--zc-card)] px-2 py-0.5 text-[10px] font-medium text-[var(--zc-accent-text)] transition hover:brightness-110 disabled:opacity-50"
+              >
+                <RefreshCw className={`h-2.5 w-2.5 ${verifyingOnChain ? 'animate-spin' : ''}`} />
+                <span>{verifyingOnChain ? 'Checking…' : 'Verify on-chain'}</span>
+              </button>
+            )}
           </div>
-          {relayerStatusNote && <p className="text-[var(--zc-muted)]">{relayerStatusNote}</p>}
+          {relayerStatusNote && (
+            <p className="break-words text-[var(--zc-muted)]">{relayerStatusNote}</p>
+          )}
           {txHash && (
             <>
               <div className="flex items-center justify-between gap-2 text-[var(--zc-muted)]">

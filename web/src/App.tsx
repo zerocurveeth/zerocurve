@@ -8,6 +8,9 @@ import { WithdrawTab } from './components/WithdrawTab';
 import type { DenominationKey } from './config/denominations';
 import {
   getDefaultNetwork,
+  hasActiveCustomContracts,
+  hasActiveCustomRpc,
+  isPathStyleIpfsGateway,
   loadDeploymentOverrides,
   resolveDeployment,
   saveDeploymentOverrides,
@@ -75,6 +78,16 @@ export function App() {
     [network, overrides],
   );
 
+  const pathStyleIpfs = useMemo(() => isPathStyleIpfsGateway(), []);
+  const customContractsActive = useMemo(
+    () => hasActiveCustomContracts(network, deployment),
+    [network, deployment],
+  );
+  const customRpcActive = useMemo(
+    () => hasActiveCustomRpc(network, deployment),
+    [network, deployment],
+  );
+
   // Audit PRIV-WEB-03: Suppress balance RPC lookups while on the Withdraw tab
   // and never passively auto-connect wallets on page load.
   const wallet = useWallet(deployment, {
@@ -128,6 +141,36 @@ export function App() {
   return (
     <div className="flex min-h-screen flex-col bg-[var(--zc-canvas)] text-[var(--zc-text)]">
       <AlphaBanner deployment={deployment} />
+
+      {pathStyleIpfs && (
+        <div
+          role="alert"
+          className="border-b border-[var(--zc-danger-border)] bg-[var(--zc-danger-bg)] px-3 py-1.5 text-center font-mono text-[11px] leading-snug text-[var(--zc-danger-text)] break-words"
+        >
+          Shared-origin IPFS path gateway detected. For origin isolation, use a subdomain gateway
+          (&lt;cid&gt;.ipfs.dweb.link), ENS (alpha.zerocurve.eth.limo), or
+          https://app.zerocurve.org.
+        </div>
+      )}
+
+      {customContractsActive && (
+        <div
+          role="alert"
+          className="border-b border-[var(--zc-danger-border)] bg-[var(--zc-danger-bg)] px-3 py-1.5 text-center font-mono text-[11px] font-medium leading-snug text-[var(--zc-danger-text)] break-words"
+        >
+          Custom contract addresses active — verify every address before depositing
+          {customRpcActive ? ' · Custom RPC active' : ''}
+        </div>
+      )}
+
+      {!customContractsActive && customRpcActive && (
+        <div
+          role="status"
+          className="border-b border-[var(--zc-warn-border)] bg-[var(--zc-warn-bg)] px-3 py-1.5 text-center font-mono text-[11px] leading-snug text-[var(--zc-warn-text)] break-words"
+        >
+          Custom RPC active
+        </div>
+      )}
 
       <Header
         network={network}
@@ -271,6 +314,7 @@ export function App() {
         onClose={() => setSettingsOpen(false)}
         network={network}
         deployment={deployment}
+        customContractsEnabled={overrides[network]?.allowCustomContracts === true}
         onSaveOverride={handleSaveOverride}
         onResetNetwork={handleResetNetwork}
       />

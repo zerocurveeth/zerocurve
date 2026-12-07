@@ -214,18 +214,132 @@ export interface UserNetworkOverride {
   deployBlock?: string;
   relayerUrl?: string;
   enableExplorerLinks?: boolean;
+  /** Explicit opt-in required before pool/verifier overrides take effect on public networks (Audit OPUS-04) */
+  allowCustomContracts?: boolean;
 }
 
 export type DeploymentOverrides = Partial<Record<NetworkKey, UserNetworkOverride>>;
 
-const STORAGE_KEY = 'zerocurve.deployments.v3';
+export const DEPLOYMENTS_STORAGE_KEY = 'zerocurve.deployments.v4';
+const VALID_NETWORK_KEYS: readonly NetworkKey[] = ['anvil', 'sepolia', 'mainnet'] as const;
+const VALID_DENOM_KEYS: readonly DenominationKey[] = ['0.01', '0.1', '1', '10', '100'] as const;
+const STRICT_ETH_ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
+const STRICT_NON_NEG_INT_RE = /^\d{1,15}$/;
+
+export function isPublicNetworkChainId(chainId: number): boolean {
+  return chainId === 11155111 || chainId === 1;
+}
+
+/**
+ * Detect shared-origin path-style IPFS/IPNS gateways (`/ipfs/<cid>` or `/ipns/<name>`)
+ * where untrusted sites share the same localStorage origin (Audit OPUS-04).
+ */
+export function isPathStyleIpfsGateway(pathname?: string): boolean {
+  const path = pathname ?? (typeof window !== 'undefined' ? window.location.pathname : '');
+  return /^\/ip[fn]s\//i.test(path);
+}
+
+function sanitizeStrictAddress(raw: unknown): Address | '' | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const clean = raw.trim();
+  if (clean === '') return '';
+  if (!STRICT_ETH_ADDRESS_RE.test(clean) || !isAddress(clean)) return undefined;
+  return clean as Address;
+}
+
+function sanitizeStrictTransportUrl(raw: unknown, allowEmpty: boolean): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const clean = raw.trim();
+  if (clean === '') return allowEmpty ? '' : undefined;
+  try {
+    validateTransportUrl(clean, 'Endpoint URL');
+    return clean;
+  } catch {
+    return undefined;
+  }
+}
+
+function sanitizeNetworkOverride(raw: unknown): UserNetworkOverride | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const rec = raw as Record<string, unknown>;
+  const out: UserNetworkOverride = {};
+
+  if (rec.rpcUrl !== undefined) {
+    const validRpc = sanitizeStrictTransportUrl(rec.rpcUrl, false);
+    if (validRpc !== undefined) out.rpcUrl = validRpc;
+  }
+
+  if (rec.relayerUrl !== undefined) {
+    const validRelayer = sanitizeStrictTransportUrl(rec.relayerUrl, true);
+    if (validRelayer !== undefined) out.relayerUrl = validRelayer;
+  }
+
+  if (typeof rec.enableExplorerLinks === 'boolean') {
+    out.enableExplorerLinks = rec.enableExplorerLinks;
+  }
+
+  if (typeof rec.allowCustomContracts === 'boolean') {
+    out.allowCustomContracts = rec.allowCustomContracts;
+  }
+
+  if (typeof rec.deployBlock === 'string') {
+    const cleanBlock = rec.deployBlock.trim();
+    if (STRICT_NON_NEG_INT_RE.test(cleanBlock)) {
+      const asNum = Number(cleanBlock);
+      if (Number.isFinite(asNum) && Number.isSafeInteger(asNum) && asNum >= 0) {
+        out.deployBlock = cleanBlock;
+      }
+    }
+  } else if (
+    typeof rec.deployBlock === 'number' &&
+    Number.isFinite(rec.deployBlock) &&
+    Number.isSafeInteger(rec.deployBlock) &&
+    rec.deployBlock >= 0
+  ) {
+    out.deployBlock = String(rec.deployBlock);
+  }
+
+  if (rec.verifierAddress !== undefined) {
+    const validVerifier = sanitizeStrictAddress(rec.verifierAddress);
+    if (validVerifier !== undefined) out.verifierAddress = validVerifier;
+  }
+
+  if (rec.pools && typeof rec.pools === 'object' && !Array.isArray(rec.pools)) {
+    const rawPools = rec.pools as Record<string, unknown>;
+    const cleanPools: Partial<Record<DenominationKey, Address | ''>> = {};
+    let hasPool = false;
+    for (const denom of VALID_DENOM_KEYS) {
+      if (Object.prototype.hasOwnProperty.call(rawPools, denom)) {
+        const validPool = sanitizeStrictAddress(rawPools[denom]);
+        if (validPool !== undefined) {
+          cleanPools[denom] = validPool;
+          hasPool = true;
+        }
+      }
+    }
+    if (hasPool) {
+      out.pools = cleanPools;
+    }
+  }
+
+  return Object.keys(out).length > 0 ? out : null;
+}
 
 export function loadDeploymentOverrides(): DeploymentOverrides {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = window.localStorage.getItem(DEPLOYMENTS_STORAGE_KEY);
     if (!raw) return {};
-    const parsed = JSON.parse(raw) as DeploymentOverrides;
-    return parsed && typeof parsed === 'object' ? parsed : {};
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const rec = parsed as Record<string, unknown>;
+    const sanitized: DeploymentOverrides = {};
+    for (const net of VALID_NETWORK_KEYS) {
+      if (Object.prototype.hasOwnProperty.call(rec, net)) {
+        const clean = sanitizeNetworkOverride(rec[net]);
+        if (clean) sanitized[net] = clean;
+      }
+    }
+    return sanitized;
   } catch {
     return {};
   }
@@ -233,7 +347,14 @@ export function loadDeploymentOverrides(): DeploymentOverrides {
 
 export function saveDeploymentOverrides(overrides: DeploymentOverrides): void {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(overrides));
+    const sanitized: DeploymentOverrides = {};
+    for (const net of VALID_NETWORK_KEYS) {
+      if (overrides[net]) {
+        const clean = sanitizeNetworkOverride(overrides[net]);
+        if (clean) sanitized[net] = clean;
+      }
+    }
+    window.localStorage.setItem(DEPLOYMENTS_STORAGE_KEY, JSON.stringify(sanitized));
   } catch {
     // Ignore storage quota or private browsing errors
   }
@@ -244,31 +365,64 @@ export function resolveDeployment(
   overrides: DeploymentOverrides,
 ): NetworkDeployment {
   const base = DEFAULT_DEPLOYMENTS[network];
-  const ov = overrides[network];
+  const ov = sanitizeNetworkOverride(overrides[network]);
   if (!ov) return base;
 
+  // Audit OPUS-04: On public networks (Sepolia / Mainnet), block silent pool/verifier address
+  // substitution from localStorage unless the user has explicitly opted in (`allowCustomContracts: true`).
+  const allowContractOverrides =
+    !isPublicNetworkChainId(base.chainId) || ov.allowCustomContracts === true;
+
   let deployBlock = base.deployBlock;
-  if (ov.deployBlock !== undefined && /^\d+$/.test(ov.deployBlock.trim())) {
-    deployBlock = BigInt(ov.deployBlock.trim());
+  if (allowContractOverrides && ov.deployBlock !== undefined && STRICT_NON_NEG_INT_RE.test(ov.deployBlock)) {
+    deployBlock = BigInt(ov.deployBlock);
   }
 
   return {
     ...base,
-    defaultRpcUrl: ov.rpcUrl?.trim() ? ov.rpcUrl.trim() : base.defaultRpcUrl,
+    defaultRpcUrl: ov.rpcUrl ? ov.rpcUrl : base.defaultRpcUrl,
     verifierAddress:
-      ov.verifierAddress !== undefined ? ov.verifierAddress : base.verifierAddress,
-    pools: {
-      '0.01': ov.pools?.['0.01'] !== undefined ? ov.pools['0.01'] : base.pools['0.01'],
-      '0.1': ov.pools?.['0.1'] !== undefined ? ov.pools['0.1'] : base.pools['0.1'],
-      '1': ov.pools?.['1'] !== undefined ? ov.pools['1'] : base.pools['1'],
-      '10': ov.pools?.['10'] !== undefined ? ov.pools['10'] : base.pools['10'],
-      '100': ov.pools?.['100'] !== undefined ? ov.pools['100'] : base.pools['100'],
-    },
+      allowContractOverrides && ov.verifierAddress !== undefined
+        ? ov.verifierAddress
+        : base.verifierAddress,
+    pools: allowContractOverrides
+      ? {
+          '0.01': ov.pools?.['0.01'] !== undefined ? ov.pools['0.01'] : base.pools['0.01'],
+          '0.1': ov.pools?.['0.1'] !== undefined ? ov.pools['0.1'] : base.pools['0.1'],
+          '1': ov.pools?.['1'] !== undefined ? ov.pools['1'] : base.pools['1'],
+          '10': ov.pools?.['10'] !== undefined ? ov.pools['10'] : base.pools['10'],
+          '100': ov.pools?.['100'] !== undefined ? ov.pools['100'] : base.pools['100'],
+        }
+      : { ...base.pools },
     deployBlock,
-    relayerUrl: ov.relayerUrl?.trim() ?? base.relayerUrl,
+    relayerUrl: ov.relayerUrl !== undefined ? ov.relayerUrl : base.relayerUrl,
     enableExplorerLinks:
       ov.enableExplorerLinks !== undefined ? ov.enableExplorerLinks : base.enableExplorerLinks,
   };
+}
+
+export function hasActiveCustomContracts(
+  network: NetworkKey,
+  deployment: NetworkDeployment,
+): boolean {
+  const base = DEFAULT_DEPLOYMENTS[network];
+  if (deployment.verifierAddress.toLowerCase() !== base.verifierAddress.toLowerCase()) {
+    return true;
+  }
+  for (const denom of VALID_DENOM_KEYS) {
+    if (deployment.pools[denom].toLowerCase() !== base.pools[denom].toLowerCase()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function hasActiveCustomRpc(
+  network: NetworkKey,
+  deployment: NetworkDeployment,
+): boolean {
+  const base = DEFAULT_DEPLOYMENTS[network];
+  return deployment.defaultRpcUrl.trim() !== base.defaultRpcUrl.trim();
 }
 
 export function networkFromChainId(chainId: number): NetworkKey | null {

@@ -12,14 +12,14 @@
 | Base field $\mathbb{F}_p$ | **KoalaBear**: $p = 2^{31} - 2^{24} + 1 = \texttt{0x7f000001} = 2{,}130{,}706{,}433$, two-adicity $24$, generator $g_{\text{mult}} = 3$, primitive $2^{24}$-th root `0x6ac49f88` (matching Plonky3 `p3_koala_bear`). |
 | Extension field $\mathbb{F}_{p^4}$ | Quartic binomial extension $\mathbb{F}_p[X]/(X^4 - 3)$ ($\approx 123.95$-bit field, $W = 3$, $\text{DTH\_ROOT} = 2{,}113{,}994{,}754 = \texttt{0x7e010002}$). |
 | Base permutation $P$ | **Poseidon2-KoalaBear16** (Plonky3 `default_koalabear_poseidon2_16()`): width $t=16$, S-box $x \mapsto x^3$, $R_F = 8$ (4 initial + 4 final external rounds with initial MDS light layer), $R_P = 20$ internal rounds with `1 + Diag(V)`, exact Plonky3 Grain LFSR round constants. |
-| Merkle & Nullifier Compression (`compress_ff`) | **Davies-Meyer feed-forward 2-to-1 compression** (Audit C-01): $\operatorname{compress}(L, R)[i] = (P(L \mathbin{\|} R)[i] + L[i] + R[i]) \bmod p$ for $i \in \{0..7\}$ (8 canonical limbs, 248 bits, packed big-endian into `bytes32`). Eliminates raw-permutation inversion and self-loop fixed points. |
-| Commitment Sponge (`commit_note`) | **Domain-separated 2-permutation Poseidon2 sponge** (Audit C-01 + C-04) with 240-bit fixed capacity `IV_COMMIT`: $s_1 = P(\text{secret} \mathbin{\|} \text{IV\_COMMIT})$, $\text{commitment} = P((s_1[0..8] + \text{nullifier}) \mathbin{\|} s_1[8..16])[0..8]$. |
+| Merkle & Nullifier Compression (`compress_ff`) | **Davies-Meyer feed-forward 2-to-1 compression** (Audit C-01): $\operatorname{compress}(L, R)[i] = (P(L \mathbin{\|} R)[i] + L[i] + R[i]) \bmod p$ for $i \in \{0..7\}$ (8 canonical limbs, 248 bits, packed big-endian into `bytes32`; generic collision & preimage resistance `~2^124` classical / `~2^83` quantum BHT ignoring qRAM, Audit OPUS-10). Eliminates raw-permutation inversion and self-loop fixed points. |
+| Commitment Sponge (`commit_note`) | **Domain-separated 2-permutation Poseidon2 sponge** (Audit C-01 + C-04) with 240-bit fixed capacity `IV_COMMIT`: $s_1 = P(\text{secret} \mathbin{\|} \text{IV\_COMMIT})$, $\text{commitment} = P((s_1[0..8] + \text{nullifier}) \mathbin{\|} s_1[8..16])[0..8]$ (248-bit digest: `~2^124` classical / `~2^83` quantum BHT collision and meet-in-the-middle preimage resistance, Audit OPUS-10). |
 | Fiat-Shamir transcript | **Keccak-256** (`KeccakTranscript.sol` / `prover-zk/src/transcript.rs`), matching Plonky3 `SerializingChallenger32<KoalaBear, HashChallenger<u8, Keccak256Hash, 32>>`: base elements absorbed as 4 little-endian bytes, Ext4 as 16 LE bytes, `bytes32`/`address`/`uint256` absorbed raw/big-endian; 32-byte digest flushed on squeeze and popped in 4-byte words with rejection sampling `< MODULUS`. |
 | IOP Merkle commitments | **Keccak-256** binary Merkle trees with RFC-6962 domain separation: leaf `keccak256(0x00 || be_u32_limbs)`, internal node `keccak256(0x01 || left || right)`, full 32-byte digests (128-bit classical collision resistance). |
 
 ### Exact Domain-Separation Constants (for Rust / Solidity / WASM / UI Parity)
 
-All 8-limb tags are derived by hashing the ASCII domain string with Ethereum `keccak256`, unpacking 8 big-endian `uint32` words, and masking each lane with `& 0x3fffffff` ($< 2^{30} < p$, 240-bit collision resistance):
+All 8-limb tags are derived by hashing the ASCII domain string with Ethereum `keccak256`, unpacking 8 big-endian `uint32` words, and masking each lane with `& 0x3fffffff` ($< 2^{30} < p$, 240-bit domain-tag space / 120-bit classical collision resistance; 248-bit in-circuit Poseidon2 digests provide `~2^124` classical / `~2^83` quantum BHT collision and meet-in-the-middle preimage bounds):
 
 | Constant | Derivation | Packed `bytes32` (8 x big-endian `uint32`) |
 |---|---|---|
@@ -85,17 +85,19 @@ A withdrawal proves knowledge of private witness `(secret[8], nullifier[8], leaf
    - Legacy `4/8/40/20` ($q = 40$) & Alpha Rate-8 ($q = 50$): $2q + 1 = \mathbf{81}$ / $\mathbf{101 < 128}$.
 3. **Layer 3 — Dedicated FRI/DEEP Masking Polynomial $M(X)$ (1024 $\mathbb{F}_{p^4}$ coefficients):** Committed alongside `Q_0..Q_4` in `quotientRoot` and batched into DEEP with weight $\gamma^{59}$, making $D'(X)$, all intermediate FRI layers (`f_1..f_6` for `R = 7`, `f_1..f_7` for `R = 8`), and `finalPoly` **perfectly uniformly random** independent of $T$, $Q$, and the witness $W$.
 
-### Exact Soundness Breakdown (Conjectured vs. Proven Johnson & BCIKS20 Bounds)
+### Exact Soundness Breakdown (Proven Total BCIKS20 vs. Partial Johnson & Conjectured Bounds)
+
+> **Soundness Headline (`OPUS-06`):** System proven soundness is the **minimum** across commit-phase, OOD/AIR, and query+PoW terms. For v0.1 Alpha (`5/7/34/20`) over $\mathbb{F}_{p^4}$, **complete proven BCIKS20 soundness is `~69.5 bits` (`69.47 bits`)**. The `105.0 bits` Johnson figure counts only the query+PoW component (omitting the commit-phase error), and the `111.6 bits` figure relies on the optimistic up-to-capacity proximity-gap conjecture (whose strongest form has been weakened by recent literature). Migrating extension challenges to $\mathbb{F}_{p^5}$ / $\mathbb{F}_{p^6}$ for $\ge 100$ bits **complete proven** total soundness is mandatory before Ethereum Mainnet.
 
 | Security Metric | Alpha Default L1-P2P (`Deploy.s.sol`: `5/7/34/20`, $\rho=1/32$, $q=34$, `pow=20`) | Alpha Rate-8 (`logBlowup=3`, $\rho=1/8$, $q=50$, `pow=20`) |
 |---|---|---|
-| **Conjectured Capacity Union Bound** (ethSTARK Conj 2.3 + OOD/AIR over $\mathbb{F}_{p^4}$) | **111.57 bits** *(query+PoW=190b, capped by $2^{-111.57}$ OOD/AIR)* | **111.57 bits** *(query+PoW=170b, capped by $2^{-111.57}$ OOD/AIR)* |
-| **Proven Johnson Query + PoW Bound** ($-\log_2(\sqrt{\rho}) \cdot q + \text{pow}$) | **105.00 bits** ($34 \times 2.5 + 20$) | **95.00 bits** ($50 \times 1.5 + 20$) |
-| **Strict Proven BCIKS20 Parameterized-Curve Union Bound** (Thm 1.4/1.5/7.2, $L=59, m=3$) | **69.47 bits** *(query=95.6b; $\mathbb{F}_{p^4}$ commit ceiling=69.5b)* | **76.46 bits** *(query=83.9b; $\mathbb{F}_{p^4}$ commit ceiling=76.5b)* |
-| **Post-Quantum Note (Grover on 20-bit PoW)** | PoW contributes 10 quantum bits (**95.0b** Johnson q+PoW / **111.6b** conj) | PoW contributes 10 quantum bits (**85.0b** Johnson q+PoW / **111.6b** conj) |
-| **Keccak-256 Merkle Digest Collision Resistance** | 128 bits classical (full 32-byte digests, RFC-6962 `0x00`/`0x01`) | 128 bits classical (full 32-byte digests, RFC-6962 `0x00`/`0x01`) |
+| **Complete Proven Soundness (BCIKS20 Union Bound on $\mathbb{F}_{p^4}$)** (Thm 1.4/1.5/7.2, $L=59, m=3$) | **`~69.5 bits`** (`69.47 bits`; capped by $\mathbb{F}_{p^4}$ commit-phase error; query component `95.6b`) | **`~76.5 bits`** (`76.46 bits`; capped by $\mathbb{F}_{p^4}$ commit-phase error; query component `83.9b`) |
+| **Query + PoW Johnson Component Only** *(partial — excludes commit-phase term)* ($-\log_2(\sqrt{\rho}) \cdot q + \text{pow}$) | `105.0 bits` ($34 \times 2.5 + 20$; `95.0b` PQ under Grover PoW halving) | `95.0 bits` ($50 \times 1.5 + 20$; `85.0b` PQ under Grover PoW halving) |
+| **Conjectured Capacity Union Bound** *(optimistic; strongest up-to-capacity conjecture weakened)* | `111.6 bits` (`111.57 bits`, capped by $2^{-111.57}$ OOD/AIR over $\mathbb{F}_{p^4}$) | `111.6 bits` (`111.57 bits`, capped by $2^{-111.57}$ OOD/AIR over $\mathbb{F}_{p^4}$) |
+| **In-Circuit 248-bit Poseidon2 Digests** (`commit_note`, `compress_ff`, `nullifierHash`) | **`~2^124` classical / `~2^83` quantum (BHT)** collision & meet-in-the-middle preimage bounds (ignoring qRAM cost) | **`~2^124` classical / `~2^83` quantum (BHT)** collision & meet-in-the-middle preimage bounds (ignoring qRAM cost) |
+| **Keccak-256 Merkle Digest Collision Resistance** | `128 bits` classical (full 32-byte digests, RFC-6962 `0x00`/`0x01`) | `128 bits` classical (full 32-byte digests, RFC-6962 `0x00`/`0x01`) |
 
-*(Note: Lifting the strict BCIKS20 commit-phase field ceiling above 100 bits for mainnet will migrate extension-field challenges from $\mathbb{F}_{p^4} \approx 2^{124}$ to $\mathbb{F}_{p^5} \approx 2^{155}$ or $\mathbb{F}_{p^6} \approx 2^{186}$.)*
+*(Pre-Mainnet Gate: Migrating extension-field challenges from $\mathbb{F}_{p^4} \approx 2^{123.95}$ to $\mathbb{F}_{p^5} \approx 2^{155}$ or $\mathbb{F}_{p^6} \approx 2^{186}$ to reach $\ge 100$ bits complete proven total soundness is required before Ethereum Mainnet.)*
 
 ---
 
@@ -127,7 +129,7 @@ Measured on 8-core x86_64 Linux (`rustc 1.100.1 --release`, `forge 1.10.1`, `sol
 |---|---|---|
 | Blowup / Rate $\rho$ | $32\times$ (`logBlowup = 5`, $\rho = 1/32$) | $8\times$ (`logBlowup = 3`, $\rho = 1/8$) |
 | FRI Rounds / Queries / PoW | 7 rounds (`finalPoly = 8`) / 34 queries / 20-bit PoW | 8 rounds (`finalPoly = 4`) / 50 queries / 20-bit PoW |
-| Security (Johnson / Conjectured / BCIKS20) | **105.0 b** / **111.6 b** / **69.5 b** | **95.0 b** / **111.6 b** / **76.5 b** |
+| Security (Complete Proven BCIKS20 / Johnson Q+PoW / Conjectured) | **~69.5 b** proven (`105.0 b` q+PoW / `111.6 b` conj.) | **~76.5 b** proven (`95.0 b` q+PoW / `111.6 b` conj.) |
 | ZK Blinding (3-Layer) | 288 trace rows + 128-overlap $Q$ + degree-1023 FRI mask $M$ | 288 trace rows + 128-overlap $Q$ + degree-1023 FRI mask $M$ |
 | Rust CPU Proving Time | **~1.2 s** | **741 ms** (min **273 ms**) |
 | Proof Size (bytes) | **120,756 B** (~117.9 KB; RLP tx `~121,130 B <= 131,072 B` L1 P2P cap) | **160,916 B** (~157.1 KB) |

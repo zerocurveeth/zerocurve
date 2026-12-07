@@ -4,6 +4,7 @@ import { X } from 'lucide-react';
 import {
   DEFAULT_DEPLOYMENTS,
   classifyRpcPrivacy,
+  isPublicNetworkChainId,
   validateTransportUrl,
   type NetworkDeployment,
   type NetworkKey,
@@ -16,6 +17,7 @@ interface SettingsDrawerProps {
   onClose: () => void;
   network: NetworkKey;
   deployment: NetworkDeployment;
+  customContractsEnabled: boolean;
   onSaveOverride: (network: NetworkKey, override: UserNetworkOverride) => void;
   onResetNetwork: (network: NetworkKey) => void;
 }
@@ -25,12 +27,15 @@ export function SettingsDrawer({
   onClose,
   network,
   deployment,
+  customContractsEnabled,
   onSaveOverride,
   onResetNetwork,
 }: SettingsDrawerProps) {
+  const isPublicNet = isPublicNetworkChainId(deployment.chainId);
   const [rpcUrl, setRpcUrl] = useState(deployment.defaultRpcUrl);
   const [relayerUrl, setRelayerUrl] = useState(deployment.relayerUrl);
   const [enableExplorerLinks, setEnableExplorerLinks] = useState(deployment.enableExplorerLinks);
+  const [allowCustomContracts, setAllowCustomContracts] = useState(customContractsEnabled);
   const [verifierAddress, setVerifierAddress] = useState<string>(deployment.verifierAddress);
   const [pools, setPools] = useState<Record<DenominationKey, string>>({
     '0.01': deployment.pools['0.01'],
@@ -46,6 +51,7 @@ export function SettingsDrawer({
     setRpcUrl(deployment.defaultRpcUrl);
     setRelayerUrl(deployment.relayerUrl);
     setEnableExplorerLinks(deployment.enableExplorerLinks);
+    setAllowCustomContracts(customContractsEnabled);
     setVerifierAddress(deployment.verifierAddress);
     setPools({
       '0.01': deployment.pools['0.01'],
@@ -56,7 +62,7 @@ export function SettingsDrawer({
     });
     setDeployBlock(deployment.deployBlock.toString());
     setValidationError(null);
-  }, [deployment, open]);
+  }, [deployment, customContractsEnabled, open]);
 
   useEffect(() => {
     if (!open) return;
@@ -88,27 +94,33 @@ export function SettingsDrawer({
       if (cleanRelayer) {
         validateTransportUrl(cleanRelayer, 'Relayer URL');
       }
-      const cleanVerifier = validateOptionalAddress(verifierAddress, 'StarkVerifier');
-      const cleanPools: Record<DenominationKey, Address | ''> = {
-        '0.01': validateOptionalAddress(pools['0.01'], '0.01 ETH Pool'),
-        '0.1': validateOptionalAddress(pools['0.1'], '0.1 ETH Pool'),
-        '1': validateOptionalAddress(pools['1'], '1 ETH Pool'),
-        '10': validateOptionalAddress(pools['10'], '10 ETH Pool'),
-        '100': validateOptionalAddress(pools['100'], '100 ETH Pool'),
-      };
-      const cleanBlock = deployBlock.trim() || '0';
-      if (!/^\d+$/.test(cleanBlock)) {
-        throw new Error('Deploy block must be a non-negative integer');
-      }
-
-      onSaveOverride(network, {
+      const contractsEditable = !isPublicNet || allowCustomContracts;
+      const nextOverride: UserNetworkOverride = {
         rpcUrl: cleanRpc,
         relayerUrl: cleanRelayer,
         enableExplorerLinks,
-        verifierAddress: cleanVerifier,
-        pools: cleanPools,
-        deployBlock: cleanBlock,
-      });
+        allowCustomContracts: isPublicNet ? allowCustomContracts : undefined,
+      };
+
+      if (contractsEditable) {
+        const cleanVerifier = validateOptionalAddress(verifierAddress, 'StarkVerifier');
+        const cleanPools: Record<DenominationKey, Address | ''> = {
+          '0.01': validateOptionalAddress(pools['0.01'], '0.01 ETH Pool'),
+          '0.1': validateOptionalAddress(pools['0.1'], '0.1 ETH Pool'),
+          '1': validateOptionalAddress(pools['1'], '1 ETH Pool'),
+          '10': validateOptionalAddress(pools['10'], '10 ETH Pool'),
+          '100': validateOptionalAddress(pools['100'], '100 ETH Pool'),
+        };
+        const cleanBlock = deployBlock.trim() || '0';
+        if (!/^\d{1,15}$/.test(cleanBlock)) {
+          throw new Error('Deploy block must be a finite non-negative integer');
+        }
+        nextOverride.verifierAddress = cleanVerifier;
+        nextOverride.pools = cleanPools;
+        nextOverride.deployBlock = cleanBlock;
+      }
+
+      onSaveOverride(network, nextOverride);
       setValidationError(null);
       onClose();
     } catch (err) {
@@ -217,6 +229,35 @@ export function SettingsDrawer({
             </label>
           )}
 
+          {isPublicNet && (
+            <label className="flex cursor-pointer items-start gap-2 rounded-[4px] border border-[var(--zc-warn-border)] bg-[var(--zc-warn-bg)] p-2 text-[var(--zc-warn-text)] select-none">
+              <input
+                id="zc-allow-custom-contracts"
+                type="checkbox"
+                checked={allowCustomContracts}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  setAllowCustomContracts(checked);
+                  if (!checked) {
+                    setVerifierAddress(defaults.verifierAddress);
+                    setPools({ ...defaults.pools });
+                    setDeployBlock(defaults.deployBlock.toString());
+                  }
+                }}
+                className="mt-0.5 h-3.5 w-3.5 rounded-[2px] accent-[var(--zc-warn-text)]"
+              />
+              <span className="text-[11px] leading-snug">
+                <strong className="font-medium">
+                  Enable custom contract overrides (advanced)
+                </strong>
+                <span className="mt-0.5 block opacity-90">
+                  Off by default on public networks to prevent silent pool/verifier address
+                  substitution. Verify every address before depositing.
+                </span>
+              </span>
+            </label>
+          )}
+
           <div className="space-y-1">
             <label
               className="block font-mono text-[10px] uppercase tracking-wider text-[var(--zc-muted)]"
@@ -229,8 +270,9 @@ export function SettingsDrawer({
               type="text"
               value={verifierAddress}
               onChange={(e) => setVerifierAddress(e.target.value)}
+              disabled={isPublicNet && !allowCustomContracts}
               placeholder="0x…"
-              className="zc-input h-8 w-full rounded-[4px] px-2.5 font-mono text-xs"
+              className="zc-input h-8 w-full rounded-[4px] px-2.5 font-mono text-xs disabled:cursor-not-allowed disabled:opacity-60"
             />
           </div>
 
@@ -253,8 +295,9 @@ export function SettingsDrawer({
                   onChange={(e) =>
                     setPools((prev) => ({ ...prev, [denom.key]: e.target.value }))
                   }
+                  disabled={isPublicNet && !allowCustomContracts}
                   placeholder="0x…"
-                  className="zc-input h-7 w-full rounded-[4px] px-2.5 font-mono text-xs"
+                  className="zc-input h-7 w-full rounded-[4px] px-2.5 font-mono text-xs disabled:cursor-not-allowed disabled:opacity-60"
                 />
               </div>
             ))}
@@ -272,8 +315,9 @@ export function SettingsDrawer({
               type="text"
               value={deployBlock}
               onChange={(e) => setDeployBlock(e.target.value)}
+              disabled={isPublicNet && !allowCustomContracts}
               placeholder="0"
-              className="zc-input h-8 w-full rounded-[4px] px-2.5 font-mono text-xs tabular-nums"
+              className="zc-input h-8 w-full rounded-[4px] px-2.5 font-mono text-xs tabular-nums disabled:cursor-not-allowed disabled:opacity-60"
             />
           </div>
 

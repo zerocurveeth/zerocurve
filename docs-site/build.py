@@ -96,6 +96,8 @@ Cryptographers, FRI/STARK researchers, and EVM/Yul auditors are invited to attem
 | **Privacy Research Dossier** | Tornado Cash, post-quantum ZK, deanonymization & late-2026 `ethresear.ch` frontier | [PRIVACY_RESEARCH_DOSSIER.md](docs/research/PRIVACY_RESEARCH_DOSSIER.md) |
 | **Threat Model** | Adversary model, assumptions & mandatory pre-mainnet security gates | [THREAT_MODEL.md](docs/THREAT_MODEL.md) |
 | **Audit Hub (zerocurve.org)** | Complete audit overview & verification matrix | [zerocurve.org/audits.html](https://zerocurve.org/audits.html) |
+| **Independent Second-Model Audit** | Independent line-by-line review of Solidity/Yul, AIR, Rust/WASM, relayer & browser (`OPUS-01..OPUS-14`, 0 Crit/High) | [OPUS_INDEPENDENT_AUDIT.md](docs/audits/OPUS_INDEPENDENT_AUDIT.md) |
+| **External Auditor Handoff Dossier** | Master unified finding registry across all rounds (`C/S/R2/B/UI/R3/OPUS`) & reproducible verification playbook | [AUDITOR_HANDOFF_REDTEAM_DOSSIER.md](docs/audits/AUDITOR_HANDOFF_REDTEAM_DOSSIER.md) |
 | **Round 3 Adversarial & Privacy Audit** | Full-stack adversarial & Tornado Cash privacy-parity review (`100 ETH` pool, ring buffer, `R3-01..R3-07`) | [ROUND3_ADVERSARIAL_PRIVACY_AUDIT.md](docs/audits/ROUND3_ADVERSARIAL_PRIVACY_AUDIT.md) |
 | **Round 2 Red-Team Audit** | Adversarial review of `5/7/34/20` contracts, prover, relayer & browser privacy (`R2-01..R2-10`) | [REDTEAM_ROUND2.md](docs/audits/REDTEAM_ROUND2.md) |
 | **Blue-Team Defense Audit** | Defense-in-depth review across L1 gas resilience, relayer liveness, browser & OpSec (`B-01..B-17`) | [BLUETEAM_AUDIT.md](docs/audits/BLUETEAM_AUDIT.md) |
@@ -212,6 +214,20 @@ PAGES: List[PageSpec] = [
         description="Research dossier covering Tornado Cash, Ethereum privacy pools, post-quantum and AI-resistant ZK cryptography, deanonymization literature, and late-2026 ethresear.ch frontier.",
     ),
     # Security Audits
+    PageSpec(
+        section="Security Audits",
+        nav_title="Independent Second-Model Audit",
+        out_path="audits/opus-independent-audit.html",
+        src_path="docs/audits/OPUS_INDEPENDENT_AUDIT.md",
+        description="Independent second-model line-by-line security, cryptography, and privacy audit of ZeroCurve v0.1 (5/7/34/20): OPUS-01..OPUS-14, 0 Critical/High.",
+    ),
+    PageSpec(
+        section="Security Audits",
+        nav_title="Auditor Handoff Dossier",
+        out_path="audits/auditor-handoff-dossier.html",
+        src_path="docs/audits/AUDITOR_HANDOFF_REDTEAM_DOSSIER.md",
+        description="Consolidated master red-team and external auditor handoff dossier: unified finding registry across all rounds, high-ROI audit guide, and reproducible verification playbook.",
+    ),
     PageSpec(
         section="Security Audits",
         nav_title="Round 3 Adversarial & Privacy Audit",
