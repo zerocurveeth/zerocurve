@@ -682,13 +682,37 @@ def render_markdown_doc(
 # ==================== PAGE CHROME & TEMPLATES ====================
 
 
+BRAND_MARK_SVG = (
+    '<svg class="brand-mark" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
+    '<rect class="brand-mark-bg" x="1" y="1" width="22" height="22" rx="3" stroke-width="1.25"/>'
+    '<path d="M7 7.5h10L7 16.5h10" fill="none" stroke="#f7931a" stroke-width="2.15" stroke-linecap="square" stroke-linejoin="miter"/>'
+    "</svg>"
+)
+
+# Perched canary facing left toward the nav links (exact horizontal reflection of silhouette)
 CANARY_SVG = (
     '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
-    '<path fill="currentColor" fill-rule="evenodd" d="M12.2 6.6C13.4 3.6 17.8 3.6 19 6l3 .9-3 1.4'
-    'c-.6 1.1.2 4.7-2.6 6.9-1.8 1.3-4.4 1.4-6.6.9L2.2 19.2l1.2-2.4-1.4.1 5.4-4.3c2-2.4 3.6-4.4 '
-    '4.8-6Zm4.3-1.2a0.75 0.75 0 1 0 0 1.5a0.75 0.75 0 1 0 0-1.5Z"/>'
+    '<path fill="currentColor" fill-rule="evenodd" d="M11.8 6.6C10.6 3.6 6.2 3.6 5 6L2 6.9 5 8.3'
+    'c.6 1.1-.2 4.7 2.6 6.9 1.8 1.3 4.4 1.4 6.6.9l7.6 3.1-1.2-2.4 1.4.1-5.4-4.3c-2-2.4-3.6-4.4'
+    '-4.8-6ZM7.5 5.4a0.75 0.75 0 1 0 0 1.5a0.75 0.75 0 1 0 0-1.5Z"/>'
     '<path fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="square" '
-    'd="M12.4 16l-1 4.1M14.6 15.8l.6 4.3M9.2 20.2h8.4"/>'
+    'd="M11.6 16l1 4.1M9.4 15.8l-.6 4.3M6.4 20.2h8.4"/>'
+    "</svg>"
+)
+
+SUN_SVG = (
+    '<svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'
+    '<circle cx="12" cy="12" r="4"/>'
+    '<path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41'
+    'M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>'
+    "</svg>"
+)
+
+MOON_SVG = (
+    '<svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'
+    '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>'
     "</svg>"
 )
 
@@ -713,7 +737,7 @@ def render_shell(
         container_cls = " container-wide"
     else:
         container_cls = ""
-    canary_cls = " canary-perch-active" if active_nav == "canary" else ""
+    canary_cls = " zc-canary-active" if active_nav == "canary" else ""
 
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -727,31 +751,36 @@ def render_shell(
   <link rel="stylesheet" href="{prefix}styles.css">
 </head>
 <body>
-  <header class="site-header">
-    <div class="container{container_cls} nav-inner">
-      <a class="brand" href="{prefix}index.html">ZeroCurve</a>
-      <nav class="nav-links" aria-label="Primary">
-        <a href="{prefix}litepaper.html"{nav_cls("litepaper")}>Litepaper</a>
-        <a href="{prefix}paper.html"{nav_cls("paper")}>Paper</a>
-        <a href="{DOCS_URL}" target="_blank" rel="noopener noreferrer">Docs</a>
-        <a href="{prefix}community.html"{nav_cls("community")}>Community</a>
-        <a href="{GITHUB_URL}" target="_blank" rel="noopener noreferrer">GitHub</a>
-        <a class="nav-cta" href="{APP_URL}" target="_blank" rel="noopener noreferrer">Launch App</a>
-      </nav>
-    </div>
-  </header>
+  <input type="checkbox" id="zc-theme-toggle" class="zc-theme-input" aria-label="Toggle light or dark theme">
+  <div class="zc-page">
+    <header class="site-header">
+      <div class="container{container_cls} nav-inner">
+        <a class="brand" href="{prefix}index.html">{BRAND_MARK_SVG}<span>ZeroCurve</span></a>
+        <nav class="nav-links" aria-label="Primary">
+          <a href="{prefix}litepaper.html"{nav_cls("litepaper")}>Litepaper</a>
+          <a href="{prefix}paper.html"{nav_cls("paper")}>Paper</a>
+          <a href="{DOCS_URL}" target="_blank" rel="noopener noreferrer">Docs</a>
+          <a href="{prefix}community.html"{nav_cls("community")}>Community</a>
+          <a href="{GITHUB_URL}" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a class="nav-cta" href="{APP_URL}" target="_blank" rel="noopener noreferrer">Launch App</a>
+        </nav>
+        <div class="header-utils">
+          <a class="zc-icon-btn zc-canary-btn{canary_cls}" href="{prefix}canary.html" aria-label="Warrant Canary" title="Warrant Canary">{CANARY_SVG}</a>
+          <label for="zc-theme-toggle" class="zc-icon-btn zc-theme-btn" title="Switch light / dark mode" aria-label="Switch light or dark mode">{SUN_SVG}{MOON_SVG}</label>
+        </div>
+      </div>
+    </header>
 
-  <main>
+    <main>
 {body_html}
-  </main>
+    </main>
 
-  <footer class="site-footer">
-    <div class="container{container_cls}">
-      <p class="footer-line">MIT License · No JavaScript · No tracking · No server logs</p>
-    </div>
-  </footer>
-
-  <a class="canary-perch{canary_cls}" href="{prefix}canary.html" aria-label="Warrant Canary" title="Warrant Canary · PGP signed">{CANARY_SVG}</a>
+    <footer class="site-footer">
+      <div class="container{container_cls}">
+        <p class="footer-line">MIT License · No JavaScript · No tracking · No server logs</p>
+      </div>
+    </footer>
+  </div>
 </body>
 </html>
 """
@@ -839,13 +868,14 @@ def render_doc_page(
 def build_index_html() -> str:
     body = f"""    <section class="home-hero">
       <div class="container">
+        <p class="eyebrow">Curve-Free Ethereum Privacy</p>
         <h1>ZeroCurve</h1>
         <p class="home-lead">
           A fork of Tornado Cash with no elliptic curves. Built as an emergency response to the December 2026 BN254 security warning and accelerating AI-assisted attacks on elliptic-curve cryptography. Same immutable ETH pools and deposit-note privacy, verified on Ethereum L1 with hash-based zero-knowledge proofs.
         </p>
         <div class="action-row">
           <a class="btn btn-primary" href="{APP_URL}" target="_blank" rel="noopener noreferrer">Open Alpha App →</a>
-          <a class="action-link" href="litepaper.html">Read the 1-page litepaper</a>
+          <a class="btn" href="litepaper.html">Read Litepaper</a>
           <a class="action-link" href="paper.html">Full technical paper</a>
         </div>
       </div>
@@ -853,6 +883,7 @@ def build_index_html() -> str:
 
     <section class="home-section">
       <div class="container">
+        <span class="section-kicker">01 · Protocol</span>
         <h2>How it works</h2>
         <ol class="steps-list">
           <li><span>Deposit a fixed amount of ETH (<code>0.01</code>, <code>0.1</code>, <code>1</code>, or <code>10 ETH</code>) and save your private note.</span></li>
@@ -864,6 +895,7 @@ def build_index_html() -> str:
 
     <section class="home-section">
       <div class="container">
+        <span class="section-kicker">02 · Rationale</span>
         <h2>Why curve-free matters</h2>
         <p>
           Tornado Cash's contracts are immutable and cannot be upgraded. They depend on BN254—now classically broken—and Baby Jubjub Pedersen commitments, which leak roughly 7× anonymity under discrete-log attacks (<a href="https://ethresear.ch/t/26329" target="_blank" rel="noopener noreferrer">ethresear.ch/t/26329</a>).
@@ -876,6 +908,7 @@ def build_index_html() -> str:
 
     <section class="home-section">
       <div class="container">
+        <span class="section-kicker">03 · Architecture</span>
         <h2>Comparison vs. Classic Tornado Cash</h2>
         <div class="table-wrap">
           <table class="compare-table">
@@ -940,6 +973,7 @@ def build_index_html() -> str:
 
     <section class="home-section">
       <div class="container">
+        <span class="section-kicker">04 · Documentation &amp; Verification</span>
         <h2>Live on Sepolia &amp; read more</h2>
         <ul class="read-more-list">
           <li>
@@ -1315,7 +1349,7 @@ def build_community_html() -> str:
             <strong>ZeroCurve's core ETH pools (<code>StarkPool</code> and <code>StarkVerifier</code>) are immutable forever.</strong> Every pool deploys from genesis with <strong>zero <code>owner</code>, zero <code>admin</code>, zero <code>governance</code>, zero <code>pause</code>, and zero proxy upgrade keys</strong>. This structurally eliminates the <strong>May 2023 Tornado Cash governance-takeover attack vector</strong>: no DAO, multisig, token vote, or maintainer can ever alter verifier bytecode, freeze withdrawals, or confiscate deposited ETH.
           </p>
         </div>
-        <p class="section-note" style="margin-top: 1rem;">
+        <p class="section-note mt-sm">
           Any future community signaling or coordination mechanism—such as off-chain Snapshot signaling, open research RFCs, or deploying <em>separate, strictly opt-in</em> next-generation pools (e.g., 𝔽<sub>p⁵</sub>/𝔽<sub>p⁶</sub> verifiers or v2 companion contracts)—will <strong>never</strong> hold custody, migration authority, or upgrade power over existing pool funds.
         </p>
       </div>
@@ -1401,7 +1435,7 @@ def build_community_html() -> str:
           </div>
         </div>
 
-        <div class="table-wrap" style="margin-top: 1.25rem;">
+        <div class="table-wrap mt-md">
           <table class="spec-table">
             <tbody>
               <tr>

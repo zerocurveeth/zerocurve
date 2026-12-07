@@ -1,7 +1,11 @@
 import { Component, StrictMode, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { initTheme } from './theme';
 import App from './App';
 import './index.css';
+
+// CSP-safe synchronous theme initialization before React mounts (no inline script in index.html).
+initTheme();
 
 interface ErrorBoundaryState {
   hasError: boolean;
@@ -25,18 +29,18 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryS
   render(): ReactNode {
     if (this.state.hasError) {
       return (
-        <div className="flex min-h-screen items-center justify-center bg-[#0a0c10] px-4 text-[#e6edf3]">
-          <div className="w-full max-w-md space-y-3 rounded-[3px] border border-[#993942]/50 bg-[#101318] p-5 font-mono text-xs">
-            <div className="text-sm font-semibold text-[#e06c75]">
+        <div className="flex min-h-screen items-center justify-center bg-[var(--zc-canvas)] px-4 text-[var(--zc-text)]">
+          <div className="w-full max-w-md space-y-3 rounded-[6px] border border-[var(--zc-danger-border)] bg-[var(--zc-card)] p-5 font-mono text-xs shadow-[var(--zc-card-shadow)]">
+            <div className="text-sm font-semibold text-[var(--zc-danger-text)]">
               ZeroCurve UI encountered an unexpected error
             </div>
-            <p className="leading-relaxed text-[#8b949e]">
+            <p className="leading-relaxed text-[var(--zc-muted)]">
               Your funds and offline secret notes are unaffected. Reload to recover cleanly.
             </p>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="h-9 rounded-[3px] bg-[#3b82f6] px-4 font-semibold uppercase tracking-wider text-white transition hover:bg-[#2563eb]"
+              className="zc-btn-primary h-9 rounded-[4px] px-4 font-semibold uppercase tracking-wider"
             >
               Reload App
             </button>

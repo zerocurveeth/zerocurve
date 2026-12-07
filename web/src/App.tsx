@@ -19,10 +19,24 @@ import { useAllPoolsState } from './hooks/usePoolState';
 import { useWallet } from './hooks/useWallet';
 import { proverClient } from './prover/proverClient';
 import type { WasmStatus } from './prover/wasmAdapter';
+import {
+  applyTheme,
+  persistTheme,
+  readStoredTheme,
+  resolveInitialTheme,
+  type Theme,
+} from './theme';
 
 type ActiveTab = 'deposit' | 'withdraw';
 
 export function App() {
+  const [theme, setTheme] = useState<Theme>(() =>
+    document.documentElement.dataset.theme === 'light'
+      ? 'light'
+      : document.documentElement.dataset.theme === 'dark'
+        ? 'dark'
+        : resolveInitialTheme(),
+  );
   const [activeTab, setActiveTab] = useState<ActiveTab>('deposit');
   const [network, setNetwork] = useState<NetworkKey>(() => getDefaultNetwork());
   const [denomination, setDenomination] = useState<DenominationKey>('0.1');
@@ -31,6 +45,30 @@ export function App() {
   );
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [wasmStatus, setWasmStatus] = useState<WasmStatus | null>(null);
+
+  useEffect(() => {
+    applyTheme(theme);
+  }, [theme]);
+
+  useEffect(() => {
+    const mql = window.matchMedia?.('(prefers-color-scheme: light)');
+    if (!mql) return;
+    const onChange = (e: MediaQueryListEvent) => {
+      if (readStoredTheme() !== null) return;
+      const next: Theme = e.matches ? 'light' : 'dark';
+      applyTheme(next);
+      setTheme(next);
+    };
+    mql.addEventListener('change', onChange);
+    return () => mql.removeEventListener('change', onChange);
+  }, []);
+
+  const handleToggleTheme = () => {
+    const next: Theme = theme === 'dark' ? 'light' : 'dark';
+    applyTheme(next);
+    persistTheme(next);
+    setTheme(next);
+  };
 
   const deployment = useMemo(
     () => resolveDeployment(network, overrides),
@@ -88,7 +126,7 @@ export function App() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#0a0c10] text-[#e6edf3]">
+    <div className="flex min-h-screen flex-col bg-[var(--zc-canvas)] text-[var(--zc-text)]">
       <AlphaBanner deployment={deployment} />
 
       <Header
@@ -97,14 +135,16 @@ export function App() {
         onSelectNetwork={setNetwork}
         wallet={wallet}
         onOpenSettings={() => setSettingsOpen(true)}
+        theme={theme}
+        onToggleTheme={handleToggleTheme}
       />
 
-      <main className="mx-auto flex w-full max-w-[460px] flex-1 flex-col justify-center px-4 pt-8 pb-12 sm:py-12">
+      <main className="mx-auto flex w-full max-w-[464px] flex-1 flex-col justify-center px-4 pt-8 pb-12 sm:py-12">
         <div className="w-full space-y-3">
           {/* Primary Deposit | Withdraw Card */}
-          <section className="zc-card rounded-[3px]">
+          <section className="zc-card overflow-hidden rounded-[6px]">
             <div
-              className="grid grid-cols-2 border-b border-[#1f242d]"
+              className="grid grid-cols-2 border-b border-[var(--zc-border)] bg-[var(--zc-subtle)]"
               role="tablist"
               aria-label="Pool operation"
             >
@@ -113,15 +153,15 @@ export function App() {
                 role="tab"
                 aria-selected={activeTab === 'deposit'}
                 onClick={() => setActiveTab('deposit')}
-                className={`relative h-11 font-mono text-xs font-medium uppercase tracking-wider transition ${
+                className={`relative h-11 font-mono text-xs font-medium uppercase tracking-[0.08em] transition ${
                   activeTab === 'deposit'
-                    ? 'text-[#e6edf3]'
-                    : 'text-[#8b949e] hover:text-[#c9d1d9]'
+                    ? 'bg-[var(--zc-card)] text-[var(--zc-text)]'
+                    : 'text-[var(--zc-muted)] hover:text-[var(--zc-text)]'
                 }`}
               >
                 <span>Deposit</span>
                 {activeTab === 'deposit' && (
-                  <span className="absolute inset-x-0 bottom-0 h-[2px] bg-[#3b82f6]" />
+                  <span className="absolute inset-x-0 bottom-0 h-[2px] bg-[var(--zc-accent-btn-bg)]" />
                 )}
               </button>
 
@@ -130,15 +170,15 @@ export function App() {
                 role="tab"
                 aria-selected={activeTab === 'withdraw'}
                 onClick={() => setActiveTab('withdraw')}
-                className={`relative h-11 font-mono text-xs font-medium uppercase tracking-wider transition ${
+                className={`relative h-11 border-l border-[var(--zc-border)] font-mono text-xs font-medium uppercase tracking-[0.08em] transition ${
                   activeTab === 'withdraw'
-                    ? 'text-[#e6edf3]'
-                    : 'text-[#8b949e] hover:text-[#c9d1d9]'
+                    ? 'bg-[var(--zc-card)] text-[var(--zc-text)]'
+                    : 'text-[var(--zc-muted)] hover:text-[var(--zc-text)]'
                 }`}
               >
                 <span>Withdraw</span>
                 {activeTab === 'withdraw' && (
-                  <span className="absolute inset-x-0 bottom-0 h-[2px] bg-[#3b82f6]" />
+                  <span className="absolute inset-x-0 bottom-0 h-[2px] bg-[var(--zc-accent-btn-bg)]" />
                 )}
               </button>
             </div>
@@ -178,83 +218,52 @@ export function App() {
         </div>
       </main>
 
-      <footer className="relative border-t border-[#1f242d] bg-[#0a0c10]">
-        <div className="mx-auto flex max-w-[920px] flex-wrap items-center justify-center gap-x-3 gap-y-1.5 px-4 pt-3.5 pb-10 font-mono text-[11px] text-[#636c76] sm:py-3.5">
+      <footer className="border-t border-[var(--zc-border)] bg-[var(--zc-canvas)]">
+        <div className="mx-auto flex max-w-[920px] flex-wrap items-center justify-center gap-x-3 gap-y-1.5 px-4 py-3.5 font-mono text-[11px] text-[var(--zc-faint)]">
           {!deployment.alphaLocked && (
             <>
-              <span>{deployment.shortName} Alpha</span>
-              <span className="text-[#2d3440]">·</span>
+              <span className="text-[var(--zc-muted)]">{deployment.shortName} Alpha</span>
+              <span className="text-[var(--zc-border-hover)]">·</span>
             </>
           )}
           <a
             href="https://docs.zerocurve.org"
             target="_blank"
             rel="noreferrer noopener"
-            className="transition hover:text-[#58a6ff]"
+            className="transition hover:text-[var(--zc-accent-text)]"
           >
             Docs
           </a>
-          <span className="text-[#2d3440]">·</span>
+          <span className="text-[var(--zc-border-hover)]">·</span>
           <a
             href="https://zerocurve.org/paper.html"
             target="_blank"
             rel="noreferrer noopener"
-            className="transition hover:text-[#58a6ff]"
+            className="transition hover:text-[var(--zc-accent-text)]"
           >
             Paper
           </a>
-          <span className="text-[#2d3440]">·</span>
+          <span className="text-[var(--zc-border-hover)]">·</span>
           <a
             href="https://docs.zerocurve.org/audits/final-signoff.html"
             target="_blank"
             rel="noreferrer noopener"
-            className="transition hover:text-[#58a6ff]"
+            className="transition hover:text-[var(--zc-accent-text)]"
           >
             Audits
           </a>
-          <span className="text-[#2d3440]">·</span>
+          <span className="text-[var(--zc-border-hover)]">·</span>
           <a
             href="https://github.com/zerocurve-eth/zerocurve-eth"
             target="_blank"
             rel="noreferrer noopener"
-            className="transition hover:text-[#58a6ff]"
+            className="transition hover:text-[var(--zc-accent-text)]"
           >
             GitHub
           </a>
-          <span className="text-[#2d3440]">·</span>
+          <span className="text-[var(--zc-border-hover)]">·</span>
           <span>Zero BN254 · Curve-Free STARK</span>
         </div>
-
-        <a
-          href="https://zerocurve.org/canary.html"
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label="Warrant Canary"
-          title="Warrant Canary · PGP signed"
-          className="zc-canary-perch"
-        >
-          <svg
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            className="block h-[18px] w-[18px]"
-            aria-hidden="true"
-            focusable="false"
-          >
-            <path
-              fill="currentColor"
-              fillRule="evenodd"
-              d="M12.2 6.6C13.4 3.6 17.8 3.6 19 6l3 .9-3 1.4c-.6 1.1.2 4.7-2.6 6.9-1.8 1.3-4.4 1.4-6.6.9L2.2 19.2l1.2-2.4-1.4.1 5.4-4.3c2-2.4 3.6-4.4 4.8-6Zm4.3-1.2a0.75 0.75 0 1 0 0 1.5a0.75 0.75 0 1 0 0-1.5Z"
-            />
-            <path
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.25"
-              strokeLinecap="square"
-              d="M12.4 16l-1 4.1M14.6 15.8l.6 4.3M9.2 20.2h8.4"
-            />
-          </svg>
-        </a>
       </footer>
 
       <SettingsDrawer

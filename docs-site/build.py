@@ -1320,20 +1320,35 @@ class MarkdownRenderer:
 # ---------------------------------------------------------------------------
 
 FAVICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
-  <rect width="32" height="32" rx="4" fill="#0a0c10"/>
-  <rect x="1" y="1" width="30" height="30" rx="3" stroke="#1f242d" stroke-width="1.5"/>
-  <path d="M9 9.5H23L10 22.5H23" stroke="#58a6ff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="23" cy="9.5" r="2.1" fill="#e6edf3"/>
-  <circle cx="9" cy="22.5" r="2.1" fill="#3b82f6"/>
+  <rect width="32" height="32" rx="4" fill="#0b0c0e"/>
+  <rect x="1" y="1" width="30" height="30" rx="3" stroke="#242830" stroke-width="1.5"/>
+  <path d="M9 9.5H23L10 22.5H23" stroke="#f7931a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="23" cy="9.5" r="2.1" fill="#f0f2f5"/>
+  <circle cx="9" cy="22.5" r="2.1" fill="#f7931a"/>
 </svg>
 """
 
 LOGO_MARK_SVG = """<svg class="brand-mark" width="22" height="22" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-  <rect x="1" y="1" width="30" height="30" rx="4" fill="#101318" stroke="#1f242d" stroke-width="1.5"/>
-  <path d="M9 10H23L10 22H23" stroke="#58a6ff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="23" cy="10" r="2.1" fill="#e6edf3"/>
-  <circle cx="9" cy="22" r="2.1" fill="#3b82f6"/>
+  <rect x="1" y="1" width="30" height="30" rx="4" fill="#0b0c0e" stroke="#242830" stroke-width="1.5"/>
+  <path d="M9 10H23L10 22H23" stroke="#f7931a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="23" cy="10" r="2.1" fill="#f0f2f5"/>
+  <circle cx="9" cy="22" r="2.1" fill="#f7931a"/>
 </svg>"""
+
+THEME_TOGGLE_SVG = (
+    '<svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" '
+    'stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" '
+    'aria-hidden="true" focusable="false">'
+    '<circle cx="12" cy="12" r="4"/>'
+    '<path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41'
+    'M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>'
+    "</svg>"
+    '<svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" '
+    'stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" '
+    'aria-hidden="true" focusable="false">'
+    '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>'
+    "</svg>"
+)
 
 CANARY_SVG = (
     '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
@@ -1345,34 +1360,134 @@ CANARY_SVG = (
     "</svg>"
 )
 
-STYLESHEET = """/* ZeroCurve Docs — Pure Static, Zero-JS, Tor-Browser-Safest Technical Manual Theme */
-:root {
-  --bg: #0a0c10;
-  --panel: #101318;
-  --panel-alt: #141920;
-  --bg-hover: rgba(255, 255, 255, 0.03);
-  --border: #1f242d;
-  --border-strong: #2d3542;
-  --text: #e6edf3;
-  --text-secondary: #c9d1d9;
-  --text-muted: #8b949e;
-  --text-dim: #6e7681;
-  --blue: #58a6ff;
-  --blue-hover: #79b8ff;
-  --blue-border: #3b82f6;
-  --blue-soft: rgba(59, 130, 246, 0.09);
-  --blue-soft-hover: rgba(59, 130, 246, 0.16);
-  --blue-border-soft: rgba(59, 130, 246, 0.35);
-  --warn: #d29922;
-  --warn-soft: rgba(210, 153, 34, 0.07);
-  --warn-border: rgba(210, 153, 34, 0.25);
-  --topbar-h: 54px;
+STYLESHEET = """/* ZeroCurve Docs — Pure Static, Zero-JS, Tor-Browser-Safest Technical Manual */
+:root,
+.zc-page {
+  color-scheme: dark;
+  --bg: #0b0c0e;
+  --bg-elev: #121417;
+  --bg-subtle: #181b20;
+  --border: #242830;
+  --border-subtle: #1c2027;
+  --border-strong: #323844;
+  --fg: #f0f2f5;
+  --fg-secondary: #cfd5de;
+  --fg-muted: #9098a3;
+  --fg-faint: #68707c;
+  --accent: #f7931a;
+  --accent-hover: #ffaa33;
+  --accent-fg: #0b0c0e;
+  --accent-soft: rgba(247, 147, 26, 0.12);
+  --accent-soft-hover: rgba(247, 147, 26, 0.20);
+  --accent-border: rgba(247, 147, 26, 0.44);
+  --accent-border-soft: rgba(247, 147, 26, 0.24);
+  --bg-hover: rgba(255, 255, 255, 0.04);
+  --table-stripe: rgba(255, 255, 255, 0.014);
+  --table-hover: rgba(255, 255, 255, 0.036);
+  --topbar-bg: rgba(11, 12, 14, 0.94);
+  --selection-bg: rgba(247, 147, 26, 0.26);
+  --warn: #e5a93c;
+  --warn-soft: rgba(229, 169, 60, 0.09);
+  --warn-border: rgba(229, 169, 60, 0.28);
+  --topbar-h: 56px;
   --sidebar-w: 272px;
   --toc-w: 244px;
   --radius: 4px;
-  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", "Liberation Sans", sans-serif;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", "Liberation Sans", sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", "DejaVu Sans Mono", monospace;
   --font-math: Cambria, "STIX Two Math", "Latin Modern Math", "DejaVu Serif", Georgia, serif;
+}
+
+:root:has(#zc-theme-toggle:checked),
+#zc-theme-toggle:checked ~ .zc-page {
+  color-scheme: light;
+  --bg: #faf9f6;
+  --bg-elev: #ffffff;
+  --bg-subtle: #f2f0eb;
+  --border: #e2dfd8;
+  --border-subtle: #eceae4;
+  --border-strong: #ccc7bc;
+  --fg: #141517;
+  --fg-secondary: #2b2e35;
+  --fg-muted: #555961;
+  --fg-faint: #7a7f88;
+  --accent: #d9730d;
+  --accent-hover: #b85d06;
+  --accent-fg: #141517;
+  --accent-soft: rgba(217, 115, 13, 0.10);
+  --accent-soft-hover: rgba(217, 115, 13, 0.18);
+  --accent-border: rgba(217, 115, 13, 0.42);
+  --accent-border-soft: rgba(217, 115, 13, 0.22);
+  --bg-hover: rgba(20, 21, 23, 0.045);
+  --table-stripe: rgba(20, 21, 23, 0.018);
+  --table-hover: rgba(20, 21, 23, 0.042);
+  --topbar-bg: rgba(250, 249, 246, 0.94);
+  --selection-bg: rgba(217, 115, 13, 0.20);
+  --warn: #b45309;
+  --warn-soft: rgba(180, 83, 9, 0.08);
+  --warn-border: rgba(180, 83, 9, 0.28);
+}
+
+@media (prefers-color-scheme: light) {
+  :root,
+  .zc-page {
+    color-scheme: light;
+    --bg: #faf9f6;
+    --bg-elev: #ffffff;
+    --bg-subtle: #f2f0eb;
+    --border: #e2dfd8;
+    --border-subtle: #eceae4;
+    --border-strong: #ccc7bc;
+    --fg: #141517;
+    --fg-secondary: #2b2e35;
+    --fg-muted: #555961;
+    --fg-faint: #7a7f88;
+    --accent: #d9730d;
+    --accent-hover: #b85d06;
+    --accent-fg: #141517;
+    --accent-soft: rgba(217, 115, 13, 0.10);
+    --accent-soft-hover: rgba(217, 115, 13, 0.18);
+    --accent-border: rgba(217, 115, 13, 0.42);
+    --accent-border-soft: rgba(217, 115, 13, 0.22);
+    --bg-hover: rgba(20, 21, 23, 0.045);
+    --table-stripe: rgba(20, 21, 23, 0.018);
+    --table-hover: rgba(20, 21, 23, 0.042);
+    --topbar-bg: rgba(250, 249, 246, 0.94);
+    --selection-bg: rgba(217, 115, 13, 0.20);
+    --warn: #b45309;
+    --warn-soft: rgba(180, 83, 9, 0.08);
+    --warn-border: rgba(180, 83, 9, 0.28);
+  }
+
+  :root:has(#zc-theme-toggle:checked),
+  #zc-theme-toggle:checked ~ .zc-page {
+    color-scheme: dark;
+    --bg: #0b0c0e;
+    --bg-elev: #121417;
+    --bg-subtle: #181b20;
+    --border: #242830;
+    --border-subtle: #1c2027;
+    --border-strong: #323844;
+    --fg: #f0f2f5;
+    --fg-secondary: #cfd5de;
+    --fg-muted: #9098a3;
+    --fg-faint: #68707c;
+    --accent: #f7931a;
+    --accent-hover: #ffaa33;
+    --accent-fg: #0b0c0e;
+    --accent-soft: rgba(247, 147, 26, 0.12);
+    --accent-soft-hover: rgba(247, 147, 26, 0.20);
+    --accent-border: rgba(247, 147, 26, 0.44);
+    --accent-border-soft: rgba(247, 147, 26, 0.24);
+    --bg-hover: rgba(255, 255, 255, 0.04);
+    --table-stripe: rgba(255, 255, 255, 0.014);
+    --table-hover: rgba(255, 255, 255, 0.036);
+    --topbar-bg: rgba(11, 12, 14, 0.94);
+    --selection-bg: rgba(247, 147, 26, 0.26);
+    --warn: #e5a93c;
+    --warn-soft: rgba(229, 169, 60, 0.09);
+    --warn-border: rgba(229, 169, 60, 0.28);
+  }
 }
 
 *, *::before, *::after {
@@ -1381,7 +1496,7 @@ STYLESHEET = """/* ZeroCurve Docs — Pure Static, Zero-JS, Tor-Browser-Safest T
 
 html {
   background: var(--bg);
-  color: var(--text);
+  color: var(--fg);
   font-family: var(--font-sans);
   font-size: 15px;
   line-height: 1.68;
@@ -1392,28 +1507,50 @@ html {
 body {
   margin: 0;
   background: var(--bg);
-  color: var(--text);
+  color: var(--fg);
   min-height: 100vh;
 }
 
+/* Zero-JS theme toggle input + page shell */
+.zc-theme-input {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.zc-page {
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--fg);
+}
+
 ::selection {
-  background: rgba(59, 130, 246, 0.25);
-  color: var(--text);
+  background: var(--selection-bg);
+  color: var(--fg);
 }
 
 a {
-  color: var(--blue);
+  color: var(--accent);
   text-decoration: none;
 }
 
 a:hover {
-  color: var(--blue-hover);
+  color: var(--accent-hover);
   text-decoration: underline;
   text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
 }
 
 :focus-visible {
-  outline: 2px solid var(--blue-border);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -1422,8 +1559,8 @@ a:hover {
   position: absolute;
   left: -9999px;
   top: 0;
-  background: var(--blue-border);
-  color: #ffffff;
+  background: var(--accent);
+  color: var(--accent-fg);
   font-weight: 600;
   padding: 8px 14px;
   z-index: 200;
@@ -1440,7 +1577,8 @@ a:hover {
   top: 0;
   z-index: 100;
   height: var(--topbar-h);
-  background: rgba(10, 12, 16, 0.96);
+  background: var(--topbar-bg);
+  backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
@@ -1460,15 +1598,15 @@ a:hover {
   display: inline-flex;
   align-items: center;
   gap: 9px;
-  color: var(--text);
+  color: var(--fg);
   font-family: var(--font-mono);
   font-weight: 700;
-  font-size: 0.94rem;
-  letter-spacing: -0.02em;
+  font-size: 0.93rem;
+  letter-spacing: -0.025em;
   white-space: nowrap;
 }
 .brand-link:hover {
-  color: var(--text);
+  color: var(--fg);
   text-decoration: none;
 }
 
@@ -1477,46 +1615,140 @@ a:hover {
   display: block;
 }
 
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
 .topbar-nav {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   flex-shrink: 0;
 }
 
 .topbar-link {
-  color: var(--text-muted);
+  color: var(--fg-muted);
   font-family: var(--font-mono);
-  font-size: 0.82rem;
+  font-size: 0.81rem;
   font-weight: 500;
   padding: 6px 10px;
   border-radius: var(--radius);
   white-space: nowrap;
-  transition: color 0.12s ease, background 0.12s ease;
+  transition: color 0.14s ease, background 0.14s ease;
 }
 .topbar-link:hover {
-  color: var(--text);
+  color: var(--fg);
   background: var(--bg-hover);
   text-decoration: none;
 }
 
 .topbar-cta {
-  color: var(--blue);
-  background: var(--blue-soft);
-  border: 1px solid var(--blue-border);
+  color: var(--accent-fg);
+  background: var(--accent);
+  border: 1px solid var(--accent);
   font-family: var(--font-mono);
-  font-size: 0.8rem;
+  font-size: 0.79rem;
   font-weight: 600;
   padding: 5px 11px;
   border-radius: var(--radius);
   white-space: nowrap;
   margin-left: 4px;
-  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 .topbar-cta:hover {
-  color: var(--text);
-  background: var(--blue-soft-hover);
-  border-color: var(--blue);
+  color: var(--accent-fg);
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+  text-decoration: none;
+}
+
+.topbar-utils {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-left: 10px;
+  border-left: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.zc-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--fg-muted);
+  cursor: pointer;
+  text-decoration: none;
+  user-select: none;
+  flex-shrink: 0;
+  transition: color 0.16s ease, background 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+}
+.zc-icon-btn svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+}
+.zc-icon-btn:hover,
+.zc-icon-btn:focus-visible {
+  color: var(--fg);
+  background: var(--bg-subtle);
+  border-color: var(--border);
+  text-decoration: none;
+}
+
+/* Pure-CSS Sun/Moon icon state switching */
+.zc-theme-btn:hover {
+  color: var(--accent);
+}
+.zc-theme-btn .icon-sun {
+  display: block;
+}
+.zc-theme-btn .icon-moon {
+  display: none;
+}
+#zc-theme-toggle:checked ~ .zc-page .zc-theme-btn .icon-sun {
+  display: none;
+}
+#zc-theme-toggle:checked ~ .zc-page .zc-theme-btn .icon-moon {
+  display: block;
+}
+#zc-theme-toggle:focus-visible ~ .zc-page .zc-theme-btn {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-color-scheme: light) {
+  .zc-theme-btn .icon-sun {
+    display: none;
+  }
+  .zc-theme-btn .icon-moon {
+    display: block;
+  }
+  #zc-theme-toggle:checked ~ .zc-page .zc-theme-btn .icon-sun {
+    display: block;
+  }
+  #zc-theme-toggle:checked ~ .zc-page .zc-theme-btn .icon-moon {
+    display: none;
+  }
+}
+
+/* Top-Right Warrant Canary Easter Egg */
+.zc-canary-btn {
+  color: var(--fg-faint);
+}
+.zc-canary-btn:hover,
+.zc-canary-btn:focus-visible {
+  color: #f7931a;
+  background: var(--accent-soft);
+  border-color: var(--accent-border-soft);
+  transform: translateY(-1px);
   text-decoration: none;
 }
 
@@ -1524,7 +1756,7 @@ a:hover {
 .mobile-nav-bar {
   display: none;
   border-bottom: 1px solid var(--border);
-  background: var(--panel);
+  background: var(--bg-elev);
 }
 
 .mobile-nav-details > summary {
@@ -1537,7 +1769,7 @@ a:hover {
   gap: 10px;
   font-size: 0.86rem;
   font-weight: 600;
-  color: var(--text);
+  color: var(--fg);
   user-select: none;
 }
 .mobile-nav-details > summary::-webkit-details-marker {
@@ -1551,17 +1783,17 @@ a:hover {
   min-width: 0;
 }
 .mobile-nav-crumb {
-  color: var(--text-muted);
+  color: var(--fg-muted);
   font-weight: 500;
 }
 .mobile-nav-current {
-  color: var(--blue);
+  color: var(--accent);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .mobile-nav-chevron {
-  color: var(--text-muted);
+  color: var(--fg-muted);
   font-family: var(--font-mono);
   font-size: 0.78rem;
   transition: transform 0.15s ease;
@@ -1591,8 +1823,8 @@ a:hover {
   top: var(--topbar-h);
   height: calc(100vh - var(--topbar-h));
   overflow-y: auto;
-  border-right: 1px solid var(--border);
-  padding: 20px 14px 28px;
+  border-right: 1px solid var(--border-subtle);
+  padding: 22px 14px 28px;
   background: var(--bg);
   display: flex;
   flex-direction: column;
@@ -1615,19 +1847,19 @@ a:hover {
 
 .nav-group-title {
   font-family: var(--font-mono);
-  font-size: 0.71rem;
+  font-size: 0.7rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: var(--text-muted);
+  color: var(--fg-faint);
 }
 
 .nav-group-badge {
   font-family: var(--font-mono);
   font-size: 0.65rem;
   font-weight: 600;
-  color: var(--text-muted);
-  background: var(--panel);
+  color: var(--fg-muted);
+  background: var(--bg-elev);
   border: 1px solid var(--border);
   padding: 1px 6px;
   border-radius: var(--radius);
@@ -1651,38 +1883,38 @@ a:hover {
   border-left: 2px solid transparent;
   font-size: 0.87rem;
   font-weight: 450;
-  color: var(--text-secondary);
+  color: var(--fg-muted);
   line-height: 1.38;
   transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
 }
 
 .nav-link:hover {
   background: var(--bg-hover);
-  color: var(--text);
+  color: var(--fg);
   text-decoration: none;
 }
 
 .nav-link.active {
-  background: var(--blue-soft);
-  border-left-color: var(--blue-border);
-  color: var(--blue);
+  background: var(--accent-soft);
+  border-left-color: var(--accent);
+  color: var(--accent);
   font-weight: 600;
 }
 
 .sidebar-footer {
   margin-top: 20px;
   padding: 12px 10px 4px;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--border-subtle);
   font-family: var(--font-mono);
   font-size: 0.72rem;
-  color: var(--text-dim);
+  color: var(--fg-faint);
   line-height: 1.55;
 }
 
 /* ---------------- Center Content Pane ---------------- */
 .content-wrap {
   min-width: 0;
-  padding: 28px 44px 56px;
+  padding: 30px 46px 56px;
 }
 
 .content-inner {
@@ -1696,9 +1928,9 @@ a:hover {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px 14px;
-  margin-bottom: 18px;
+  margin-bottom: 20px;
   padding-bottom: 12px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--border-subtle);
   font-size: 0.8rem;
 }
 
@@ -1707,29 +1939,30 @@ a:hover {
   align-items: center;
   gap: 7px;
   font-family: var(--font-mono);
-  font-size: 0.76rem;
-  color: var(--text-muted);
+  font-size: 0.75rem;
+  color: var(--fg-muted);
 }
 .breadcrumb-section {
-  color: var(--text-secondary);
+  color: var(--fg);
   font-weight: 600;
 }
 .breadcrumb-sep {
-  color: var(--text-dim);
+  color: var(--fg-faint);
 }
 
 .source-chip {
   font-family: var(--font-mono);
-  font-size: 0.74rem;
-  color: var(--text-muted);
-  background: var(--panel);
+  font-size: 0.73rem;
+  color: var(--fg-muted);
+  background: var(--bg-elev);
   border: 1px solid var(--border);
   padding: 2px 8px;
   border-radius: var(--radius);
+  transition: color 0.12s ease, border-color 0.12s ease;
 }
 .source-chip:hover {
-  color: var(--blue);
-  border-color: var(--blue-border-soft);
+  color: var(--accent);
+  border-color: var(--accent-border);
   text-decoration: none;
 }
 
@@ -1737,7 +1970,7 @@ a:hover {
 .mobile-toc {
   display: none;
   margin: 0 0 22px;
-  background: var(--panel);
+  background: var(--bg-elev);
   border: 1px solid var(--border);
   border-radius: var(--radius);
 }
@@ -1746,11 +1979,11 @@ a:hover {
   cursor: pointer;
   padding: 10px 14px;
   font-family: var(--font-mono);
-  font-size: 0.76rem;
+  font-size: 0.75rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: var(--text-muted);
+  color: var(--fg-muted);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1759,7 +1992,7 @@ a:hover {
   display: none;
 }
 .mobile-toc-body {
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--border-subtle);
   padding: 10px 14px 12px;
 }
 
@@ -1770,42 +2003,43 @@ a:hover {
 .doc-article h4,
 .doc-article h5,
 .doc-article h6 {
-  color: #f0f6fc;
-  font-weight: 700;
-  line-height: 1.28;
-  letter-spacing: -0.015em;
+  color: var(--fg);
+  font-weight: 650;
+  line-height: 1.26;
+  letter-spacing: -0.025em;
   scroll-margin-top: calc(var(--topbar-h) + 20px);
 }
 
 .doc-article h1 {
-  font-size: 1.88rem;
-  margin: 0 0 18px;
+  font-size: 1.9rem;
+  font-weight: 700;
+  margin: 0 0 20px;
   padding-bottom: 14px;
   border-bottom: 1px solid var(--border);
 }
 
 .doc-article h2 {
   font-size: 1.34rem;
-  margin: 38px 0 14px;
+  margin: 40px 0 14px;
   padding-bottom: 8px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .doc-article h3 {
-  font-size: 1.1rem;
-  margin: 26px 0 10px;
-  color: var(--text);
+  font-size: 1.08rem;
+  margin: 28px 0 10px;
+  color: var(--fg);
 }
 
 .doc-article h4 {
-  font-size: 0.96rem;
+  font-size: 0.95rem;
   margin: 20px 0 8px;
-  color: var(--text-secondary);
+  color: var(--fg-secondary);
 }
 
 .heading-anchor {
   margin-left: 8px;
-  color: var(--text-dim);
+  color: var(--fg-faint);
   font-weight: 500;
   opacity: 0;
   transition: opacity 0.12s ease, color 0.12s ease;
@@ -1816,24 +2050,25 @@ a:hover {
 .doc-article h4:hover .heading-anchor,
 .heading-anchor:focus {
   opacity: 1;
-  color: var(--blue);
+  color: var(--accent);
   text-decoration: none;
 }
 
 .doc-article p {
-  margin: 0 0 14px;
-  color: var(--text);
+  margin: 0 0 15px;
+  color: var(--fg-secondary);
+  line-height: 1.68;
 }
 
 .doc-article strong {
-  color: #f0f6fc;
+  color: var(--fg);
   font-weight: 650;
 }
 
 .doc-article hr {
   border: 0;
-  border-top: 1px solid var(--border);
-  margin: 28px 0;
+  border-top: 1px solid var(--border-subtle);
+  margin: 30px 0;
 }
 
 /* Lists */
@@ -1845,7 +2080,8 @@ a:hover {
 
 .doc-article li {
   margin: 5px 0;
-  color: var(--text);
+  color: var(--fg-secondary);
+  line-height: 1.68;
 }
 
 .doc-article li > p {
@@ -1881,7 +2117,7 @@ a:hover {
   height: 16px;
   border-radius: 3px;
   border: 1.5px solid var(--border-strong);
-  background: var(--panel);
+  background: var(--bg-elev);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1891,48 +2127,42 @@ a:hover {
 }
 
 .task-box.task-checked {
-  border-color: var(--blue-border);
-  background: var(--blue-soft);
-  color: var(--blue);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 /* Callouts & Blockquotes */
 .callout {
-  margin: 18px 0;
+  margin: 20px 0;
   padding: 14px 18px;
+  border: 1px solid var(--border);
   border-left: 2px solid var(--border-strong);
-  background: var(--panel);
-  border-top: 1px solid var(--border);
-  border-right: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
+  background: var(--bg-elev);
   border-radius: 0 var(--radius) var(--radius) 0;
-  color: var(--text-secondary);
+  color: var(--fg-secondary);
 }
 .callout p:last-child {
   margin-bottom: 0;
 }
 .callout-warn {
+  border-color: var(--warn-border);
   border-left-color: var(--warn);
   background: var(--warn-soft);
-  border-top-color: var(--warn-border);
-  border-right-color: var(--warn-border);
-  border-bottom-color: var(--warn-border);
 }
 .callout-info {
-  border-left-color: var(--blue-border);
-  background: var(--blue-soft);
-  border-top-color: rgba(59, 130, 246, 0.20);
-  border-right-color: rgba(59, 130, 246, 0.20);
-  border-bottom-color: rgba(59, 130, 246, 0.20);
+  border-color: var(--accent-border-soft);
+  border-left-color: var(--accent);
+  background: var(--accent-soft);
 }
 
 /* Inline Code & Fenced Code Blocks */
 .doc-article code {
   font-family: var(--font-mono);
   font-size: 0.85em;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  color: var(--text);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  color: var(--fg);
   padding: 1.5px 5.5px;
   border-radius: 3px;
   word-break: break-word;
@@ -1942,12 +2172,12 @@ a:hover {
 .doc-article h2 code,
 .doc-article h3 code {
   font-size: 0.84em;
-  color: var(--text);
+  color: var(--fg);
 }
 
 .code-block {
-  margin: 16px 0 20px;
-  background: var(--panel);
+  margin: 18px 0 22px;
+  background: var(--bg-elev);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   overflow: hidden;
@@ -1958,17 +2188,17 @@ a:hover {
   align-items: center;
   justify-content: space-between;
   padding: 6px 14px;
-  background: var(--panel-alt);
-  border-bottom: 1px solid var(--border);
+  background: var(--bg-subtle);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .code-lang {
   font-family: var(--font-mono);
-  font-size: 0.7rem;
+  font-size: 0.69rem;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: var(--text-muted);
+  color: var(--fg-muted);
 }
 
 .code-block pre {
@@ -1978,7 +2208,7 @@ a:hover {
   font-family: var(--font-mono);
   font-size: 0.83rem;
   line-height: 1.58;
-  color: var(--text-secondary);
+  color: var(--fg);
   scrollbar-width: thin;
   scrollbar-color: var(--border-strong) transparent;
 }
@@ -1999,7 +2229,7 @@ a:hover {
   overflow-x: auto;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--panel);
+  background: var(--bg-elev);
   scrollbar-width: thin;
   scrollbar-color: var(--border-strong) transparent;
 }
@@ -2007,25 +2237,26 @@ a:hover {
 .doc-article table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.87rem;
-  line-height: 1.5;
+  font-size: 0.86rem;
+  line-height: 1.52;
+  font-variant-numeric: tabular-nums;
 }
 
 .doc-article thead th {
-  background: var(--panel-alt);
-  color: #f0f6fc;
+  background: var(--bg-subtle);
+  color: var(--fg);
   font-weight: 650;
   text-align: left;
   padding: 10px 13px;
-  border-bottom: 1px solid var(--border-strong);
+  border-bottom: 1px solid var(--border);
   white-space: nowrap;
 }
 
 .doc-article tbody td {
   padding: 9px 13px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--border-subtle);
   vertical-align: top;
-  color: var(--text-secondary);
+  color: var(--fg-secondary);
 }
 
 .doc-article tbody tr:last-child td {
@@ -2033,11 +2264,11 @@ a:hover {
 }
 
 .doc-article tbody tr:nth-child(even) {
-  background: rgba(255, 255, 255, 0.012);
+  background: var(--table-stripe);
 }
 
 .doc-article tbody tr:hover {
-  background: rgba(255, 255, 255, 0.025);
+  background: var(--table-hover);
 }
 
 .ta-center {
@@ -2052,21 +2283,21 @@ a:hover {
 .math-inline {
   font-family: var(--font-math);
   font-size: 1.02em;
-  color: var(--text);
+  color: var(--fg);
   white-space: normal;
 }
 
 .math-display {
-  margin: 16px 0 20px;
+  margin: 18px 0 22px;
   padding: 15px 18px;
-  background: var(--panel);
+  background: var(--bg-elev);
   border: 1px solid var(--border);
-  border-left: 2px solid var(--blue-border);
+  border-left: 2px solid var(--accent);
   border-radius: 0 var(--radius) var(--radius) 0;
   font-family: var(--font-math);
   font-size: 1.04rem;
   line-height: 1.85;
-  color: #f0f6fc;
+  color: var(--fg);
   overflow-x: auto;
   text-align: center;
 }
@@ -2094,7 +2325,7 @@ a:hover {
 
 .math-bb, .math-cal {
   font-style: normal;
-  color: var(--text);
+  color: var(--fg);
 }
 
 .math-tilde {
@@ -2155,14 +2386,14 @@ a:hover {
 }
 .math-num {
   padding: 0 4px 2px;
-  border-bottom: 1px solid var(--text-muted);
+  border-bottom: 1px solid var(--fg-muted);
 }
 .math-den {
   padding: 2px 4px 0;
 }
 
 .math-sqrt {
-  border-top: 1px solid var(--text-muted);
+  border-top: 1px solid var(--fg-muted);
   padding: 0 2px;
 }
 
@@ -2190,7 +2421,7 @@ a:hover {
 }
 .math-ub-label {
   font-size: 0.74em;
-  color: var(--text-muted);
+  color: var(--fg-muted);
   padding-top: 3px;
   line-height: 1.25;
 }
@@ -2205,7 +2436,7 @@ a:hover {
 }
 .math-xarrow-lbl {
   font-size: 0.72em;
-  color: var(--text-muted);
+  color: var(--fg-muted);
 }
 .math-xarrow-sym {
   font-size: 1.08em;
@@ -2222,7 +2453,7 @@ a:hover {
   font-weight: 300;
   line-height: 1;
   margin-right: 6px;
-  color: var(--text-muted);
+  color: var(--fg-muted);
 }
 .math-cases-rows {
   display: inline-flex;
@@ -2241,7 +2472,7 @@ a:hover {
   gap: 14px;
   margin-top: 44px;
   padding-top: 24px;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--border-subtle);
 }
 
 .pager-card {
@@ -2249,15 +2480,15 @@ a:hover {
   flex-direction: column;
   gap: 4px;
   padding: 14px 16px;
-  background: var(--panel);
+  background: var(--bg-elev);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   text-decoration: none;
   transition: border-color 0.14s ease, background 0.14s ease;
 }
 .pager-card:hover {
-  border-color: var(--blue-border);
-  background: var(--panel-alt);
+  border-color: var(--accent);
+  background: var(--bg-subtle);
   text-decoration: none;
 }
 
@@ -2272,23 +2503,23 @@ a:hover {
 
 .pager-dir {
   font-family: var(--font-mono);
-  font-size: 0.72rem;
+  font-size: 0.71rem;
   font-weight: 600;
-  color: var(--text-muted);
+  color: var(--fg-muted);
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
 .pager-section {
   font-size: 0.75rem;
-  color: var(--text-dim);
+  color: var(--fg-faint);
 }
 .pager-title {
   font-size: 0.94rem;
   font-weight: 650;
-  color: var(--text);
+  color: var(--fg);
 }
 .pager-card:hover .pager-title {
-  color: var(--blue);
+  color: var(--accent);
 }
 
 /* ---------------- Footer ---------------- */
@@ -2296,7 +2527,7 @@ a:hover {
   margin-top: 34px;
   padding-top: 18px;
   padding-bottom: 12px;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--border-subtle);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -2304,13 +2535,13 @@ a:hover {
   gap: 8px 16px;
   font-family: var(--font-mono);
   font-size: 0.74rem;
-  color: var(--text-dim);
+  color: var(--fg-faint);
 }
 .doc-footer a {
-  color: var(--text-muted);
+  color: var(--fg-muted);
 }
 .doc-footer a:hover {
-  color: var(--blue);
+  color: var(--accent);
 }
 
 /* ---------------- Right Sidebar ("On this page") ---------------- */
@@ -2319,7 +2550,7 @@ a:hover {
   top: var(--topbar-h);
   height: calc(100vh - var(--topbar-h));
   overflow-y: auto;
-  border-left: 1px solid var(--border);
+  border-left: 1px solid var(--border-subtle);
   padding: 24px 16px 44px;
   scrollbar-width: thin;
   scrollbar-color: var(--border-strong) transparent;
@@ -2327,11 +2558,11 @@ a:hover {
 
 .toc-heading {
   font-family: var(--font-mono);
-  font-size: 0.71rem;
+  font-size: 0.7rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: var(--text-muted);
+  color: var(--fg-faint);
   margin: 0 0 12px;
 }
 
@@ -2339,7 +2570,7 @@ a:hover {
   list-style: none;
   margin: 0;
   padding: 0;
-  border-left: 1px solid var(--border);
+  border-left: 1px solid var(--border-subtle);
 }
 
 .toc-list li {
@@ -2353,61 +2584,29 @@ a:hover {
   border-left: 2px solid transparent;
   font-size: 0.81rem;
   line-height: 1.4;
-  color: var(--text-muted);
+  color: var(--fg-muted);
   overflow-wrap: anywhere;
+  transition: color 0.12s ease, border-color 0.12s ease;
 }
 .toc-link:hover {
-  color: var(--blue);
-  border-left-color: var(--blue-border);
+  color: var(--accent);
+  border-left-color: var(--accent);
   text-decoration: none;
 }
 
 .toc-link.toc-l3 {
   padding-left: 22px;
   font-size: 0.77rem;
-  color: var(--text-dim);
+  color: var(--fg-faint);
 }
 .toc-link.toc-l3:hover {
-  color: var(--blue);
+  color: var(--accent);
 }
 
 .toc-empty {
   font-size: 0.8rem;
-  color: var(--text-dim);
+  color: var(--fg-faint);
   margin: 0;
-}
-
-/* ---------------- Discreet Warrant Canary Easter-Egg ---------------- */
-.canary-perch {
-  position: fixed;
-  right: 16px;
-  bottom: 14px;
-  z-index: 40;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  color: #525b66;
-  opacity: 0.45;
-  text-decoration: none;
-  transition: color 180ms ease, opacity 180ms ease;
-}
-.canary-perch svg {
-  display: block;
-  width: 18px;
-  height: 18px;
-}
-.canary-perch:hover,
-.canary-perch:focus-visible {
-  color: #d4a72c;
-  opacity: 0.95;
-  text-decoration: none;
-}
-.canary-perch:focus-visible {
-  outline: 1px solid #d4a72c;
-  outline-offset: 2px;
-  border-radius: 3px;
 }
 
 /* ---------------- Responsive Breakpoints ---------------- */
@@ -2448,9 +2647,24 @@ a:hover {
 }
 
 @media (max-width: 640px) {
+  .topbar {
+    gap: 8px;
+  }
+  .topbar-right {
+    gap: 6px;
+  }
+  .topbar-utils {
+    padding-left: 6px;
+    gap: 2px;
+  }
   .topbar-cta {
     padding: 5px 9px;
-    font-size: 0.76rem;
+    font-size: 0.75rem;
+    margin-left: 0;
+  }
+  .zc-icon-btn {
+    width: 30px;
+    height: 30px;
   }
   .doc-article h1 {
     font-size: 1.5rem;
@@ -2467,6 +2681,12 @@ a:hover {
   }
   .doc-footer {
     padding-bottom: 24px;
+  }
+}
+
+@media (max-width: 520px) {
+  .topbar-link {
+    display: none;
   }
 }
 """
@@ -2582,7 +2802,7 @@ def render_page_html(idx: int, body_html: str, toc: List[Tuple[int, str, str]]) 
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <meta name="color-scheme" content="dark">
+  <meta name="color-scheme" content="dark light">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none';">
   <meta name="description" content="{html.escape(page.description, quote=True)}">
   <title>{html.escape(title_str)}</title>
@@ -2591,93 +2811,100 @@ def render_page_html(idx: int, body_html: str, toc: List[Tuple[int, str, str]]) 
   <link rel="stylesheet" href="{html.escape(css_href, quote=True)}">
 </head>
 <body>
-  <a class="skip-link" href="#main-content">Skip to documentation</a>
+  <input type="checkbox" id="zc-theme-toggle" class="zc-theme-input" aria-label="Toggle light or dark theme">
+  <div class="zc-page">
+    <a class="skip-link" href="#main-content">Skip to documentation</a>
 
-  <header class="topbar">
-    <div class="topbar-left">
-      <a class="brand-link" href="{html.escape(home_doc_href, quote=True)}">
-        {LOGO_MARK_SVG}
-        <span>{html.escape(SITE_NAME)}</span>
-      </a>
-    </div>
-    <nav class="topbar-nav" aria-label="External links">
-      <a class="topbar-link topbar-link-hide-sm" href="{HOME_URL}" target="_blank" rel="noopener noreferrer">Home</a>
-      <a class="topbar-link" href="{GITHUB_URL}" target="_blank" rel="noopener noreferrer">GitHub</a>
-      <a class="topbar-cta" href="{APP_URL}" target="_blank" rel="noopener noreferrer">Launch App &rarr;</a>
-    </nav>
-  </header>
-
-  <div class="mobile-nav-bar">
-    <details class="mobile-nav-details">
-      <summary>
-        <span class="mobile-nav-left">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-            <line x1="3" y1="6" x2="21" y2="6"></line>
-            <line x1="3" y1="12" x2="21" y2="12"></line>
-            <line x1="3" y1="18" x2="21" y2="18"></line>
-          </svg>
-          <span class="mobile-nav-crumb">{html.escape(page.section)} /</span>
-          <span class="mobile-nav-current">{html.escape(page.nav_title)}</span>
-        </span>
-        <span class="mobile-nav-chevron">&rsaquo;</span>
-      </summary>
-      <nav class="mobile-nav-panel" aria-label="Documentation menu">
-        {nav_html}
-      </nav>
-    </details>
-  </div>
-
-  <div class="doc-shell">
-    <aside class="sidebar" aria-label="Documentation sidebar">
-      <nav aria-label="Documentation sections">
-        {nav_html}
-      </nav>
-      <div class="sidebar-footer">
-        <div>Static HTML &middot; Zero JS</div>
-        <div>Tor Safest Mode Ready</div>
+    <header class="topbar">
+      <div class="topbar-left">
+        <a class="brand-link" href="{html.escape(home_doc_href, quote=True)}">
+          {LOGO_MARK_SVG}
+          <span>{html.escape(SITE_NAME)}</span>
+        </a>
       </div>
-    </aside>
-
-    <main id="main-content" class="content-wrap">
-      <div class="content-inner">
-        <div class="page-meta-bar">
-          <div class="breadcrumb" aria-label="Breadcrumb">
-            <span class="breadcrumb-section">{html.escape(page.section)}</span>
-            <span class="breadcrumb-sep" aria-hidden="true">/</span>
-            <span>{html.escape(page.nav_title)}</span>
-          </div>
-          <a class="source-chip" href="{html.escape(source_chip_href, quote=True)}" target="_blank" rel="noopener noreferrer">{html.escape(source_chip_label)}</a>
+      <div class="topbar-right">
+        <nav class="topbar-nav" aria-label="External links">
+          <a class="topbar-link topbar-link-hide-sm" href="{HOME_URL}" target="_blank" rel="noopener noreferrer">Home</a>
+          <a class="topbar-link" href="{GITHUB_URL}" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a class="topbar-cta" href="{APP_URL}" target="_blank" rel="noopener noreferrer">Launch App &rarr;</a>
+        </nav>
+        <div class="topbar-utils">
+          <label for="zc-theme-toggle" class="zc-icon-btn zc-theme-btn" title="Switch light / dark mode" aria-label="Switch light or dark mode">{THEME_TOGGLE_SVG}</label>
+          <a class="zc-icon-btn zc-canary-btn" href="{HOME_URL}/canary.html" target="_blank" rel="noopener noreferrer" title="Warrant Canary" aria-label="Warrant Canary">{CANARY_SVG}</a>
         </div>
-
-        {mobile_toc_block}
-
-        <article class="doc-article">
-          {body_html}
-        </article>
-
-        {pager_html}
-
-        <footer class="doc-footer">
-          <span>ZeroCurve {html.escape(SITE_VERSION)} &middot; Curve-Free Tornado Cash Fork for Ethereum L1</span>
-          <span>
-            <a href="{HOME_URL}" target="_blank" rel="noopener noreferrer">zerocurve.org</a> &middot;
-            <a href="{html.escape(community_doc_href, quote=True)}">Community</a> &middot;
-            <a href="{APP_URL}" target="_blank" rel="noopener noreferrer">alpha.zerocurve.cash</a> &middot;
-            <a href="{GITHUB_URL}" target="_blank" rel="noopener noreferrer">GitHub (MIT)</a>
-          </span>
-        </footer>
       </div>
-    </main>
+    </header>
 
-    <aside class="toc-sidebar" aria-label="On this page">
-      <h2 class="toc-heading">On this page</h2>
-      <nav aria-label="Table of contents">
-        {toc_list_html}
-      </nav>
-    </aside>
+    <div class="mobile-nav-bar">
+      <details class="mobile-nav-details">
+        <summary>
+          <span class="mobile-nav-left">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <line x1="3" y1="6" x2="21" y2="6"></line>
+              <line x1="3" y1="12" x2="21" y2="12"></line>
+              <line x1="3" y1="18" x2="21" y2="18"></line>
+            </svg>
+            <span class="mobile-nav-crumb">{html.escape(page.section)} /</span>
+            <span class="mobile-nav-current">{html.escape(page.nav_title)}</span>
+          </span>
+          <span class="mobile-nav-chevron">&rsaquo;</span>
+        </summary>
+        <nav class="mobile-nav-panel" aria-label="Documentation menu">
+          {nav_html}
+        </nav>
+      </details>
+    </div>
+
+    <div class="doc-shell">
+      <aside class="sidebar" aria-label="Documentation sidebar">
+        <nav aria-label="Documentation sections">
+          {nav_html}
+        </nav>
+        <div class="sidebar-footer">
+          <div>Static HTML &middot; Zero JS</div>
+          <div>Tor Safest Mode Ready</div>
+        </div>
+      </aside>
+
+      <main id="main-content" class="content-wrap">
+        <div class="content-inner">
+          <div class="page-meta-bar">
+            <div class="breadcrumb" aria-label="Breadcrumb">
+              <span class="breadcrumb-section">{html.escape(page.section)}</span>
+              <span class="breadcrumb-sep" aria-hidden="true">/</span>
+              <span>{html.escape(page.nav_title)}</span>
+            </div>
+            <a class="source-chip" href="{html.escape(source_chip_href, quote=True)}" target="_blank" rel="noopener noreferrer">{html.escape(source_chip_label)}</a>
+          </div>
+
+          {mobile_toc_block}
+
+          <article class="doc-article">
+            {body_html}
+          </article>
+
+          {pager_html}
+
+          <footer class="doc-footer">
+            <span>ZeroCurve {html.escape(SITE_VERSION)} &middot; Curve-Free Tornado Cash Fork for Ethereum L1</span>
+            <span>
+              <a href="{HOME_URL}" target="_blank" rel="noopener noreferrer">zerocurve.org</a> &middot;
+              <a href="{html.escape(community_doc_href, quote=True)}">Community</a> &middot;
+              <a href="{APP_URL}" target="_blank" rel="noopener noreferrer">alpha.zerocurve.cash</a> &middot;
+              <a href="{GITHUB_URL}" target="_blank" rel="noopener noreferrer">GitHub (MIT)</a>
+            </span>
+          </footer>
+        </div>
+      </main>
+
+      <aside class="toc-sidebar" aria-label="On this page">
+        <h2 class="toc-heading">On this page</h2>
+        <nav aria-label="Table of contents">
+          {toc_list_html}
+        </nav>
+      </aside>
+    </div>
   </div>
-
-  <a class="canary-perch" href="{HOME_URL}/canary.html" target="_blank" rel="noopener noreferrer" aria-label="Warrant Canary" title="Warrant Canary · PGP signed">{CANARY_SVG}</a>
 </body>
 </html>
 """

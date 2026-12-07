@@ -1,28 +1,109 @@
 @import "tailwindcss";
 
 @layer base {
-  :root {
+  :root,
+  [data-theme="dark"] {
     color-scheme: dark;
-    --bg-canvas: #0a0c10;
-    --bg-card: #101318;
-    --bg-inset: #0c0f14;
-    --border-hairline: #1f242d;
-    --border-hover: #2d3440;
-    --accent: #3b82f6;
-    --accent-bright: #58a6ff;
+    --zc-canvas: #0b0c0e;
+    --zc-card: #121417;
+    --zc-subtle: #181b20;
+    --zc-inset: #0e1013;
+    --zc-border: #242830;
+    --zc-border-hover: #353b46;
+    --zc-text: #f0f2f5;
+    --zc-text-secondary: #c9cfd8;
+    --zc-muted: #9098a3;
+    --zc-faint: #68707c;
+
+    --zc-accent: #f7931a;
+    --zc-accent-hover: #ffaa33;
+    --zc-accent-text: #f7931a;
+    --zc-accent-text-hover: #ffaa33;
+    --zc-accent-btn-bg: #f7931a;
+    --zc-accent-btn-hover: #ffaa33;
+    --zc-accent-btn-text: #0b0c0e;
+    --zc-accent-soft: rgba(247, 147, 26, 0.11);
+    --zc-accent-soft-hover: rgba(247, 147, 26, 0.19);
+    --zc-accent-border: rgba(247, 147, 26, 0.44);
+
+    --zc-disabled-bg: #1c2026;
+    --zc-disabled-text: #68707c;
+
+    --zc-warn-bg: #1a150c;
+    --zc-warn-border: rgba(217, 155, 58, 0.42);
+    --zc-warn-text: #e2b15b;
+
+    --zc-danger-bg: #1c0f11;
+    --zc-danger-border: rgba(201, 74, 86, 0.48);
+    --zc-danger-text: #ee7680;
+    --zc-danger-muted: #d9939a;
+
+    --zc-backdrop: rgba(0, 0, 0, 0.72);
+    --zc-card-shadow: 0 1px 0 rgba(255, 255, 255, 0.03), 0 10px 28px -14px rgba(0, 0, 0, 0.65);
+    --zc-popover-shadow: 0 12px 28px -8px rgba(0, 0, 0, 0.7);
+    --zc-selection-bg: rgba(247, 147, 26, 0.28);
+
     --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
       "Helvetica Neue", Arial, sans-serif;
     --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
       "Liberation Mono", "Courier New", monospace;
   }
 
+  [data-theme="light"] {
+    color-scheme: light;
+    --zc-canvas: #faf9f6;
+    --zc-card: #ffffff;
+    --zc-subtle: #f2f0eb;
+    --zc-inset: #f6f4ef;
+    --zc-border: #e2dfd8;
+    --zc-border-hover: #c9c4b9;
+    --zc-text: #141517;
+    --zc-text-secondary: #2e3238;
+    --zc-muted: #555961;
+    --zc-faint: #7a7f88;
+
+    --zc-accent: #d9730d;
+    --zc-accent-hover: #b85d06;
+    --zc-accent-text: #b85d06;
+    --zc-accent-text-hover: #964a04;
+    --zc-accent-btn-bg: #f7931a;
+    --zc-accent-btn-hover: #e5830e;
+    --zc-accent-btn-text: #141517;
+    --zc-accent-soft: rgba(247, 147, 26, 0.12);
+    --zc-accent-soft-hover: rgba(247, 147, 26, 0.21);
+    --zc-accent-border: rgba(217, 115, 13, 0.45);
+
+    --zc-disabled-bg: #ebe8e1;
+    --zc-disabled-text: #7a7f88;
+
+    --zc-warn-bg: #fdf6e9;
+    --zc-warn-border: rgba(184, 117, 14, 0.38);
+    --zc-warn-text: #945805;
+
+    --zc-danger-bg: #fdf2f3;
+    --zc-danger-border: rgba(185, 48, 62, 0.35);
+    --zc-danger-text: #b42332;
+    --zc-danger-muted: #8f2d38;
+
+    --zc-backdrop: rgba(20, 21, 23, 0.42);
+    --zc-card-shadow: 0 1px 2px rgba(20, 21, 23, 0.04), 0 10px 26px -16px rgba(20, 21, 23, 0.14);
+    --zc-popover-shadow: 0 12px 28px -8px rgba(20, 21, 23, 0.16);
+    --zc-selection-bg: rgba(247, 147, 26, 0.24);
+  }
+
   html,
   body {
-    background-color: var(--bg-canvas);
-    color: #e6edf3;
+    background-color: var(--zc-canvas);
+    color: var(--zc-text);
     font-family: var(--font-sans);
     min-height: 100vh;
     margin: 0;
+    transition: background-color 140ms ease, color 140ms ease;
+  }
+
+  ::selection {
+    background-color: var(--zc-selection-bg);
+    color: var(--zc-text);
   }
 
   code,
@@ -30,66 +111,92 @@
   .font-mono {
     font-family: var(--font-mono);
   }
+
+  button:focus-visible,
+  a:focus-visible,
+  summary:focus-visible {
+    outline: 2px solid var(--zc-accent);
+    outline-offset: 2px;
+  }
 }
 
 .zc-card {
-  background-color: var(--bg-card);
-  border: 1px solid var(--border-hairline);
+  background-color: var(--zc-card);
+  border: 1px solid var(--zc-border);
+  box-shadow: var(--zc-card-shadow);
 }
 
 .zc-input {
-  background-color: var(--bg-inset);
-  border: 1px solid var(--border-hairline);
-  transition: border-color 120ms ease;
+  background-color: var(--zc-inset);
+  border: 1px solid var(--zc-border);
+  color: var(--zc-text);
+  transition: border-color 120ms ease, box-shadow 120ms ease, background-color 140ms ease;
+}
+
+.zc-input::placeholder {
+  color: var(--zc-faint);
+}
+
+.zc-input:hover:not(:focus) {
+  border-color: var(--zc-border-hover);
 }
 
 .zc-input:focus {
   outline: none;
-  border-color: var(--accent);
+  border-color: var(--zc-accent);
+  box-shadow: 0 0 0 2px var(--zc-accent-soft);
 }
 
 .zc-select {
-  background-color: var(--bg-card);
-  border: 1px solid var(--border-hairline);
-  transition: border-color 120ms ease;
+  background-color: var(--zc-card);
+  border: 1px solid var(--zc-border);
+  color: var(--zc-text-secondary);
+  transition: border-color 120ms ease, box-shadow 120ms ease, background-color 140ms ease;
+}
+
+.zc-select:hover:not(:focus) {
+  border-color: var(--zc-border-hover);
 }
 
 .zc-select:focus {
   outline: none;
-  border-color: var(--accent);
+  border-color: var(--zc-accent);
+  box-shadow: 0 0 0 2px var(--zc-accent-soft);
 }
 
-.zc-canary-perch {
-  position: absolute;
-  right: 14px;
-  bottom: 8px;
-  z-index: 40;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  color: #525b66;
-  opacity: 0.45;
-  transition: color 180ms ease, opacity 180ms ease;
+.zc-btn-primary {
+  background-color: var(--zc-accent-btn-bg);
+  color: var(--zc-accent-btn-text);
+  transition: background-color 130ms ease, transform 100ms ease, opacity 130ms ease;
 }
 
-@media (min-width: 640px) {
-  .zc-canary-perch {
-    position: fixed;
-    right: 16px;
-    bottom: 14px;
-  }
+.zc-btn-primary:hover:not(:disabled) {
+  background-color: var(--zc-accent-btn-hover);
 }
 
-.zc-canary-perch:hover,
-.zc-canary-perch:focus-visible {
-  color: #d4a72c;
-  opacity: 0.95;
+.zc-btn-primary:active:not(:disabled) {
+  transform: translateY(0.5px);
 }
 
-.zc-canary-perch:focus-visible {
-  outline: 1px solid #d4a72c;
-  outline-offset: 2px;
-  border-radius: 2px;
+.zc-btn-primary:disabled {
+  background-color: var(--zc-disabled-bg);
+  color: var(--zc-disabled-text);
+  cursor: not-allowed;
+}
+
+.zc-canary-btn {
+  color: var(--zc-faint);
+  transition:
+    color 160ms ease,
+    border-color 160ms ease,
+    background-color 160ms ease,
+    transform 160ms ease;
+}
+
+.zc-canary-btn:hover,
+.zc-canary-btn:focus-visible {
+  color: #f7931a;
+  border-color: var(--zc-accent-border);
+  background-color: var(--zc-accent-soft);
+  transform: translateY(-1px);
 }
