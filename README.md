@@ -6,6 +6,7 @@
 - **Release:** `v0.1.1-alpha` (Live Ethereum Sepolia `5/7/34/20` `< 128 KiB` L1-P2P deployment, 42,500+ deep fuzz/invariant runs, zero-log reference relayer, OG static UI, and PGP warrant canary)
 - **Start Reading:** [One-Page Litepaper (2–3 min plain English)](./docs/paper/ZEROCURVE_LITEPAPER.md) · [Full Technical Whitepaper](./docs/paper/ZEROCURVE_PAPER.md)
 - **Live Sites:** [zerocurve.org](https://zerocurve.org) · [alpha.zerocurve.cash](https://alpha.zerocurve.cash) · [docs.zerocurve.org](https://docs.zerocurve.org)
+- **Community:** [zerocurve.org/community.html](https://zerocurve.org/community.html) · Matrix: [`#zerocurve:matrix.org`](https://matrix.to/#/#zerocurve:matrix.org) · [GitHub Discussions](https://github.com/zerocurve-eth/zerocurve-eth/discussions)
 - **PGP Warrant Canary:** [zerocurve.org/canary.txt](https://zerocurve.org/canary.txt) · Key: [zerocurve.org/pgp.txt](https://zerocurve.org/pgp.txt) · Fingerprint: `66485DA3363CD04CD8EC4AB9D44C1E248EDC5BCE`
 
 > **WARNING — ALPHA TESTNET RELEASE (`v0.1.1-alpha`)**
@@ -293,6 +294,17 @@ python3 docs-site/build.py
 ```bash
 bash scripts/alpha-e2e-anvil.sh
 ```
+
+---
+
+## Community, Governance & Security Research
+
+Full community directory: [zerocurve.org/community.html](https://zerocurve.org/community.html) · [docs.zerocurve.org/community.html](https://docs.zerocurve.org/community.html)
+
+- **Live Privacy Chat (Matrix):** [`#zerocurve:matrix.org`](https://matrix.to/#/#zerocurve:matrix.org) — open, federated room for Ethereum/ZK engineers and privacy researchers (no phone number required; works over Tor).
+- **Research, Proposals & Technical Forum:** [GitHub Discussions](https://github.com/zerocurve-eth/zerocurve-eth/discussions) and [ethresear.ch](https://ethresear.ch) — permanent linkable threads for cryptography critique, protocol improvement proposals, and audit reviews.
+- **Governance & Immutability Principle:** **ZeroCurve's core ETH pools are immutable forever** (zero admin keys, zero upgradable governance over deposited ETH—structurally eliminating the May 2023 Tornado Cash governance-takeover attack vector). Any future community signaling or proposals (such as off-chain Snapshot signaling or separate new pool deployments) will never hold custody or upgrade power over existing pool funds.
+- **Security Research & "Break the Verifier":** Inspect [SPEC-ZK.md](./SPEC-ZK.md) and all published internal audit reports ([Audit Hub](https://zerocurve.org/audits.html) · [Final Re-Audit Sign-Off](./docs/audits/FINAL_REAUDIT_SIGNOFF.md)), verify the PGP-signed Warrant Canary ([zerocurve.org/canary.html](https://zerocurve.org/canary.html), fingerprint `66485DA3363CD04CD8EC4AB9D44C1E248EDC5BCE`), and encrypt sensitive disclosures to `security@zerocurve.org` using [zerocurve.org/pgp.txt](https://zerocurve.org/pgp.txt).
 
 ---
 

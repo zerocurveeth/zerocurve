@@ -248,14 +248,27 @@ export async function decryptNoteBackup(
     typeof parsed.ivB64 !== 'string' ||
     typeof parsed.ciphertextB64 !== 'string' ||
     typeof parsed.iterations !== 'number' ||
-    parsed.iterations < 100_000
+    !Number.isSafeInteger(parsed.iterations) ||
+    parsed.iterations < 100_000 ||
+    parsed.iterations > 2_000_000
   ) {
     throw new Error('Unsupported or malformed ZeroCurve encrypted backup envelope.');
   }
 
-  const salt = base64ToBytes(parsed.saltB64);
-  const iv = base64ToBytes(parsed.ivB64);
-  const ciphertext = base64ToBytes(parsed.ciphertextB64);
+  let salt: Uint8Array;
+  let iv: Uint8Array;
+  let ciphertext: Uint8Array;
+  try {
+    salt = base64ToBytes(parsed.saltB64);
+    iv = base64ToBytes(parsed.ivB64);
+    ciphertext = base64ToBytes(parsed.ciphertextB64);
+  } catch {
+    throw new Error('Malformed base64 encoding in encrypted backup.');
+  }
+
+  if (salt.length !== 16 || iv.length !== 12 || ciphertext.length < 16) {
+    throw new Error('Invalid salt, IV, or ciphertext length in encrypted backup.');
+  }
   const aesKey = await deriveAesKey(password, salt, parsed.iterations);
 
   let plainBuf: ArrayBuffer;

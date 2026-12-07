@@ -5,6 +5,8 @@ export interface RateLimitOptions {
   globalMax: number;
   /** Set to 0 to disable per-client bucketing (recommended behind Tor hidden services). */
   perClientMax: number;
+  /** Upper bound on concurrent ephemeral client buckets (default: 4096). */
+  maxClientBuckets?: number;
   now?: () => number;
 }
 
@@ -18,7 +20,7 @@ interface Bucket {
   lastRefillMs: number;
 }
 
-const MAX_CLIENT_BUCKETS = 4096;
+const DEFAULT_MAX_CLIENT_BUCKETS = 4096;
 
 /**
  * Privacy-preserving in-memory token-bucket rate limiter.
@@ -26,11 +28,14 @@ const MAX_CLIENT_BUCKETS = 4096;
  * - Never persists, returns, or logs client identifiers.
  * - Per-client buckets are keyed by HMAC-SHA256 under a random 32-byte ephemeral key
  *   that is rotated (and the entire bucket map wiped) every `windowMs`.
+ * - Bounded strictly to `maxClientBuckets` using FIFO oldest-entry eviction (B-07 / R2-06)
+ *   so distributed floods cannot exhaust memory or wipe active throttled buckets.
  */
 export class PrivacyRateLimiter {
   private readonly windowMs: number;
   private readonly globalMax: number;
   private readonly perClientMax: number;
+  private readonly maxClientBuckets: number;
   private readonly nowFn: () => number;
 
   private globalBucket: Bucket;
@@ -42,6 +47,7 @@ export class PrivacyRateLimiter {
     this.windowMs = options.windowMs;
     this.globalMax = options.globalMax;
     this.perClientMax = options.perClientMax;
+    this.maxClientBuckets = Math.max(1, options.maxClientBuckets ?? DEFAULT_MAX_CLIENT_BUCKETS);
     this.nowFn = options.now ?? (() => Date.now());
 
     const start = this.nowFn();
@@ -86,9 +92,12 @@ export class PrivacyRateLimiter {
       const hash = this.ephemeralHash(ephemeralClientKey);
       let bucket = this.clientBuckets.get(hash);
       if (!bucket) {
-        if (this.clientBuckets.size >= MAX_CLIENT_BUCKETS) {
-          // Bound memory strictly under randomized flood without storing IPs
-          this.clientBuckets.clear();
+        if (this.clientBuckets.size >= this.maxClientBuckets) {
+          // FIFO oldest-entry eviction bounds memory strictly without wiping active throttled buckets
+          const oldestKey = this.clientBuckets.keys().next().value;
+          if (oldestKey !== undefined) {
+            this.clientBuckets.delete(oldestKey);
+          }
         }
         bucket = { tokens: this.perClientMax, lastRefillMs: now };
         this.clientBuckets.set(hash, bucket);

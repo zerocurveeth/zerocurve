@@ -75,16 +75,16 @@ ctx.onmessage = async (event: MessageEvent<WorkerRequest>) => {
 
       const merkle = buildMerklePath(p.commitments, p.leafIndex);
 
+      // Audit B-03: Pre-prove Merkle root integrity gate.
+      // Refuse to prove if locally reconstructed Poseidon2 root mismatches on-chain getLastRoot()
+      // (prevents wasting proving time or leaking withdrawal metadata against a hostile/truncated RPC).
       if (
         p.expectedRoot &&
         merkle.root.toLowerCase() !== p.expectedRoot.toLowerCase()
       ) {
-        ctx.postMessage({
-          type: 'PROGRESS',
-          id: p.id,
-          stage: 'merkle',
-          message: `Built Merkle root ${merkle.root.slice(0, 12)}... (will check 30-root history on-chain)`,
-        } satisfies WorkerResponse);
+        throw new Error(
+          `RPC integrity check failed: locally reconstructed Merkle root (${merkle.root.slice(0, 14)}…) does not match on-chain root (${p.expectedRoot.slice(0, 14)}…). Click Sync or switch RPC before proving.`,
+        );
       }
 
       ctx.postMessage({

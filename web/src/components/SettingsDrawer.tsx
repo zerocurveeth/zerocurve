@@ -4,6 +4,7 @@ import { X } from 'lucide-react';
 import {
   DEFAULT_DEPLOYMENTS,
   classifyRpcPrivacy,
+  validateTransportUrl,
   type NetworkDeployment,
   type NetworkKey,
   type UserNetworkOverride,
@@ -55,6 +56,17 @@ export function SettingsDrawer({
     setValidationError(null);
   }, [deployment, open]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const validateOptionalAddress = (val: string, label: string): Address | '' => {
@@ -69,16 +81,10 @@ export function SettingsDrawer({
   const handleSave = () => {
     try {
       const cleanRpc = rpcUrl.trim();
-      if (!cleanRpc || (!cleanRpc.startsWith('http://') && !cleanRpc.startsWith('https://'))) {
-        throw new Error('RPC URL must start with http:// or https://');
-      }
+      validateTransportUrl(cleanRpc, 'RPC URL');
       const cleanRelayer = relayerUrl.trim();
-      if (
-        cleanRelayer &&
-        !cleanRelayer.startsWith('http://') &&
-        !cleanRelayer.startsWith('https://')
-      ) {
-        throw new Error('Relayer URL must start with http:// or https://');
+      if (cleanRelayer) {
+        validateTransportUrl(cleanRelayer, 'Relayer URL');
       }
       const cleanVerifier = validateOptionalAddress(verifierAddress, 'StarkVerifier');
       const cleanPools: Record<DenominationKey, Address | ''> = {
@@ -111,8 +117,17 @@ export function SettingsDrawer({
   const rpcPrivacy = classifyRpcPrivacy(rpcUrl);
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/75">
-      <div className="flex h-full w-full max-w-md flex-col border-l border-[#1e242a] bg-[#0f1215]">
+    <div
+      className="fixed inset-0 z-50 flex justify-end bg-black/75"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Config for ${deployment.shortName}`}
+    >
+      <div
+        className="flex h-full w-full max-w-md flex-col border-l border-[#1e242a] bg-[#0f1215]"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-center justify-between border-b border-[#1e242a] px-4 py-3.5">
           <div className="font-mono">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-[#e6ebf0]">
@@ -173,7 +188,11 @@ export function SettingsDrawer({
               type="text"
               value={relayerUrl}
               onChange={(e) => setRelayerUrl(e.target.value)}
-              placeholder="https://relayer.example.org/v1/withdraw"
+              placeholder="https://relayer.example.org/relay"
+              autoComplete="off"
+              spellCheck={false}
+              autoCorrect="off"
+              autoCapitalize="off"
               className="zc-input h-9 w-full rounded-[2px] px-2.5 font-mono text-xs text-[#e6ebf0] placeholder:text-[#4e5862]"
             />
           </div>

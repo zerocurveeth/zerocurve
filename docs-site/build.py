@@ -43,8 +43,80 @@ class PageSpec:
     section: str
     nav_title: str
     out_path: str       # POSIX relative to dist/
-    src_path: str       # POSIX relative to repo root
+    src_path: str       # POSIX relative to repo root (empty for generated pages)
     description: str
+    inline_md: Optional[str] = None
+
+
+COMMUNITY_MARKDOWN = r"""# Community, Research & Security Disclosure
+
+ZeroCurve is an open-source, MIT-licensed research and engineering effort with no corporate token community, no phone-number-bound chat walls, and zero JavaScript trackers. All discussion takes place on open, federated, or permanently linkable public channels.
+
+---
+
+## Live Privacy Chat (Matrix)
+
+- **Room:** [`#zerocurve:matrix.org`](https://matrix.to/#/#zerocurve:matrix.org) (`https://matrix.to/#/#zerocurve:matrix.org`)
+- **Audience:** Ethereum/ZK engineers, cryptographers, relayer operators, and privacy researchers.
+- **Privacy Posture:** Open, federated Matrix room—no phone number or centralized account required. Works over Tor via Element, Cinny, Fluffychat, or any self-hosted Matrix homeserver.
+
+---
+
+## Research, Proposals & Technical Forum
+
+- **GitHub Discussions:** [`github.com/zerocurve-eth/zerocurve-eth/discussions`](https://github.com/zerocurve-eth/zerocurve-eth/discussions) — permanent, linkable public threads for cryptography critique, protocol improvement proposals ($\mathbb{F}_{p^5}$/$\mathbb{F}_{p^6}$ strict BCIKS20 soundness upgrades, WHIR/STIR compression, LeanIMT), and audit reviews.
+- **Ethereum Research (`ethresear.ch`):** [`ethresear.ch`](https://ethresear.ch) — peer review and long-form technical threads on curve-free L1 STARK verification, Poseidon2 AIR design, and post-BN254 Ethereum privacy pools.
+- **Source, Issues & Pull Requests:** [`github.com/zerocurve-eth/zerocurve-eth`](https://github.com/zerocurve-eth/zerocurve-eth) — reproducible Foundry/Rust test vectors, bug reports, and pull requests under the MIT License.
+
+---
+
+## Governance & Immutability Principle
+
+> **IMPORTANT — CORE ETH POOLS ARE IMMUTABLE FOREVER:** Every ZeroCurve `StarkPool` and `StarkVerifier` contract deploys from genesis with **zero `owner`, zero `admin`, zero `governance`, zero `pause`, and zero proxy upgrade keys**. This structurally eliminates the **May 2023 Tornado Cash governance-takeover attack vector**: no DAO, multisig, token vote, or maintainer can ever alter verifier bytecode, freeze withdrawals, or confiscate deposited ETH.
+
+Any future community signaling or coordination mechanism—such as off-chain Snapshot signaling, open research RFCs, or deploying *separate, strictly opt-in* next-generation pools (e.g., $\mathbb{F}_{p^5}$/$\mathbb{F}_{p^6}$ verifiers or v2 companion contracts)—will **never** hold custody, migration authority, or upgrade power over existing pool funds.
+
+---
+
+## Security Research & "Break the Verifier"
+
+Cryptographers, FRI/STARK researchers, and EVM/Yul auditors are invited to attempt to break `StarkVerifier.sol` (Sepolia `0x6C23E6510753DcFa91b56e2b2bA83DB443E4450b`), `Poseidon2Air.sol`, `StarkPool.sol`, `prover-zk`, or client/relayer privacy guarantees:
+
+1. **Soundness / Proof Forgery:** Produce an accepted proof without a valid depth-20 preimage or bypass any AIR, DEEP, FRI, or Fiat-Shamir transcript check.
+2. **Zero-Knowledge / Unlinkability:** Distinguish two proofs for different leaves or extract witness bits from constant `120,756 B` proofs or on-chain traces.
+3. **EVM / Yul / Client Privacy:** Find any non-canonical limb acceptance, memory-safety bug, calldata OOB read, relayer griefing vector, or client RPC/metadata leak.
+
+### Specifications, Audit Reports & Warrant Canary
+
+| Resource | Description | Link |
+| --- | --- | --- |
+| **ZK-STARK Specification** | Exact wire format, KoalaBear constants, Poseidon2 AIR & soundness bounds | [SPEC-ZK.md](SPEC-ZK.md) |
+| **Technical Whitepaper** | Full math, 3-layer ZK proof sketch, BCIKS20 bounds & Sepolia benchmarks | [ZEROCURVE_PAPER.md](docs/paper/ZEROCURVE_PAPER.md) |
+| **Threat Model** | Adversary model, assumptions & mandatory pre-mainnet security gates | [THREAT_MODEL.md](docs/THREAT_MODEL.md) |
+| **Audit Hub (zerocurve.org)** | Complete audit overview & verification matrix (`28/28` internal closed) | [zerocurve.org/audits.html](https://zerocurve.org/audits.html) |
+| **Live Sepolia Verification** | `5/7/34/20` deployment ledger, 5/5 Sourcify `exact_match`, 7/7 withdrawals & reverts | [SEPOLIA_LIVE_VERIFICATION.md](docs/audits/SEPOLIA_LIVE_VERIFICATION.md) |
+| **Deep Fuzz & Invariants** | `42,500+` automated fuzz, wire-mutation & stateful invariant runs (`0` bugs) | [DEEP_FUZZ_REPORT.md](docs/audits/DEEP_FUZZ_REPORT.md) |
+| **Final Re-Audit Sign-Off** | Wave 2B independent re-audit confirming all findings closed | [FINAL_REAUDIT_SIGNOFF.md](docs/audits/FINAL_REAUDIT_SIGNOFF.md) |
+| **Remediation Summary** | Finding-to-fix verification matrix across contracts, Rust & CLI | [REMEDIATION_SUMMARY.md](docs/audits/REMEDIATION_SUMMARY.md) |
+| **Cryptographic Audit** | Soundness, Poseidon2 Davies-Meyer (`C-01`), BCIKS20 (`C-02`), 3-layer ZK (`C-03`) | [CRYPTO_AUDIT.md](docs/audits/CRYPTO_AUDIT.md) |
+| **Solidity & Yul Audit** | 35 assembly blocks, `--via-ir` returndata bomb (`S-04`), bounds checks (`S-01..S-09`) | [SOLIDITY_AUDIT.md](docs/audits/SOLIDITY_AUDIT.md) |
+| **Privacy Parity Audit** | Constant proof/gas witness independence & 21-file browser review (`PRIV-WEB-01..07`) | [PRIVACY_PARITY_AUDIT.md](docs/audits/PRIVACY_PARITY_AUDIT.md) |
+| **Prover Stress Report** | Multi-leaf Rust/Solidity differential proving & Anvil L1 soak (`CLI-01`) | [PROVER_STRESS_REPORT.md](docs/audits/PROVER_STRESS_REPORT.md) |
+| **PGP-Signed Warrant Canary** | Monthly Ethereum-Mainnet-anchored Ed25519 clearsigned canary | [zerocurve.org/canary.html](https://zerocurve.org/canary.html) · [/canary.txt](https://zerocurve.org/canary.txt) |
+
+### Encrypted Security Disclosure (PGP)
+
+- **Signing & Security Identity:** `ZeroCurve Security <security@zerocurve.org>`
+- **Primary Key Fingerprint:** `6648 5DA3 363C D04C D8EC 4AB9 D44C 1E24 8EDC 5BCE` (`66485DA3363CD04CD8EC4AB9D44C1E248EDC5BCE`)
+- **Public Key:** [https://zerocurve.org/pgp.txt](https://zerocurve.org/pgp.txt)
+- **Warrant Canary:** [https://zerocurve.org/canary.html](https://zerocurve.org/canary.html) ([raw `/canary.txt`](https://zerocurve.org/canary.txt))
+
+```bash
+# Import key and verify the clearsigned warrant canary over Tor:
+torsocks curl -s https://zerocurve.org/pgp.txt | gpg --import
+torsocks curl -s https://zerocurve.org/canary.txt | gpg --verify
+```
+"""
 
 
 @dataclass(frozen=True)
@@ -95,6 +167,14 @@ PAGES: List[PageSpec] = [
         out_path="roadmap.html",
         src_path="docs/ROADMAP.md",
         description="ZeroCurve development and launch roadmap from v0.1.1-alpha through v1.0 immutable L1 mainnet and v2.0 upgrades.",
+    ),
+    PageSpec(
+        section="Getting Started",
+        nav_title="Community",
+        out_path="community.html",
+        src_path="",
+        description="ZeroCurve community channels (#zerocurve:matrix.org, GitHub Discussions, ethresear.ch), immutable core pool governance commitment, and Break-the-Verifier security disclosure.",
+        inline_md=COMMUNITY_MARKDOWN,
     ),
     # Cryptography & Protocol
     PageSpec(
@@ -177,7 +257,7 @@ PAGES: List[PageSpec] = [
     ),
 ]
 
-SRC_TO_OUT: Dict[str, str] = {p.src_path: p.out_path for p in PAGES}
+SRC_TO_OUT: Dict[str, str] = {p.src_path: p.out_path for p in PAGES if p.src_path}
 
 
 # ---------------------------------------------------------------------------
@@ -2368,7 +2448,13 @@ def render_page_html(idx: int, body_html: str, toc: List[Tuple[int, str, str]]) 
     home_doc_href = rel_url(page.out_path, "index.html")
     canonical_path = "" if page.out_path == "index.html" else page.out_path
     canonical_url = f"{SITE_URL}/{canonical_path}"
-    source_gh_url = f"{GITHUB_URL}/blob/main/{page.src_path}"
+    if page.src_path:
+        source_chip_href = f"{GITHUB_URL}/blob/main/{page.src_path}"
+        source_chip_label = page.src_path
+    else:
+        source_chip_href = f"{HOME_URL}/{page.out_path}"
+        source_chip_label = f"zerocurve.org/{page.out_path}"
+    community_doc_href = rel_url(page.out_path, "community.html")
 
     title_str = (
         f"{SITE_NAME} — Curve-Free Post-Quantum Ethereum L1 Privacy Pool"
@@ -2459,7 +2545,7 @@ def render_page_html(idx: int, body_html: str, toc: List[Tuple[int, str, str]]) 
             <span class="breadcrumb-sep" aria-hidden="true">/</span>
             <span>{html.escape(page.nav_title)}</span>
           </div>
-          <a class="source-chip" href="{html.escape(source_gh_url, quote=True)}" target="_blank" rel="noopener noreferrer">{html.escape(page.src_path)}</a>
+          <a class="source-chip" href="{html.escape(source_chip_href, quote=True)}" target="_blank" rel="noopener noreferrer">{html.escape(source_chip_label)}</a>
         </div>
 
         {mobile_toc_block}
@@ -2474,6 +2560,7 @@ def render_page_html(idx: int, body_html: str, toc: List[Tuple[int, str, str]]) 
           <span>ZeroCurve {html.escape(SITE_VERSION)} &middot; Curve-Free Tornado Cash Fork for Ethereum L1</span>
           <span>
             <a href="{HOME_URL}" target="_blank" rel="noopener noreferrer">zerocurve.org</a> &middot;
+            <a href="{html.escape(community_doc_href, quote=True)}">Community</a> &middot;
             <a href="{APP_URL}" target="_blank" rel="noopener noreferrer">alpha.zerocurve.cash</a> &middot;
             <a href="{GITHUB_URL}" target="_blank" rel="noopener noreferrer">GitHub (MIT)</a>
           </span>
@@ -2508,11 +2595,14 @@ def build() -> None:
     (DIST_DIR / "assets" / "favicon.svg").write_text(FAVICON_SVG, encoding="utf-8")
 
     for idx, page in enumerate(PAGES):
-        src_file = REPO_ROOT / page.src_path
-        if not src_file.is_file():
-            raise FileNotFoundError(f"Missing source documentation file: {src_file}")
+        if page.inline_md is not None:
+            md_text = page.inline_md
+        else:
+            src_file = REPO_ROOT / page.src_path
+            if not src_file.is_file():
+                raise FileNotFoundError(f"Missing source documentation file: {src_file}")
+            md_text = src_file.read_text(encoding="utf-8")
 
-        md_text = src_file.read_text(encoding="utf-8")
         renderer = MarkdownRenderer(page)
         body_html = renderer.render(md_text)
         full_html = render_page_html(idx, body_html, renderer.toc)

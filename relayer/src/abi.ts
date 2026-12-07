@@ -47,6 +47,27 @@ export const STARK_POOL_ABI = [
   },
   {
     type: 'function',
+    name: 'ROOT_HISTORY_SIZE',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'uint32' }],
+  },
+  {
+    type: 'function',
+    name: 'currentRootIndex',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'uint32' }],
+  },
+  {
+    type: 'function',
+    name: 'roots',
+    stateMutability: 'view',
+    inputs: [{ name: '', type: 'uint256' }],
+    outputs: [{ name: '', type: 'bytes32' }],
+  },
+  {
+    type: 'function',
     name: 'isKnownRoot',
     stateMutability: 'view',
     inputs: [{ name: '_root', type: 'bytes32' }],

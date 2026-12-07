@@ -69,7 +69,8 @@ export function SecurityPanel({
           <div className="flex justify-between gap-3">
             <dt className="text-[#5c6670]">Nullifier check</dt>
             <dd className="text-right text-[#d1d8e0]">
-              Local ({poolState.withdrawalCount} Withdrawal logs · 0 per-note RPC)
+              Local ({poolState.withdrawalCount} Withdrawal log
+              {poolState.withdrawalCount === 1 ? '' : 's'} · 0 per-note RPC)
             </dd>
           </div>
           <div className="flex justify-between gap-3">

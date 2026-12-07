@@ -381,7 +381,7 @@ export function computeConjecturedSecurityBits(
 ): number {
   const fExt = Math.pow(KOALABEAR_MODULUS, 4);
   const rho = Math.pow(2, -logBlowup);
-  const epsAirOod = (175.0 + 5084.0) / fExt;
+  const epsAirOod = (185.0 + 5084.0) / fExt;
   const epsCommit = (59.0 + friRounds) / fExt;
   const epsQuery = Math.pow(2, -friPowBits) * Math.pow(rho, friQueries);
   return Math.floor(-Math.log2(epsAirOod + epsCommit + epsQuery));

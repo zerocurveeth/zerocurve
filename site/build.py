@@ -23,6 +23,9 @@ DIST_DIR = SITE_DIR / "dist"
 APP_URL = "https://alpha.zerocurve.cash"
 DOCS_URL = "https://docs.zerocurve.org"
 GITHUB_URL = "https://github.com/zerocurve-eth/zerocurve-eth"
+MATRIX_URL = "https://matrix.to/#/#zerocurve:matrix.org"
+DISCUSSIONS_URL = "https://github.com/zerocurve-eth/zerocurve-eth/discussions"
+ETHRESEARCH_URL = "https://ethresear.ch"
 
 # Map repo-relative Markdown paths to built site/dist/ HTML paths so internal
 # relative links across papers, specs, and audit reports never break.
@@ -721,6 +724,7 @@ def render_shell(
         <a href="{prefix}paper.html"{nav_cls("paper")}>Paper</a>
         <a href="{DOCS_URL}" target="_blank" rel="noopener noreferrer">Docs</a>
         <a href="{prefix}audits.html"{nav_cls("audits")}>Audits</a>
+        <a href="{prefix}community.html"{nav_cls("community")}>Community</a>
         <a href="{prefix}canary.html"{nav_cls("canary")}>Canary</a>
         <a href="{GITHUB_URL}" target="_blank" rel="noopener noreferrer">GitHub</a>
         <a class="nav-cta" href="{APP_URL}" target="_blank" rel="noopener noreferrer">Launch Alpha →</a>
@@ -742,6 +746,7 @@ def render_shell(
         <a href="{prefix}threat-model.html">Threat Model</a>
         <a href="{prefix}roadmap.html">Roadmap</a>
         <a href="{prefix}audits.html">Audits</a>
+        <a href="{prefix}community.html">Community</a>
         <a href="{prefix}canary.html">Canary</a>
         <a href="{DOCS_URL}" target="_blank" rel="noopener noreferrer">Docs</a>
         <a href="{GITHUB_URL}" target="_blank" rel="noopener noreferrer">GitHub</a>
@@ -846,6 +851,8 @@ def build_index_html() -> str:
           <a href="paper.html">Technical Whitepaper</a>
           <span class="action-sep" aria-hidden="true">·</span>
           <a href="{DOCS_URL}" target="_blank" rel="noopener noreferrer">Docs</a>
+          <span class="action-sep" aria-hidden="true">·</span>
+          <a href="community.html">Community</a>
           <span class="action-sep" aria-hidden="true">·</span>
           <a href="{GITHUB_URL}" target="_blank" rel="noopener noreferrer">GitHub</a>
         </div>
@@ -1039,6 +1046,10 @@ def build_index_html() -> str:
               <li>
                 <a href="roadmap.html">roadmap.html</a>
                 <span class="dir-meta">Roadmap &amp; Sepolia Plan</span>
+              </li>
+              <li>
+                <a href="community.html">community.html</a>
+                <span class="dir-meta">Matrix, Forum &amp; Governance</span>
               </li>
               <li>
                 <a href="{DOCS_URL}" target="_blank" rel="noopener noreferrer">docs.zerocurve.org ↗</a>
@@ -1368,6 +1379,193 @@ torsocks curl -s https://zerocurve.org/canary.txt | gpg --verify</code></pre>
     )
 
 
+def build_community_html() -> str:
+    body = f"""    <section class="doc-header">
+      <div class="container">
+        <div class="breadcrumb"><a href="index.html">ZeroCurve</a> / <span>Community</span></div>
+        <h1>Community, Research &amp; Security Disclosure</h1>
+        <div class="doc-meta-row">
+          <span>Matrix: #zerocurve:matrix.org</span>
+          <span>Governance: Immutable Core Pools (Zero Admin Keys)</span>
+          <span>License: MIT</span>
+          <span>Zero JS · Tor Safest Mode</span>
+        </div>
+        <div class="canary-actions">
+          <a class="btn btn-primary" href="{MATRIX_URL}" target="_blank" rel="noopener noreferrer">Join #zerocurve:matrix.org ↗</a>
+          <a class="btn" href="{DISCUSSIONS_URL}" target="_blank" rel="noopener noreferrer">GitHub Discussions ↗</a>
+          <a class="btn" href="audits.html">All Audit Reports</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <h2 class="section-heading">Live Privacy Chat &amp; Technical Forums</h2>
+        <p class="section-note">
+          ZeroCurve is an open-source research and engineering effort with no Discord gatekeeping, no phone-number-bound chats, and no corporate token community. All discussion happens on open, federated, or permanently linkable public channels.
+        </p>
+        <div class="table-wrap">
+          <table class="spec-table">
+            <tbody>
+              <tr>
+                <td>Live Privacy Chat (Matrix)</td>
+                <td>
+                  <a href="{MATRIX_URL}" target="_blank" rel="noopener noreferrer"><code>#zerocurve:matrix.org</code> ↗</a><br>
+                  Open, federated Matrix room for Ethereum/ZK engineers, cryptographers, and privacy researchers. No phone number required; accessible over Tor via Element, Cinny, Fluffychat, or any self-hosted Matrix homeserver.
+                </td>
+              </tr>
+              <tr>
+                <td>Research &amp; Proposals (GitHub Discussions)</td>
+                <td>
+                  <a href="{DISCUSSIONS_URL}" target="_blank" rel="noopener noreferrer"><code>github.com/zerocurve-eth/zerocurve-eth/discussions</code> ↗</a><br>
+                  Permanent, linkable public threads for cryptography critique, protocol improvement proposals (𝔽<sub>p⁵</sub>/𝔽<sub>p⁶</sub> strict BCIKS20 upgrades, WHIR/STIR compression, LeanIMT), and audit reviews.
+                </td>
+              </tr>
+              <tr>
+                <td>Ethereum Research Forum</td>
+                <td>
+                  <a href="{ETHRESEARCH_URL}" target="_blank" rel="noopener noreferrer"><code>ethresear.ch</code> ↗</a><br>
+                  Peer review and long-form technical threads on curve-free L1 STARK verification, Poseidon2 AIR design, and post-BN254 Ethereum privacy pools.
+                </td>
+              </tr>
+              <tr>
+                <td>Source, Issues &amp; PRs</td>
+                <td>
+                  <a href="{GITHUB_URL}" target="_blank" rel="noopener noreferrer"><code>github.com/zerocurve-eth/zerocurve-eth</code> ↗</a><br>
+                  MIT-licensed contracts, Rust prover, browser WASM worker, zero-log relayer, and reproducible static sites.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <h2 class="section-heading">Governance &amp; Immutability Principle</h2>
+        <div class="note-box">
+          <h3>Security Commitment: Core ETH Pools Are Immutable Forever</h3>
+          <p>
+            <strong>ZeroCurve's core ETH pools (<code>StarkPool</code> and <code>StarkVerifier</code>) are immutable forever.</strong> Every pool deploys from genesis with <strong>zero <code>owner</code>, zero <code>admin</code>, zero <code>governance</code>, zero <code>pause</code>, and zero proxy upgrade keys</strong>. This structurally eliminates the <strong>May 2023 Tornado Cash governance-takeover attack vector</strong>: no DAO, multisig, token vote, or maintainer can ever alter verifier bytecode, freeze withdrawals, or confiscate deposited ETH.
+          </p>
+        </div>
+        <p class="section-note" style="margin-top: 1rem;">
+          Any future community signaling or coordination mechanism—such as off-chain Snapshot signaling, open research RFCs, or deploying <em>separate, strictly opt-in</em> next-generation pools (e.g., 𝔽<sub>p⁵</sub>/𝔽<sub>p⁶</sub> verifiers or v2 companion contracts)—will <strong>never</strong> hold custody, migration authority, or upgrade power over existing pool funds.
+        </p>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <h2 class="section-heading">Security Research &amp; &ldquo;Break the Verifier&rdquo;</h2>
+        <p class="section-note">
+          Cryptographers, FRI/STARK researchers, and EVM/Yul auditors are explicitly invited to attempt to break <code>StarkVerifier.sol</code> (Sepolia <code>0x6C23E6510753DcFa91b56e2b2bA83DB443E4450b</code>), <code>Poseidon2Air.sol</code>, <code>StarkPool.sol</code>, <code>prover-zk</code>, or client/relayer privacy guarantees.
+        </p>
+        <div class="dir-grid">
+          <div class="dir-box">
+            <h3>Specification &amp; PGP Warrant Canary</h3>
+            <ul class="dir-list">
+              <li>
+                <a href="spec.html">spec.html</a>
+                <span class="dir-meta">Cryptographic Spec (SPEC-ZK.md)</span>
+              </li>
+              <li>
+                <a href="paper.html">paper.html</a>
+                <span class="dir-meta">Full Technical Whitepaper</span>
+              </li>
+              <li>
+                <a href="threat-model.html">threat-model.html</a>
+                <span class="dir-meta">Threat Model &amp; Pre-Mainnet Gates</span>
+              </li>
+              <li>
+                <a href="canary.html">canary.html</a>
+                <span class="dir-meta">PGP-Signed Warrant Canary</span>
+              </li>
+              <li>
+                <a href="canary.txt">canary.txt</a>
+                <span class="dir-meta">Raw Clearsigned Statement</span>
+              </li>
+              <li>
+                <a href="pgp.txt">pgp.txt</a>
+                <span class="dir-meta">Ed25519 PGP Public Key</span>
+              </li>
+            </ul>
+          </div>
+
+          <div class="dir-box">
+            <h3>All Published Audit Reports</h3>
+            <ul class="dir-list">
+              <li>
+                <a href="audits.html">audits.html</a>
+                <span class="dir-meta">Audit Hub &amp; Matrix (28/28 Closed)</span>
+              </li>
+              <li>
+                <a href="audits/sepolia-live.html">sepolia-live.html</a>
+                <span class="dir-meta">Live Sepolia 5/7/34/20 Verification</span>
+              </li>
+              <li>
+                <a href="audits/deep-fuzz.html">deep-fuzz.html</a>
+                <span class="dir-meta">Deep Fuzz &amp; Invariants (42,500+ runs)</span>
+              </li>
+              <li>
+                <a href="audits/final-reaudit-signoff.html">final-reaudit-signoff.html</a>
+                <span class="dir-meta">Final Re-Audit Sign-Off</span>
+              </li>
+              <li>
+                <a href="audits/remediation-summary.html">remediation-summary.html</a>
+                <span class="dir-meta">Wave 2A Remediation Matrix</span>
+              </li>
+              <li>
+                <a href="audits/crypto-audit.html">crypto-audit.html</a>
+                <span class="dir-meta">Crypto &amp; Soundness (C-01..C-11)</span>
+              </li>
+              <li>
+                <a href="audits/solidity-audit.html">solidity-audit.html</a>
+                <span class="dir-meta">Solidity &amp; EVM (S-01..S-09)</span>
+              </li>
+              <li>
+                <a href="audits/privacy-parity-audit.html">privacy-parity-audit.html</a>
+                <span class="dir-meta">Privacy Parity (PRIV-WEB-01..07)</span>
+              </li>
+              <li>
+                <a href="audits/prover-stress-report.html">prover-stress-report.html</a>
+                <span class="dir-meta">Prover Stress &amp; Soak (CLI-01)</span>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="table-wrap" style="margin-top: 1.25rem;">
+          <table class="spec-table">
+            <tbody>
+              <tr>
+                <td>Encrypted Security Contact</td>
+                <td><code>ZeroCurve Security &lt;security@zerocurve.org&gt;</code></td>
+              </tr>
+              <tr>
+                <td>PGP Key Fingerprint</td>
+                <td class="break-all"><code>6648 5DA3 363C D04C D8EC 4AB9 D44C 1E24 8EDC 5BCE</code><br><span class="dir-meta">Compact: 66485DA3363CD04CD8EC4AB9D44C1E248EDC5BCE · <a href="pgp.txt">/pgp.txt</a> · <a href="canary.html">Warrant Canary</a></span></td>
+              </tr>
+              <tr>
+                <td>Public Challenge Scope</td>
+                <td>Soundness / proof forgery · ZK unlinkability breaks · EVM/Yul non-canonical limb or memory bugs · relayer griefing · client RPC/metadata leaks</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>"""
+
+    return render_shell(
+        title="Community, Research & Security Disclosure — ZeroCurve",
+        description="Join ZeroCurve on Matrix (#zerocurve:matrix.org), GitHub Discussions, and ethresear.ch. Immutable core ETH pools, Break-the-Verifier links, and PGP warrant canary. Zero JavaScript.",
+        active_nav="community",
+        body_html=body,
+        prefix="",
+    )
+
+
 # ==================== BUILD PIPELINE ====================
 
 
@@ -1387,9 +1585,10 @@ def build_site() -> None:
     shutil.copy2(SITE_DIR / "canary.txt", DIST_DIR / "canary.txt")
     shutil.copy2(SITE_DIR / "pgp.txt", DIST_DIR / "pgp.txt")
 
-    # 1. Homepage, Audit Hub & Warrant Canary
+    # 1. Homepage, Audit Hub, Community & Warrant Canary
     write_text(DIST_DIR / "index.html", build_index_html())
     write_text(DIST_DIR / "audits.html", build_audits_hub_html())
+    write_text(DIST_DIR / "community.html", build_community_html())
     canary_text = (SITE_DIR / "canary.txt").read_text(encoding="utf-8")
     write_text(DIST_DIR / "canary.html", build_canary_html(canary_text))
 

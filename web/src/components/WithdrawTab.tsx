@@ -7,6 +7,7 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  RefreshCw,
   Upload,
 } from 'lucide-react';
 import {
@@ -24,7 +25,7 @@ import {
   type DenominationKey,
   type SecurityProfileId,
 } from '../config/denominations';
-import type { NetworkDeployment } from '../config/deployments';
+import { isLocalRpcUrl, type NetworkDeployment } from '../config/deployments';
 import {
   decryptNoteBackup,
   deriveNoteNullifierHash,
@@ -34,6 +35,7 @@ import {
 import {
   buildWithdrawalPayload,
   downloadWithdrawalPayloadJson,
+  fetchRelayerStatus,
   submitToRelayerHttp,
   type WithdrawalCalldataPayload,
 } from '../crypto/withdrawalPayload';
@@ -101,9 +103,13 @@ export function WithdrawTab({
   const [relayerUrlInput, setRelayerUrlInput] = useState(deployment.relayerUrl);
   const [relayerInput, setRelayerInput] = useState('');
   const [feeEthInput, setFeeEthInput] = useState('0');
+  const [fetchingQuote, setFetchingQuote] = useState(false);
+  const [relayerQuoteNote, setRelayerQuoteNote] = useState<string | null>(null);
+  const [relayerQuoteError, setRelayerQuoteError] = useState<string | null>(null);
   const [profileId, setProfileId] = useState<SecurityProfileId>(
     deployment.defaultSecurityProfile,
   );
+  const pollCancelRef = useRef(0);
 
   // Self-relay privacy acknowledgment (Audit PRIV-WEB-03)
   const [selfRelayRiskAccepted, setSelfRelayRiskAccepted] = useState(false);
@@ -162,16 +168,32 @@ export function WithdrawTab({
     }
   }, [parsedResult.note, denomination, onSelectDenomination]);
 
-  // Auto-align security profile when live on-chain verifier parameters are detected
+  // Auto-align security profile when live on-chain verifier parameters are detected (Audit B-05 / R2-07 / UI-04)
   useEffect(() => {
     if (!poolState.verifierInfo) return;
     const v = poolState.verifierInfo;
-    if (v.logBlowup === 4 && v.friNumQueries === 40 && v.friPowBits === 20) {
+    if (
+      v.logBlowup === 5 &&
+      v.friNumRounds === 7 &&
+      v.friNumQueries === 34 &&
+      v.friPowBits === 20
+    ) {
       setProfileId('alpha_default');
-    } else if (v.logBlowup === 3 && v.friNumQueries === 50 && v.friPowBits === 20) {
+    } else if (
+      v.logBlowup === 3 &&
+      v.friNumRounds === 8 &&
+      v.friNumQueries === 50 &&
+      v.friPowBits === 20
+    ) {
       setProfileId('alpha_rate8');
     }
   }, [poolState.verifierInfo]);
+
+  useEffect(() => {
+    return () => {
+      pollCancelRef.current += 1;
+    };
+  }, []);
 
   // Audit PRIV-WEB-01: ZERO `nullifierHashes(nullifierHash)` RPC call!
   // Spent status is verified 100% locally against bulk-synced `Withdrawal` event logs.
@@ -254,12 +276,53 @@ export function WithdrawTab({
     return isAddress(clean) ? (clean as Address) : null;
   }, [relayerInput]);
 
+  const relayerUrlActive = broadcastMode === 'relayer' && Boolean(relayerUrlInput.trim());
+
   const relayerFeeValid =
     parsedFeeWei !== null &&
     resolvedRelayer !== null &&
     (parsedFeeWei === 0n || resolvedRelayer !== ZERO_ADDRESS);
 
+  const relayerNeedsBinding = relayerUrlActive && resolvedRelayer === ZERO_ADDRESS;
+
   const selectedProfile = SECURITY_PROFILES[profileId];
+
+  const matchingOnChainProfileId: SecurityProfileId | null = useMemo(() => {
+    const v = poolState.verifierInfo;
+    if (!v) return null;
+    if (
+      v.logBlowup === 5 &&
+      v.friNumRounds === 7 &&
+      v.friNumQueries === 34 &&
+      v.friPowBits === 20
+    ) {
+      return 'alpha_default';
+    }
+    if (
+      v.logBlowup === 3 &&
+      v.friNumRounds === 8 &&
+      v.friNumQueries === 50 &&
+      v.friPowBits === 20
+    ) {
+      return 'alpha_rate8';
+    }
+    return null;
+  }, [poolState.verifierInfo]);
+
+  const verifierMismatchWarning = useMemo(() => {
+    if (!poolState.verifierInfo) return null;
+    const v = poolState.verifierInfo;
+    if (
+      v.logBlowup !== selectedProfile.logBlowup ||
+      v.friNumRounds !== selectedProfile.friRounds ||
+      v.friNumQueries !== selectedProfile.friQueries ||
+      v.friPowBits !== selectedProfile.friPowBits ||
+      v.expectedProofLen !== selectedProfile.exactProofBytes
+    ) {
+      return `On-chain verifier expects ${v.logBlowup}/${v.friNumRounds}/${v.friNumQueries}/${v.friPowBits} (${v.expectedProofLen.toLocaleString()} B). Switch profile to match.`;
+    }
+    return null;
+  }, [poolState.verifierInfo, selectedProfile]);
 
   // Clear stale proof if public inputs bound into the STARK transcript change
   useEffect(() => {
@@ -275,8 +338,11 @@ export function WithdrawTab({
     inspection?.isSpent === false &&
     Boolean(inspection?.nullifierHash) &&
     Boolean(poolState.poolAddress) &&
+    poolState.status === 'ready' &&
     Boolean(validRecipient) &&
     relayerFeeValid &&
+    !relayerNeedsBinding &&
+    !verifierMismatchWarning &&
     !deployment.alphaLocked &&
     !proving;
 
@@ -342,6 +408,60 @@ export function WithdrawTab({
     setFeeEthInput(formatEther(feeWei));
   };
 
+  // Audit UI-03 & B-04: Explicit relayer GET /status discovery (populates relayerAddress & live minFeeWei)
+  const handleFetchRelayerQuote = async () => {
+    const cleanUrl = relayerUrlInput.trim();
+    if (!cleanUrl) {
+      setRelayerQuoteError('Enter a Relayer URL first.');
+      setRelayerQuoteNote(null);
+      return;
+    }
+    setFetchingQuote(true);
+    setRelayerQuoteError(null);
+    setRelayerQuoteNote(null);
+    try {
+      const status = await fetchRelayerStatus(cleanUrl);
+      if (status.chainId !== deployment.chainId) {
+        throw new Error(
+          `Relayer serves chain ${status.chainId}, but ${deployment.shortName} is chain ${deployment.chainId}.`,
+        );
+      }
+      setRelayerInput(status.relayerAddress);
+
+      const poolMatch = poolState.poolAddress
+        ? status.pools.find(
+            (p) => p.address.toLowerCase() === poolState.poolAddress!.toLowerCase(),
+          )
+        : status.pools.find((p) => p.denominationWei === denomWei);
+
+      if (!poolMatch) {
+        setRelayerQuoteNote(
+          `Relayer address loaded (${status.healthy ? 'healthy' : 'low balance'}). Selected ${activeDenomination} ETH pool not listed in relayer allowlist.`,
+        );
+        return;
+      }
+
+      if (!poolMatch.relayable || poolMatch.minFeeWei > denomWei) {
+        setRelayerQuoteError(
+          `At current gas, relayer min fee (${formatEther(poolMatch.minFeeWei)} ETH) exceeds ${activeDenomination} ETH pool denomination.`,
+        );
+        return;
+      }
+
+      // Add a small +5% safety buffer for gas movement between quote and inclusion (capped at denomWei)
+      const buffered = poolMatch.minFeeWei + poolMatch.minFeeWei / 20n;
+      const suggestedWei = buffered <= denomWei ? buffered : poolMatch.minFeeWei;
+      setFeeEthInput(formatEther(suggestedWei));
+      setRelayerQuoteNote(
+        `Relayer ${status.healthy ? 'healthy' : 'low gas balance'} · min fee ${formatEther(poolMatch.minFeeWei)} ETH (+5% buffer applied).`,
+      );
+    } catch (err) {
+      setRelayerQuoteError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setFetchingQuote(false);
+    }
+  };
+
   const handleGenerateProof = async (): Promise<WasmProveResult | null> => {
     if (!inspection || !inspection.nullifierHash || inspection.leafIndex === null) return null;
     if (!poolState.poolAddress || !validRecipient || parsedFeeWei === null || !resolvedRelayer) {
@@ -385,7 +505,9 @@ export function WithdrawTab({
     }
   };
 
-  // Audit PRIV-WEB-02: Wallet-less Relayer HTTP submission (zero wallet.connect()!)
+  // Audit PRIV-WEB-02, R2-02 & B-04:
+  // Wallet-less Relayer HTTP submission with ZERO direct `eth_getTransactionReceipt(txHash)` RPC calls!
+  // Settlement is verified exclusively via jittered uniform bulk `Withdrawal`-log polling across all 4 pools.
   const handleRelayerSubmit = async () => {
     if (deployment.alphaLocked) {
       setTxError('Mainnet withdrawals are locked in this pre-audit alpha build.');
@@ -397,6 +519,10 @@ export function WithdrawTab({
     const cleanUrl = relayerUrlInput.trim();
     if (!cleanUrl) {
       await handleGenerateProof();
+      return;
+    }
+    if (resolvedRelayer === ZERO_ADDRESS) {
+      setTxError('Set Relayer Address (or click Fetch Quote) before proving for a relayer.');
       return;
     }
 
@@ -414,24 +540,56 @@ export function WithdrawTab({
 
     setTxError(null);
     setRelayerStatusNote(null);
+    setTxHash(null);
     setTxStage('relaying');
 
     try {
       const res = await submitToRelayerHttp(cleanUrl, payload);
       setRelayerStatusNote(res.statusMessage);
-      if (res.txHash) {
-        setTxStage('confirming');
-        await wallet.publicClient.waitForTransactionReceipt({ hash: res.txHash });
-        setTxHash(res.txHash);
+      setTxStage('confirming');
+
+      const pollToken = ++pollCancelRef.current;
+      const targetNullifier = activeProof.nullifierHash.toLowerCase();
+      const localRpc = isLocalRpcUrl(deployment.defaultRpcUrl);
+      const maxAttempts = localRpc ? 16 : 20;
+
+      let settledOnChain = false;
+      for (let attempt = 0; attempt < maxAttempts; attempt++) {
+        if (pollCancelRef.current !== pollToken) return;
+        const delayMs = localRpc
+          ? attempt === 0
+            ? 250
+            : 800 + Math.floor(Math.random() * 400)
+          : 5_000 + Math.floor(Math.random() * 4_000);
+        await new Promise((resolve) => globalThis.setTimeout(resolve, delayMs));
+        if (pollCancelRef.current !== pollToken) return;
+
+        const freshPools = await allPoolsState.refreshAll();
+        if (pollCancelRef.current !== pollToken) return;
+        if (freshPools?.[activeDenomination]?.spentNullifiers.has(targetNullifier)) {
+          settledOnChain = true;
+          break;
+        }
+      }
+
+      if (settledOnChain) {
+        if (res.txHash) setTxHash(res.txHash);
+        setRelayerStatusNote(
+          'Confirmed via uniform bulk Withdrawal logs (0 direct receipt RPC calls).',
+        );
         setTxStage('confirmed');
         setLocallySpentNullifiers((prev) => {
           const next = new Set(prev);
-          next.add(activeProof.nullifierHash.toLowerCase());
+          next.add(targetNullifier);
           return next;
         });
-        await allPoolsState.refreshAll();
       } else {
-        setTxStage('confirmed');
+        setTxStage('idle');
+        setTxError(
+          res.txHash
+            ? `Relayer returned ${res.txHash.slice(0, 12)}…, but Withdrawal log has not appeared on-chain yet. Click Sync to check settlement.`
+            : 'Relayer accepted payload, but Withdrawal log has not appeared on-chain yet. Click Sync shortly to verify.',
+        );
       }
     } catch (err) {
       setTxStage('idle');
@@ -487,7 +645,10 @@ export function WithdrawTab({
       });
 
       setTxStage('confirming');
-      await wallet.publicClient.waitForTransactionReceipt({ hash });
+      const receipt = await wallet.publicClient.waitForTransactionReceipt({ hash });
+      if (receipt.status !== 'success') {
+        throw new Error('Self-relayed withdrawal transaction reverted on-chain.');
+      }
       setTxHash(hash);
       setTxStage('confirmed');
       setLocallySpentNullifiers((prev) => {
@@ -551,19 +712,6 @@ export function WithdrawTab({
     if (parsedFeeWei === null) return null;
     return formatEther(denomWei - parsedFeeWei);
   }, [parsedFeeWei, denomWei]);
-
-  const verifierMismatchWarning = useMemo(() => {
-    if (!poolState.verifierInfo) return null;
-    const v = poolState.verifierInfo;
-    if (
-      v.logBlowup !== selectedProfile.logBlowup ||
-      v.friNumQueries !== selectedProfile.friQueries ||
-      v.friPowBits !== selectedProfile.friPowBits
-    ) {
-      return `On-chain verifier expects ${v.logBlowup}/${v.friNumRounds}/${v.friNumQueries}/${v.friPowBits}. Switch profile to match.`;
-    }
-    return null;
-  }, [poolState.verifierInfo, selectedProfile]);
 
   // Self-relay privacy hazard analysis (Audit PRIV-WEB-03)
   const selfRelayHazards = useMemo(() => {
@@ -631,7 +779,22 @@ export function WithdrawTab({
           <label htmlFor="zc-note-input" className="uppercase tracking-wider text-[#8b96a3]">
             Note
           </label>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
+            {poolState.poolAddress && (
+              <button
+                type="button"
+                onClick={() => void allPoolsState.refreshAll()}
+                disabled={allPoolsState.isAnyLoading}
+                className="inline-flex items-center gap-1 rounded-[2px] border border-[#1e242a] bg-[#0b0e10] px-1.5 py-0.5 text-[10px] text-[#8b96a3] transition hover:border-[#2c353e] hover:text-[#e6ebf0] disabled:opacity-50"
+                title="Sync all pool Deposit & Withdrawal logs uniformly"
+                aria-label="Sync pool state"
+              >
+                <RefreshCw
+                  className={`h-2.5 w-2.5 ${allPoolsState.isAnyLoading ? 'animate-spin' : ''}`}
+                />
+                <span>Sync</span>
+              </button>
+            )}
             <input
               ref={fileInputRef}
               type="file"
@@ -666,10 +829,14 @@ export function WithdrawTab({
           placeholder="zerocurve-eth-0.1-0x…-0x…"
           autoComplete="off"
           spellCheck={false}
+          autoCorrect="off"
+          autoCapitalize="off"
+          data-1p-ignore="true"
+          data-lpignore="true"
           className="zc-input h-10 w-full rounded-[3px] px-3 font-mono text-xs text-[#e6ebf0] placeholder:text-[#4e5862]"
         />
 
-        {/* Encrypted Backup Unlock (Audit PRIV-WEB-05) */}
+        {/* Encrypted Backup Unlock (Audit PRIV-WEB-05 & B-10) */}
         {pendingEncryptedRaw && (
           <div className="space-y-2 rounded-[3px] border border-[#1e242a] bg-[#0b0e10] p-2.5">
             <div className="font-mono text-[10px] uppercase tracking-wider text-[#34d399]">
@@ -681,6 +848,12 @@ export function WithdrawTab({
                 value={importPassphrase}
                 onChange={(e) => setImportPassphrase(e.target.value)}
                 placeholder="Backup passphrase"
+                autoComplete="off"
+                spellCheck={false}
+                autoCorrect="off"
+                autoCapitalize="off"
+                data-1p-ignore="true"
+                data-lpignore="true"
                 className="zc-input h-8 flex-1 rounded-[2px] px-2.5 font-mono text-xs text-[#e6ebf0]"
               />
               <button
@@ -709,6 +882,12 @@ export function WithdrawTab({
 
         {parsedResult.error && (
           <p className="font-mono text-[11px] text-[#e06c75]">{parsedResult.error}</p>
+        )}
+
+        {poolState.status === 'error' && poolState.error && (
+          <div className="rounded-[2px] border border-[#c99b4f]/40 bg-[#15110a] px-2.5 py-2 font-mono text-[11px] text-[#dfb368]">
+            {poolState.error}
+          </div>
         )}
 
         {/* Compact Note Status & Inline Privacy Hygiene (only when a note is loaded — 0 RPC!) */}
@@ -772,7 +951,12 @@ export function WithdrawTab({
           value={recipientInput}
           onChange={(e) => setRecipientInput(e.target.value)}
           placeholder="0x…"
+          autoComplete="off"
           spellCheck={false}
+          autoCorrect="off"
+          autoCapitalize="off"
+          data-1p-ignore="true"
+          data-lpignore="true"
           className="zc-input h-10 w-full rounded-[3px] px-3 font-mono text-xs text-[#e6ebf0] placeholder:text-[#4e5862]"
         />
 
@@ -841,15 +1025,41 @@ export function WithdrawTab({
                 >
                   Relayer URL (HTTPS / .onion · no cookies)
                 </label>
-                <input
-                  id="zc-relayer-url"
-                  type="text"
-                  value={relayerUrlInput}
-                  onChange={(e) => setRelayerUrlInput(e.target.value)}
-                  placeholder="https://relayer.example.org/v1/withdraw"
-                  spellCheck={false}
-                  className="zc-input h-8 w-full rounded-[2px] px-2.5 font-mono text-xs text-[#e6ebf0] placeholder:text-[#4e5862]"
-                />
+                <div className="flex gap-1.5">
+                  <input
+                    id="zc-relayer-url"
+                    type="text"
+                    value={relayerUrlInput}
+                    onChange={(e) => {
+                      setRelayerUrlInput(e.target.value);
+                      setRelayerQuoteError(null);
+                      setRelayerQuoteNote(null);
+                    }}
+                    placeholder="https://relayer.example.org/relay"
+                    autoComplete="off"
+                    spellCheck={false}
+                    autoCorrect="off"
+                    autoCapitalize="off"
+                    data-1p-ignore="true"
+                    data-lpignore="true"
+                    className="zc-input h-8 flex-1 rounded-[2px] px-2.5 font-mono text-xs text-[#e6ebf0] placeholder:text-[#4e5862]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void handleFetchRelayerQuote()}
+                    disabled={fetchingQuote || !relayerUrlInput.trim()}
+                    className="h-8 shrink-0 rounded-[2px] border border-[#10b981]/50 bg-[#10b981]/10 px-2.5 font-mono text-[10px] font-medium text-[#34d399] transition hover:bg-[#10b981]/20 disabled:cursor-not-allowed disabled:opacity-40"
+                    title="Query relayer GET /status for relayer address and live minimum fee"
+                  >
+                    {fetchingQuote ? '…' : 'Fetch Quote'}
+                  </button>
+                </div>
+                {relayerQuoteNote && (
+                  <p className="font-mono text-[10px] text-[#34d399]">{relayerQuoteNote}</p>
+                )}
+                {relayerQuoteError && (
+                  <p className="font-mono text-[10px] text-[#e06c75]">{relayerQuoteError}</p>
+                )}
               </div>
 
               <div className="grid grid-cols-3 gap-2">
@@ -866,7 +1076,12 @@ export function WithdrawTab({
                     value={relayerInput}
                     onChange={(e) => setRelayerInput(e.target.value)}
                     placeholder="0x0000…0000"
+                    autoComplete="off"
                     spellCheck={false}
+                    autoCorrect="off"
+                    autoCapitalize="off"
+                    data-1p-ignore="true"
+                    data-lpignore="true"
                     className="zc-input h-8 w-full rounded-[2px] px-2.5 font-mono text-xs text-[#e6ebf0] placeholder:text-[#4e5862]"
                   />
                 </div>
@@ -883,6 +1098,8 @@ export function WithdrawTab({
                     value={feeEthInput}
                     onChange={(e) => setFeeEthInput(e.target.value)}
                     placeholder="0"
+                    autoComplete="off"
+                    spellCheck={false}
                     className="zc-input h-8 w-full rounded-[2px] px-2.5 font-mono text-xs text-[#e6ebf0]"
                   />
                 </div>
@@ -934,7 +1151,12 @@ export function WithdrawTab({
                     value={relayerInput}
                     onChange={(e) => setRelayerInput(e.target.value)}
                     placeholder="0x0000…0000"
+                    autoComplete="off"
                     spellCheck={false}
+                    autoCorrect="off"
+                    autoCapitalize="off"
+                    data-1p-ignore="true"
+                    data-lpignore="true"
                     className="zc-input h-8 w-full rounded-[2px] px-2.5 font-mono text-xs text-[#e6ebf0] placeholder:text-[#4e5862]"
                   />
                 </div>
@@ -986,6 +1208,12 @@ export function WithdrawTab({
             </p>
           )}
 
+          {relayerNeedsBinding && (
+            <p className="font-mono text-[11px] text-[#c99b4f]">
+              Click Fetch Quote or enter the Relayer Address before proving for relayer submission.
+            </p>
+          )}
+
           {netPayoutEth !== null && relayerFeeValid && (
             <div className="flex items-center justify-between font-mono text-[11px] text-[#8b96a3]">
               <span>Net recipient payout</span>
@@ -1024,7 +1252,18 @@ export function WithdrawTab({
               })}
             </div>
             {verifierMismatchWarning && (
-              <p className="font-mono text-[10px] text-[#c99b4f]">{verifierMismatchWarning}</p>
+              <div className="flex items-center justify-between gap-2 font-mono text-[10px] text-[#c99b4f]">
+                <span>{verifierMismatchWarning}</span>
+                {matchingOnChainProfileId && (
+                  <button
+                    type="button"
+                    onClick={() => setProfileId(matchingOnChainProfileId)}
+                    className="shrink-0 underline hover:text-[#e6ebf0]"
+                  >
+                    Match on-chain
+                  </button>
+                )}
+              </div>
             )}
           </div>
 

@@ -296,7 +296,19 @@ describe('Live Anvil End-to-End Relayer Test (Real 5/7/34/20 STARK Proof)', { ti
       minFeeWei: parseEther('0.005'),
       gasPriceMultiplierBps: 11_000,
       estimatedWithdrawGasOverride: null,
-      maxWithdrawGas: 15_000_000n,
+      maxWithdrawGas: 10_500_000n,
+      allowContractRecipients: false,
+      minRootFreshnessMargin: 5,
+      failedNullifierTtlMs: 3_600_000,
+      inFlightNullifierTtlMs: 600_000,
+      statusCacheTtlMs: 10_000,
+      statusRateLimitGlobalMax: 120,
+      statusRateLimitPerClientMax: 100,
+      trustProxy: false,
+      rpcTimeoutMs: 12_000,
+      txConfirmTimeoutMs: 30_000,
+      nonceStaleMs: 60_000,
+      shutdownGraceMs: 5_000,
       corsOrigins: '*',
       maxBodyBytes: 786_432,
       rateLimitWindowMs: 60_000,
@@ -320,12 +332,14 @@ describe('Live Anvil End-to-End Relayer Test (Real 5/7/34/20 STARK Proof)', { ti
       chainId: number;
       relayerAddress: Address;
       maxL1TxBytes: number;
+      allowContractRecipients: boolean;
       healthy: boolean;
       pools: Array<{
         address: Address;
         denominationWei: string;
         expectedProofBytes: number;
         minFeeWei: string;
+        relayable: boolean;
       }>;
     };
     assert.equal(statusJson.status, 'ok');
@@ -335,10 +349,12 @@ describe('Live Anvil End-to-End Relayer Test (Real 5/7/34/20 STARK Proof)', { ti
       relayerAccount.address.toLowerCase(),
     );
     assert.equal(statusJson.maxL1TxBytes, MAX_L1_P2P_TX_BYTES);
+    assert.equal(statusJson.allowContractRecipients, false);
     assert.equal(statusJson.healthy, true);
     assert.equal(statusJson.pools.length, 1);
     assert.equal(statusJson.pools[0]?.expectedProofBytes, DEFAULT_PROOF_BYTES);
     assert.equal(statusJson.pools[0]?.denominationWei, parseEther('1').toString());
+    assert.equal(statusJson.pools[0]?.relayable, true);
 
     const quotedMinFee = BigInt(statusJson.pools[0]?.minFeeWei ?? '0');
     assert.ok(quotedMinFee > 0n);
@@ -403,6 +419,43 @@ describe('Live Anvil End-to-End Relayer Test (Real 5/7/34/20 STARK Proof)', { ti
     if (tmpDir) {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
+  });
+
+  it('R2-01: rejects contract recipient (deployed bytecode) with HTTP 400 and 0 gas spent', async () => {
+    const publicClient = createPublicClient({ transport: http(rpcUrl) });
+    const nonceBefore = await publicClient.getTransactionCount({
+      address: relayerAccount.address,
+    });
+    const balanceBefore = await publicClient.getBalance({ address: relayerAccount.address });
+
+    // Target a real deployed contract address on Anvil (non-empty bytecode)
+    const contractRecipientPayload = buildWebCompatiblePayload({
+      chainId: CHAIN_ID,
+      poolAddress,
+      proof: vector.proof,
+      root: vector.root,
+      nullifierHash: vector.nullifier_hash,
+      recipient: verifierAddress,
+      relayer: relayerAccount.address,
+      feeWei,
+    });
+
+    const res = await fetch(`${relayerUrl}/relay`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(contractRecipientPayload),
+    });
+
+    assert.equal(res.status, 400);
+    const body = (await res.json()) as { error: string };
+    assert.match(body.error, /contract recipients|eoa recipient required/i);
+
+    const nonceAfter = await publicClient.getTransactionCount({
+      address: relayerAccount.address,
+    });
+    const balanceAfter = await publicClient.getBalance({ address: relayerAccount.address });
+    assert.equal(nonceAfter, nonceBefore, 'Contract recipient rejection must spend 0 gas');
+    assert.equal(balanceAfter, balanceBefore, 'Contract recipient rejection must spend 0 wei');
   });
 
   it('rejects tampered proof via eth_call simulation with HTTP 400 and 0 gas spent', async () => {

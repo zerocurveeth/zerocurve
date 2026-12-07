@@ -89,7 +89,7 @@ export function App() {
 
   return (
     <div className="flex min-h-screen flex-col bg-[#090b0c] text-[#e6ebf0]">
-      <AlphaBanner />
+      <AlphaBanner deployment={deployment} />
 
       <Header
         network={network}
@@ -144,7 +144,8 @@ export function App() {
             </div>
 
             <div className="p-4 sm:p-5">
-              {activeTab === 'deposit' ? (
+              {/* Audit UI-10: Keep both tabs mounted so switching tabs preserves unsubmitted notes/proofs */}
+              <div className={activeTab === 'deposit' ? 'block' : 'hidden'}>
                 <DepositTab
                   deployment={deployment}
                   denomination={denomination}
@@ -154,7 +155,8 @@ export function App() {
                   wasmStatus={wasmStatus}
                   onOpenSettings={() => setSettingsOpen(true)}
                 />
-              ) : (
+              </div>
+              <div className={activeTab === 'withdraw' ? 'block' : 'hidden'}>
                 <WithdrawTab
                   deployment={deployment}
                   denomination={denomination}
@@ -163,7 +165,7 @@ export function App() {
                   wallet={wallet}
                   wasmStatus={wasmStatus}
                 />
-              )}
+              </div>
             </div>
           </section>
 

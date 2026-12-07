@@ -25,13 +25,14 @@ export interface NetworkDeployment {
 }
 
 /**
- * Deterministic Foundry Anvil default addresses when deploying `Deploy.s.sol:Deploy --sig "deployStandardSuite()"`
- * from Anvil account #0 (`0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266`) at nonces 0..3:
- *   nonce 0 -> StarkVerifier : 0x5FbDB2315678afecb367f032d93F642f64180aa3
- *   nonce 1 -> Pool 0.1 ETH  : 0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512
- *   nonce 2 -> Pool 1 ETH    : 0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0
- *   nonce 3 -> Pool 10 ETH   : 0xCf7Ed3AccA5a467e9e704C703E8D87F634fB0Fc9
- * All addresses can be overridden live in the Settings drawer.
+ * Deterministic Foundry Anvil default addresses when deploying `Deploy.s.sol:Deploy --sig "deploySepoliaSuite()"`
+ * from Anvil account #0 (`0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266`) at nonces 0..4:
+ *   nonce 0 -> StarkVerifier  : 0x5FbDB2315678afecb367f032d93F642f64180aa3
+ *   nonce 1 -> Pool 0.01 ETH  : 0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512
+ *   nonce 2 -> Pool 0.1 ETH   : 0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0
+ *   nonce 3 -> Pool 1 ETH     : 0xCf7Ed3AccA5a467e9e704C703E8D87F634fB0Fc9
+ *   nonce 4 -> Pool 10 ETH    : 0xDc64a140Aa3E981100a9becA4E685f962f0cF6C9
+ * All addresses can be overridden live in the Settings drawer (Audit UI-08).
  */
 export const DEFAULT_DEPLOYMENTS: Record<NetworkKey, NetworkDeployment> = {
   anvil: {
@@ -46,10 +47,10 @@ export const DEFAULT_DEPLOYMENTS: Record<NetworkKey, NetworkDeployment> = {
     defaultSecurityProfile: 'alpha_default',
     verifierAddress: '0x5FbDB2315678afecb367f032d93F642f64180aa3',
     pools: {
-      '0.01': '',
-      '0.1': '0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512',
-      '1': '0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0',
-      '10': '0xCf7Ed3AccA5a467e9e704C703E8D87F634fB0Fc9',
+      '0.01': '0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512',
+      '0.1': '0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0',
+      '1': '0xCf7Ed3AccA5a467e9e704C703E8D87F634fB0Fc9',
+      '10': '0xDc64a140Aa3E981100a9becA4E685f962f0cF6C9',
     },
     deployBlock: 0n,
     relayerUrl: '',
@@ -155,6 +156,42 @@ export function getDefaultNetwork(): NetworkKey {
 
 export function isLocalRpcUrl(rpcUrl: string): boolean {
   return classifyRpcPrivacy(rpcUrl) === 'local';
+}
+
+/**
+ * Validate RPC / Relayer URLs (Audit B-15):
+ * Requires https:// for public endpoints; permits http:// ONLY for localhost,
+ * 127.0.0.1, ::1, or Tor .onion hidden services.
+ */
+export function validateTransportUrl(rawUrl: string, label: string): URL {
+  const clean = rawUrl.trim();
+  if (!clean.startsWith('http://') && !clean.startsWith('https://')) {
+    throw new Error(`${label} must start with http:// or https://`);
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(clean);
+  } catch {
+    throw new Error(`Invalid ${label} format`);
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error(`${label} must use http:// or https://`);
+  }
+  if (parsed.protocol === 'http:') {
+    const host = parsed.hostname.toLowerCase();
+    const isLoopbackOrOnion =
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '::1' ||
+      host === '[::1]' ||
+      host.endsWith('.onion');
+    if (!isLoopbackOrOnion) {
+      throw new Error(
+        `Public ${label} must use https:// (cleartext http:// is allowed only for localhost/127.0.0.1 or .onion).`,
+      );
+    }
+  }
+  return parsed;
 }
 
 export function isZeroAddress(addr: string | null | undefined): boolean {

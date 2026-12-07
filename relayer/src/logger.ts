@@ -43,11 +43,17 @@ const ALLOWED_FIELD_KEYS: ReadonlyArray<keyof SafeLogFields> = [
 
 function sanitizeScalar(value: string | number): string | number {
   if (typeof value === 'number') return value;
-  // Defense-in-depth: redact any long hex string (> 42 chars, e.g. 64-char private keys or proofs)
-  if (/0x[0-9a-fA-F]{41,}/.test(value)) {
-    return '[redacted-hex]';
-  }
-  return value.length > 120 ? value.slice(0, 120) : value;
+  return redactSensitiveMessage(value);
+}
+
+/**
+ * Defense-in-depth redaction for operational log scalars and fatal startup errors:
+ * strips URLs (which may contain RPC API keys or credentials) and long hex strings (> 40 hex chars).
+ */
+export function redactSensitiveMessage(value: string): string {
+  const withoutUrls = value.replace(/https?:\/\/[^\s"'`]+/gi, '[redacted-url]');
+  const withoutLongHex = withoutUrls.replace(/0x[0-9a-fA-F]{41,}/g, '[redacted-hex]');
+  return withoutLongHex.length > 120 ? withoutLongHex.slice(0, 120) : withoutLongHex;
 }
 
 export function createPrivacyLogger(

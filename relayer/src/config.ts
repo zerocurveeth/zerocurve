@@ -15,6 +15,18 @@ export interface RelayerConfig {
   gasPriceMultiplierBps: number;
   estimatedWithdrawGasOverride: bigint | null;
   maxWithdrawGas: bigint;
+  allowContractRecipients: boolean;
+  minRootFreshnessMargin: number;
+  failedNullifierTtlMs: number;
+  inFlightNullifierTtlMs: number;
+  statusCacheTtlMs: number;
+  statusRateLimitGlobalMax: number;
+  statusRateLimitPerClientMax: number;
+  trustProxy: boolean;
+  rpcTimeoutMs: number;
+  txConfirmTimeoutMs: number;
+  nonceStaleMs: number;
+  shutdownGraceMs: number;
   corsOrigins: '*' | string[];
   maxBodyBytes: number;
   rateLimitWindowMs: number;
@@ -122,6 +134,18 @@ function parseAllowedPools(raw: string | undefined): Address[] {
   return pools;
 }
 
+function parseBooleanFlag(
+  raw: string | undefined,
+  name: string,
+  defaultValue: boolean,
+): boolean {
+  if (raw === undefined || raw.trim() === '') return defaultValue;
+  const normalized = raw.trim().toLowerCase();
+  if (normalized === 'true' || normalized === '1' || normalized === 'yes') return true;
+  if (normalized === 'false' || normalized === '0' || normalized === 'no') return false;
+  throw new Error(`${name} must be a boolean ('true' or 'false')`);
+}
+
 function parseCorsOrigins(raw: string | undefined): '*' | string[] {
   const clean = raw?.trim();
   if (!clean || clean === '*') return '*';
@@ -169,11 +193,107 @@ export function parseConfigFromEnv(
   const maxWithdrawGas = parseBigIntNonNegative(
     env.MAX_WITHDRAW_GAS,
     'MAX_WITHDRAW_GAS',
-    15_000_000n,
+    10_500_000n,
   );
   if (maxWithdrawGas < 1_000_000n) {
     throw new Error('MAX_WITHDRAW_GAS must be at least 1,000,000');
   }
+
+  // R2-01: Reject contract recipients & EIP-7702 delegated EOAs by default
+  const allowContractRecipients = parseBooleanFlag(
+    env.ALLOW_CONTRACT_RECIPIENTS,
+    'ALLOW_CONTRACT_RECIPIENTS',
+    false,
+  );
+
+  // R2-01: Reject proofs referencing the oldest N slots of the 30-root ring buffer (default: 5)
+  const minRootFreshnessMargin = parseIntInRange(
+    env.MIN_ROOT_FRESHNESS_MARGIN,
+    'MIN_ROOT_FRESHNESS_MARGIN',
+    5,
+    0,
+    29,
+  );
+
+  // R2-01: Quarantine reverted/failed nullifiers in memory (default: 1 hour)
+  const failedNullifierTtlMs = parseIntInRange(
+    env.FAILED_NULLIFIER_TTL_MS,
+    'FAILED_NULLIFIER_TTL_MS',
+    3_600_000,
+    1_000,
+    86_400_000,
+  );
+
+  // R2-05: In-flight nullifier hold ceiling while awaiting confirmation (default: 10 minutes)
+  const inFlightNullifierTtlMs = parseIntInRange(
+    env.IN_FLIGHT_NULLIFIER_TTL_MS,
+    'IN_FLIGHT_NULLIFIER_TTL_MS',
+    600_000,
+    10_000,
+    86_400_000,
+  );
+
+  // R2-06: Cache /status chain quotes in memory (default: 10 seconds)
+  const statusCacheTtlMs = parseIntInRange(
+    env.STATUS_CACHE_TTL_MS,
+    'STATUS_CACHE_TTL_MS',
+    10_000,
+    0,
+    300_000,
+  );
+
+  // R2-06: Dedicated rate limits for GET /status & GET /health
+  const statusRateLimitGlobalMax = parseIntInRange(
+    env.STATUS_RATE_LIMIT_GLOBAL_MAX,
+    'STATUS_RATE_LIMIT_GLOBAL_MAX',
+    120,
+    1,
+    100_000,
+  );
+  const statusRateLimitPerClientMax = parseIntInRange(
+    env.STATUS_RATE_LIMIT_PER_CLIENT_MAX,
+    'STATUS_RATE_LIMIT_PER_CLIENT_MAX',
+    30,
+    0,
+    10_000,
+  );
+
+  // R2-06: Only honor X-Forwarded-For for ephemeral HMAC bucketing when explicitly enabled behind a trusted proxy
+  const trustProxy = parseBooleanFlag(env.TRUST_PROXY, 'TRUST_PROXY', false);
+
+  // B-01 / B-08: Explicit per-call RPC timeout (default: 12 seconds)
+  const rpcTimeoutMs = parseIntInRange(
+    env.RPC_TIMEOUT_MS,
+    'RPC_TIMEOUT_MS',
+    12_000,
+    1_000,
+    60_000,
+  );
+
+  // B-02 / R2-05: Bounded receipt confirmation timeout & nonce staleness reconciliation window
+  const txConfirmTimeoutMs = parseIntInRange(
+    env.TX_CONFIRM_TIMEOUT_MS,
+    'TX_CONFIRM_TIMEOUT_MS',
+    120_000,
+    5_000,
+    600_000,
+  );
+  const nonceStaleMs = parseIntInRange(
+    env.NONCE_STALE_MS,
+    'NONCE_STALE_MS',
+    60_000,
+    5_000,
+    600_000,
+  );
+
+  // B-01 / B-07: Graceful shutdown drain window for active HTTP/broadcast work
+  const shutdownGraceMs = parseIntInRange(
+    env.SHUTDOWN_GRACE_MS,
+    'SHUTDOWN_GRACE_MS',
+    15_000,
+    500,
+    60_000,
+  );
 
   const corsOrigins = parseCorsOrigins(env.CORS_ORIGINS);
   // Default 768 KiB: comfortably accommodates a full 5/7/34/20 WithdrawalCalldataPayload
@@ -220,6 +340,18 @@ export function parseConfigFromEnv(
     gasPriceMultiplierBps,
     estimatedWithdrawGasOverride,
     maxWithdrawGas,
+    allowContractRecipients,
+    minRootFreshnessMargin,
+    failedNullifierTtlMs,
+    inFlightNullifierTtlMs,
+    statusCacheTtlMs,
+    statusRateLimitGlobalMax,
+    statusRateLimitPerClientMax,
+    trustProxy,
+    rpcTimeoutMs,
+    txConfirmTimeoutMs,
+    nonceStaleMs,
+    shutdownGraceMs,
     corsOrigins,
     maxBodyBytes,
     rateLimitWindowMs,

@@ -37,6 +37,15 @@ export interface BroadcastParams {
   maxPriorityFeePerGas: bigint;
 }
 
+export interface RootFreshnessResult {
+  known: boolean;
+  fresh: boolean;
+}
+
+export interface TxReceiptOutcome {
+  status: 'success' | 'reverted';
+}
+
 export interface RelayerChainClient {
   readonly relayerAddress: Address;
   readonly chainId: number;
@@ -44,11 +53,19 @@ export interface RelayerChainClient {
   init(): Promise<void>;
   getGasPrices(): Promise<GasPriceSnapshot>;
   getRelayerBalance(): Promise<bigint>;
+  getAddressCode(address: Address): Promise<Hex>;
   isNullifierSpent(poolAddress: Address, nullifierHash: Hex): Promise<boolean>;
+  checkRootFreshness(
+    poolAddress: Address,
+    root: Hex,
+    minFreshnessMargin: number,
+  ): Promise<RootFreshnessResult>;
   simulateWithdraw(req: ValidatedRelayRequest): Promise<SimulationResult | SimulationFailure>;
   estimateWithdrawGas(req: ValidatedRelayRequest): Promise<bigint>;
   getPendingNonce(): Promise<number>;
+  getLatestNonce(): Promise<number>;
   broadcastWithdraw(req: ValidatedRelayRequest, params: BroadcastParams): Promise<Hex>;
+  waitForReceipt(txHash: Hex, timeoutMs: number): Promise<TxReceiptOutcome | null>;
 }
 
 const KNOWN_REVERT_ERRORS: Record<string, { reason: string; message: string }> = {
@@ -107,7 +124,7 @@ function classifySimulationError(err: unknown): SimulationFailure {
 export function createViemChainClient(config: RelayerConfig): RelayerChainClient {
   const account = privateKeyToAccount(config.privateKey);
   const transport = http(config.rpcUrl, {
-    timeout: 30_000,
+    timeout: config.rpcTimeoutMs,
     retryCount: 1,
   });
 
@@ -193,11 +210,26 @@ export function createViemChainClient(config: RelayerConfig): RelayerChainClient
           expectedProofBytes = null;
         }
 
+        let rootHistorySize = 30;
+        try {
+          const hist = await basePublicClient.readContract({
+            address: poolAddress,
+            abi: STARK_POOL_ABI,
+            functionName: 'ROOT_HISTORY_SIZE',
+          });
+          if (hist > 0 && hist <= 1024) {
+            rootHistorySize = Number(hist);
+          }
+        } catch {
+          rootHistorySize = 30;
+        }
+
         allowedPools.set(poolAddress.toLowerCase(), {
           address: poolAddress,
           denominationWei,
           verifierAddress,
           expectedProofBytes,
+          rootHistorySize,
         });
       }
     },
@@ -227,6 +259,11 @@ export function createViemChainClient(config: RelayerConfig): RelayerChainClient
       return basePublicClient.getBalance({ address: account.address });
     },
 
+    async getAddressCode(address: Address): Promise<Hex> {
+      const code = await basePublicClient.getCode({ address });
+      return code && code !== '0x' ? code : '0x';
+    },
+
     async isNullifierSpent(poolAddress: Address, nullifierHash: Hex): Promise<boolean> {
       return basePublicClient.readContract({
         address: poolAddress,
@@ -234,6 +271,62 @@ export function createViemChainClient(config: RelayerConfig): RelayerChainClient
         functionName: 'isSpent',
         args: [nullifierHash],
       });
+    },
+
+    async checkRootFreshness(
+      poolAddress: Address,
+      root: Hex,
+      minFreshnessMargin: number,
+    ): Promise<RootFreshnessResult> {
+      const known = await basePublicClient.readContract({
+        address: poolAddress,
+        abi: STARK_POOL_ABI,
+        functionName: 'isKnownRoot',
+        args: [root],
+      });
+      if (!known) {
+        return { known: false, fresh: false };
+      }
+      if (minFreshnessMargin <= 0) {
+        return { known: true, fresh: true };
+      }
+
+      const poolMeta = allowedPools.get(poolAddress.toLowerCase());
+      const historySize = poolMeta?.rootHistorySize ?? 30;
+      const slotsToCheck = Math.min(minFreshnessMargin, Math.max(0, historySize - 1));
+      if (slotsToCheck === 0) {
+        return { known: true, fresh: true };
+      }
+
+      const currentIdx = Number(
+        await basePublicClient.readContract({
+          address: poolAddress,
+          abi: STARK_POOL_ABI,
+          functionName: 'currentRootIndex',
+        }),
+      );
+
+      // The oldest `slotsToCheck` slots that will be evicted next are
+      // `(currentIdx + 1) % historySize` .. `(currentIdx + slotsToCheck) % historySize`.
+      const slotIndices: number[] = [];
+      for (let k = 1; k <= slotsToCheck; k++) {
+        slotIndices.push((currentIdx + k) % historySize);
+      }
+
+      const expiringRoots = await Promise.all(
+        slotIndices.map((slot) =>
+          basePublicClient.readContract({
+            address: poolAddress,
+            abi: STARK_POOL_ABI,
+            functionName: 'roots',
+            args: [BigInt(slot)],
+          }),
+        ),
+      );
+
+      const targetLower = root.toLowerCase();
+      const isNearExpiry = expiringRoots.some((r) => r.toLowerCase() === targetLower);
+      return { known: true, fresh: !isNearExpiry };
     },
 
     async simulateWithdraw(
@@ -285,6 +378,13 @@ export function createViemChainClient(config: RelayerConfig): RelayerChainClient
       });
     },
 
+    async getLatestNonce(): Promise<number> {
+      return basePublicClient.getTransactionCount({
+        address: account.address,
+        blockTag: 'latest',
+      });
+    },
+
     async broadcastWithdraw(
       req: ValidatedRelayRequest,
       params: BroadcastParams,
@@ -308,6 +408,21 @@ export function createViemChainClient(config: RelayerConfig): RelayerChainClient
         maxFeePerGas: params.maxFeePerGas,
         maxPriorityFeePerGas: params.maxPriorityFeePerGas,
       });
+    },
+
+    async waitForReceipt(txHash: Hex, timeoutMs: number): Promise<TxReceiptOutcome | null> {
+      try {
+        const receipt = await basePublicClient.waitForTransactionReceipt({
+          hash: txHash,
+          timeout: timeoutMs,
+          pollingInterval: Math.min(2_000, Math.max(250, Math.floor(timeoutMs / 4))),
+        });
+        return {
+          status: receipt.status === 'success' ? 'success' : 'reverted',
+        };
+      } catch {
+        return null;
+      }
     },
   };
 

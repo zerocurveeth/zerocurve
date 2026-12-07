@@ -1,14 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
-import { decodeEventLog, type Address, type Hex, type PublicClient } from 'viem';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { decodeEventLog, formatEther, type Address, type Hex, type PublicClient } from 'viem';
 import { STARK_POOL_ABI, STARK_VERIFIER_ABI } from '../abi/starkPool';
-import { DENOMINATIONS, type DenominationKey } from '../config/denominations';
+import { DENOMINATIONS, DENOMINATION_MAP, type DenominationKey } from '../config/denominations';
 import {
   isConfiguredPoolAddress,
   isLocalOrigin,
   isLocalRpcUrl,
   type NetworkDeployment,
 } from '../config/deployments';
-import { computeConjecturedSecurityBits } from '../crypto/poseidon2';
+import { computeConjecturedSecurityBits, isCanonicalDigestHex } from '../crypto/poseidon2';
 
 export interface DepositLogEntry {
   commitment: Hex;
@@ -49,18 +49,19 @@ export interface PoolOnChainState {
   verifierInfo: VerifierOnChainInfo | null;
   error: string | null;
   lastSyncedAt: number | null;
-  refresh: () => Promise<void>;
+  refresh: () => Promise<Record<DenominationKey, PoolSnapshot> | null>;
 }
 
 export interface AllPoolsState {
   pools: Record<DenominationKey, PoolOnChainState>;
-  refreshAll: () => Promise<void>;
+  refreshAll: () => Promise<Record<DenominationKey, PoolSnapshot> | null>;
   isAnyLoading: boolean;
 }
 
 const LOG_CHUNK_SIZE = 40_000n;
 const FALLBACK_LOG_CHUNK_SIZE = 10_000n;
 const SAFE_TIP_LAG = 12n;
+const MAX_DEPOSIT_LOGS = 1_048_576; // 2^20 depth cap (Audit B-03)
 const EMPTY_SET: ReadonlySet<string> = new Set<string>();
 
 interface BulkPoolLogs {
@@ -158,6 +159,9 @@ export async function fetchPoolLogsChunked(
         if (decoded.eventName === 'Deposit') {
           const { commitment, leafIndex, timestamp } = decoded.args;
           if (!commitment || leafIndex === undefined || timestamp === undefined) continue;
+          if (deposits.length >= MAX_DEPOSIT_LOGS) {
+            throw new Error(`RPC returned more than ${MAX_DEPOSIT_LOGS} Deposit logs; aborting sync.`);
+          }
           deposits.push({
             commitment,
             leafIndex: Number(leafIndex),
@@ -210,7 +214,7 @@ export async function fetchPoolLogsChunked(
   }
 }
 
-type PoolSnapshot = Omit<PoolOnChainState, 'refresh'>;
+export type PoolSnapshot = Omit<PoolOnChainState, 'refresh'>;
 
 function makeEmptySnapshot(
   poolAddress: Address | null,
@@ -237,6 +241,7 @@ function makeEmptySnapshot(
 
 async function fetchSinglePoolSnapshot(
   publicClient: PublicClient,
+  expectedDenominationKey: DenominationKey,
   poolAddressRaw: Address | '',
   fallbackVerifierRaw: Address | '',
   deployBlock: bigint,
@@ -292,6 +297,43 @@ async function fetchSinglePoolSnapshot(
       }),
       fetchPoolLogsChunked(publicClient, validPoolAddress, deployBlock, tipBlock),
     ]);
+
+    const levelsNum = Number(treeLevels);
+    if (!Number.isSafeInteger(levelsNum) || levelsNum < 1 || levelsNum > 30) {
+      throw new Error(`RPC returned invalid Merkle tree depth (${levelsNum}).`);
+    }
+
+    // Audit UI-08: Detect misconfigured pool address pointing to a different denomination
+    const expectedDenomWei = DENOMINATION_MAP[expectedDenominationKey].wei;
+    if (denom !== expectedDenomWei) {
+      throw new Error(
+        `Configured ${expectedDenominationKey} ETH pool address has on-chain denomination ${formatEther(denom)} ETH. Check Config.`,
+      );
+    }
+
+    // Audit B-03: Strictly validate fetched Deposit logs against on-chain nextIndex,
+    // contiguity (0..N-1), and canonical KoalaBear field limbs before trusting pool state.
+    const maxLeaves = Math.min(MAX_DEPOSIT_LOGS, 1 << levelsNum);
+    const expectedCount = Number(idx);
+    if (!Number.isSafeInteger(expectedCount) || expectedCount < 0 || expectedCount > maxLeaves) {
+      throw new Error(`RPC returned out-of-range pool nextIndex (${expectedCount}).`);
+    }
+    if (logs.deposits.length !== expectedCount) {
+      throw new Error(
+        `Incomplete Deposit log sync (${logs.deposits.length} logs vs on-chain nextIndex ${expectedCount}). Check deployBlock or switch RPC.`,
+      );
+    }
+    for (let i = 0; i < logs.deposits.length; i++) {
+      const entry = logs.deposits[i];
+      if (!Number.isSafeInteger(entry.leafIndex) || entry.leafIndex !== i) {
+        throw new Error(
+          `Non-contiguous Deposit leafIndex from RPC at position ${i} (got ${entry.leafIndex}).`,
+        );
+      }
+      if (!isCanonicalDigestHex(entry.commitment)) {
+        throw new Error(`RPC returned non-canonical KoalaBear commitment at leaf #${i}.`);
+      }
+    }
 
     let verifierInfo: VerifierOnChainInfo | null = null;
     try {
@@ -435,6 +477,8 @@ export function useAllPoolsState(
     ),
   );
 
+  const syncSeqRef = useRef(0);
+
   const pool001 = deployment.pools['0.01'];
   const pool01 = deployment.pools['0.1'];
   const pool1 = deployment.pools['1'];
@@ -442,7 +486,8 @@ export function useAllPoolsState(
   const fallbackVerifRaw = deployment.verifierAddress;
   const deployBlock = deployment.deployBlock;
 
-  const refreshAll = useCallback(async () => {
+  const refreshAll = useCallback(async (): Promise<Record<DenominationKey, PoolSnapshot> | null> => {
+    const seq = ++syncSeqRef.current;
     const poolMap: Record<DenominationKey, Address | ''> = {
       '0.01': pool001,
       '0.1': pool01,
@@ -454,8 +499,11 @@ export function useAllPoolsState(
     const fallbackVerif = isConfiguredPoolAddress(fallbackVerifRaw) ? fallbackVerifRaw : null;
 
     if (!hasAnyConfigured) {
-      setSnapshots(buildIdleSnapshots(poolMap, fallbackVerifRaw, 'unconfigured'));
-      return;
+      const idle = buildIdleSnapshots(poolMap, fallbackVerifRaw, 'unconfigured');
+      if (syncSeqRef.current === seq) {
+        setSnapshots(idle);
+      }
+      return idle;
     }
 
     setSnapshots((prev) => ({
@@ -481,18 +529,26 @@ export function useAllPoolsState(
     }
 
     const [s001, s01, s1, s10] = await Promise.all([
-      fetchSinglePoolSnapshot(publicClient, pool001, fallbackVerifRaw, deployBlock, latestBlock),
-      fetchSinglePoolSnapshot(publicClient, pool01, fallbackVerifRaw, deployBlock, latestBlock),
-      fetchSinglePoolSnapshot(publicClient, pool1, fallbackVerifRaw, deployBlock, latestBlock),
-      fetchSinglePoolSnapshot(publicClient, pool10, fallbackVerifRaw, deployBlock, latestBlock),
+      fetchSinglePoolSnapshot(publicClient, '0.01', pool001, fallbackVerifRaw, deployBlock, latestBlock),
+      fetchSinglePoolSnapshot(publicClient, '0.1', pool01, fallbackVerifRaw, deployBlock, latestBlock),
+      fetchSinglePoolSnapshot(publicClient, '1', pool1, fallbackVerifRaw, deployBlock, latestBlock),
+      fetchSinglePoolSnapshot(publicClient, '10', pool10, fallbackVerifRaw, deployBlock, latestBlock),
     ]);
 
-    setSnapshots({
+    const nextSnapshots: Record<DenominationKey, PoolSnapshot> = {
       '0.01': s001,
       '0.1': s01,
       '1': s1,
       '10': s10,
-    });
+    };
+
+    // Audit B-12: Drop stale responses if user switched networks or triggered a newer sync
+    if (syncSeqRef.current !== seq) {
+      return null;
+    }
+
+    setSnapshots(nextSnapshots);
+    return nextSnapshots;
   }, [publicClient, pool001, pool01, pool1, pool10, fallbackVerifRaw, deployBlock]);
 
   useEffect(() => {
@@ -504,12 +560,14 @@ export function useAllPoolsState(
     };
 
     if (requiresManualLocalSync) {
+      syncSeqRef.current += 1;
       setSnapshots(buildIdleSnapshots(poolMap, fallbackVerifRaw, 'local-rpc-paused'));
       return;
     }
 
     const hasAnyConfigured = DENOMINATIONS.some((d) => isConfiguredPoolAddress(poolMap[d.key]));
     if (!hasAnyConfigured) {
+      syncSeqRef.current += 1;
       setSnapshots(buildIdleSnapshots(poolMap, fallbackVerifRaw, 'unconfigured'));
       return;
     }

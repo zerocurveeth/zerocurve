@@ -34,6 +34,20 @@ export function baselineGasForProofBytes(
   return 9_500_000n;
 }
 
+/**
+ * Compute the margined gas-limit baseline used for `/status` quotes so clients paying
+ * the advertised `minFeeWei` satisfy the exact `gasBudget.gasLimit`-priced check on `/relay` (R2-01).
+ */
+export function marginedBaselineGasForProofBytes(
+  proofBytes: number | null,
+  maxWithdrawGas: bigint,
+  override: bigint | null = null,
+): bigint {
+  const base = baselineGasForProofBytes(proofBytes, override);
+  const withMargin = (base * 115n + 99n) / 100n;
+  return withMargin > maxWithdrawGas ? maxWithdrawGas : withMargin;
+}
+
 export function computeFeeQuote(input: FeeQuoteInput): FeeQuote {
   const effectiveGasPriceWei =
     (input.maxFeePerGas * BigInt(input.gasPriceMultiplierBps) + 9_999n) / 10_000n;

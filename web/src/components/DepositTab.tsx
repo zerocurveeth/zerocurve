@@ -62,10 +62,12 @@ export function DepositTab({
   const [copied, setCopied] = useState(false);
   const [clipboardCountdown, setClipboardCountdown] = useState<number | null>(null);
   const [clipboardClearedMsg, setClipboardClearedMsg] = useState(false);
+  const [clipboardClearBlocked, setClipboardClearBlocked] = useState(false);
 
-  // Encrypted backup state (Audit PRIV-WEB-05)
+  // Encrypted backup state (Audit PRIV-WEB-05 & UI-02)
   const [showEncryptBox, setShowEncryptBox] = useState(false);
   const [backupPassphrase, setBackupPassphrase] = useState('');
+  const [confirmPassphrase, setConfirmPassphrase] = useState('');
   const [isEncrypting, setIsEncrypting] = useState(false);
   const [backupError, setBackupError] = useState<string | null>(null);
   const [downloadedEncrypted, setDownloadedEncrypted] = useState(false);
@@ -79,6 +81,7 @@ export function DepositTab({
   const [txHashCopied, setTxHashCopied] = useState(false);
 
   const clipboardIntervalRef = useRef<number | null>(null);
+  const pendingClipboardClearRef = useRef(false);
   const denomCfg = DENOMINATION_MAP[denomination];
 
   const stopClipboardTimer = () => {
@@ -93,15 +96,29 @@ export function DepositTab({
     stopClipboardTimer();
     try {
       await navigator.clipboard.writeText('');
+      pendingClipboardClearRef.current = false;
+      setClipboardClearBlocked(false);
       setClipboardClearedMsg(true);
       setTimeout(() => setClipboardClearedMsg(false), 3000);
     } catch {
-      // Browser may block clipboard write if tab lost focus
+      // Audit B-10: Never fail silently if tab was unfocused; retry on focus & warn user
+      pendingClipboardClearRef.current = true;
+      setClipboardClearBlocked(true);
     }
   };
 
   useEffect(() => {
+    const retryPendingClear = () => {
+      if (!pendingClipboardClearRef.current) return;
+      if (document.visibilityState === 'visible') {
+        void clearClipboardNow();
+      }
+    };
+    window.addEventListener('focus', retryPendingClear);
+    document.addEventListener('visibilitychange', retryPendingClear);
     return () => {
+      window.removeEventListener('focus', retryPendingClear);
+      document.removeEventListener('visibilitychange', retryPendingClear);
       stopClipboardTimer();
     };
   }, []);
@@ -112,8 +129,11 @@ export function DepositTab({
     setNote(null);
     setCopied(false);
     setClipboardClearedMsg(false);
+    setClipboardClearBlocked(false);
+    pendingClipboardClearRef.current = false;
     setShowEncryptBox(false);
     setBackupPassphrase('');
+    setConfirmPassphrase('');
     setBackupError(null);
     setDownloadedEncrypted(false);
     setDownloadedPlaintext(false);
@@ -127,11 +147,18 @@ export function DepositTab({
   const handleGenerateNote = async () => {
     stopClipboardTimer();
     setIsGenerating(true);
+    setTxStage('idle');
     setTxError(null);
+    setShowEncryptBox(false);
+    setBackupPassphrase('');
+    setConfirmPassphrase('');
     setBackupError(null);
     setReceipt(null);
+    setRevealExplorerLink(false);
     setCopied(false);
     setClipboardClearedMsg(false);
+    setClipboardClearBlocked(false);
+    pendingClipboardClearRef.current = false;
     setDownloadedEncrypted(false);
     setDownloadedPlaintext(false);
     setBackupConfirmed(false);
@@ -207,12 +234,17 @@ export function DepositTab({
 
   const handleDownloadEncryptedBackup = async () => {
     if (!note) return;
+    if (backupPassphrase !== confirmPassphrase) {
+      setBackupError('Passphrases do not match.');
+      return;
+    }
     setBackupError(null);
     setIsEncrypting(true);
     try {
       await downloadEncryptedNoteBackup(note, backupPassphrase);
       setDownloadedEncrypted(true);
       setBackupPassphrase('');
+      setConfirmPassphrase('');
     } catch (err) {
       setBackupError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -297,7 +329,13 @@ export function DepositTab({
     } catch (err) {
       setTxStage('idle');
       const msg = err instanceof Error ? err.message : String(err);
-      setTxError(msg.length > 240 ? `${msg.slice(0, 240)}…` : msg);
+      if (/CommitmentAlreadySubmitted/i.test(msg)) {
+        setTxError(
+          'This commitment is already recorded on-chain. Keep your backup safe until verified, or click New for a fresh note.',
+        );
+      } else {
+        setTxError(msg.length > 240 ? `${msg.slice(0, 240)}…` : msg);
+      }
     }
   };
 
@@ -354,7 +392,9 @@ export function DepositTab({
               <span>
                 Anonymity set:{' '}
                 <strong className="font-medium text-[#e6ebf0]">
-                  {anonymityCount !== null ? `${anonymityCount.toLocaleString()} deposits` : '—'}
+                  {anonymityCount !== null
+                    ? `${anonymityCount.toLocaleString()} deposit${anonymityCount === 1 ? '' : 's'}`
+                    : '—'}
                 </strong>
               </span>
               {poolState.poolAddress && (
@@ -546,36 +586,67 @@ export function DepositTab({
             </button>
           </div>
 
-          {/* Inline AES-256-GCM encrypted backup box (Audit PRIV-WEB-05) */}
+          {/* Inline AES-256-GCM encrypted backup box (Audit PRIV-WEB-05, UI-02, B-10) */}
           {showEncryptBox && (
             <div className="space-y-2 rounded-[2px] border border-[#1e242a] bg-[#090b0c] p-2.5">
               <div className="flex items-center justify-between font-mono text-[10px] text-[#64707c]">
                 <span>PBKDF2-SHA256 (600k) · AES-256-GCM</span>
                 <span>zerocurve-backup.enc.json</span>
               </div>
+              <input
+                type="password"
+                value={backupPassphrase}
+                onChange={(e) => {
+                  setBackupPassphrase(e.target.value);
+                  setBackupError(null);
+                }}
+                placeholder="Passphrase (min 8 chars)"
+                autoComplete="off"
+                spellCheck={false}
+                autoCorrect="off"
+                autoCapitalize="off"
+                data-1p-ignore="true"
+                data-lpignore="true"
+                className="zc-input h-8 w-full rounded-[2px] px-2.5 font-mono text-xs text-[#e6ebf0] placeholder:text-[#5c6670]"
+              />
               <div className="flex gap-1.5">
                 <input
                   type="password"
-                  value={backupPassphrase}
-                  onChange={(e) => setBackupPassphrase(e.target.value)}
-                  placeholder="Passphrase (min 8 chars)"
-                  autoComplete="new-password"
+                  value={confirmPassphrase}
+                  onChange={(e) => {
+                    setConfirmPassphrase(e.target.value);
+                    setBackupError(null);
+                  }}
+                  placeholder="Confirm passphrase"
+                  autoComplete="off"
+                  spellCheck={false}
+                  autoCorrect="off"
+                  autoCapitalize="off"
+                  data-1p-ignore="true"
+                  data-lpignore="true"
                   className="zc-input h-8 flex-1 rounded-[2px] px-2.5 font-mono text-xs text-[#e6ebf0] placeholder:text-[#5c6670]"
                 />
                 <button
                   type="button"
                   onClick={() => void handleDownloadEncryptedBackup()}
-                  disabled={isEncrypting || backupPassphrase.length < 8}
+                  disabled={
+                    isEncrypting ||
+                    backupPassphrase.length < 8 ||
+                    backupPassphrase !== confirmPassphrase
+                  }
                   className="h-8 rounded-[2px] border border-[#10b981]/60 bg-[#10b981]/15 px-3 font-mono text-[11px] font-medium text-[#34d399] transition hover:bg-[#10b981]/25 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   {isEncrypting ? '…' : 'Save'}
                 </button>
               </div>
+              {confirmPassphrase.length > 0 && backupPassphrase !== confirmPassphrase && (
+                <p className="font-mono text-[11px] text-[#e06c75]">Passphrases do not match.</p>
+              )}
               {backupError && <p className="font-mono text-[11px] text-[#e06c75]">{backupError}</p>}
             </div>
           )}
 
-          {/* 60s clipboard auto-clear countdown (Audit PRIV-WEB-05) */}
+          {/* 60s clipboard auto-clear countdown (Audit PRIV-WEB-05 & B-10) */}
           {clipboardCountdown !== null && (
             <div className="flex items-center justify-between gap-2 rounded-[2px] border border-[#c99b4f]/30 bg-[#15110a] px-2.5 py-1.5 font-mono text-[11px] text-[#c99b4f]">
               <span>Clipboard auto-clears in {clipboardCountdown}s</span>
@@ -583,6 +654,19 @@ export function DepositTab({
                 type="button"
                 onClick={() => void clearClipboardNow()}
                 className="underline hover:text-[#e6ebf0]"
+              >
+                Clear now
+              </button>
+            </div>
+          )}
+
+          {clipboardClearBlocked && (
+            <div className="flex items-center justify-between gap-2 rounded-[2px] border border-[#c99b4f]/50 bg-[#1a150c] px-2.5 py-1.5 font-mono text-[11px] text-[#dfb368]">
+              <span>Auto-clear blocked while tab was inactive.</span>
+              <button
+                type="button"
+                onClick={() => void clearClipboardNow()}
+                className="shrink-0 underline hover:text-[#e6ebf0]"
               >
                 Clear now
               </button>
@@ -622,13 +706,15 @@ export function DepositTab({
                 !backupConfirmed ||
                 deployment.alphaLocked ||
                 txStage === 'signing' ||
-                txStage === 'confirming'
+                txStage === 'confirming' ||
+                txStage === 'confirmed'
               }
               className="h-10 flex-1 rounded-[3px] bg-[#10b981] px-4 font-mono text-xs font-semibold uppercase tracking-wider text-[#06100c] transition hover:bg-[#34d399] disabled:cursor-not-allowed disabled:bg-[#1a2026] disabled:text-[#5c6670]"
             >
               {txStage === 'signing' && 'Confirm in Wallet…'}
               {txStage === 'confirming' && 'Confirming on L1…'}
-              {(txStage === 'idle' || txStage === 'confirmed') &&
+              {txStage === 'confirmed' && 'Deposited · Click New'}
+              {txStage === 'idle' &&
                 (!wallet.address
                   ? 'Connect Wallet to Deposit'
                   : wallet.chainMismatch

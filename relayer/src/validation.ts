@@ -15,6 +15,7 @@ export interface PoolMetadata {
   denominationWei: bigint;
   verifierAddress: Address;
   expectedProofBytes: number | null;
+  rootHistorySize?: number;
 }
 
 export interface ValidationContext {
