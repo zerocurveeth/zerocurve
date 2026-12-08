@@ -30,6 +30,7 @@ import { StarkVerifier } from "../src/verifier/StarkVerifier.sol";
 ///          --etherscan-api-key "$ETHERSCAN_API_KEY"
 ///
 ///      Optional environment overrides:
+///        EXPECTED_CHAIN_ID       Optional expected block.chainid guard (default: 0 = disabled)
 ///        POOL_DENOMINATION       Fixed ETH pool denomination in wei (default: 1 ether)
 ///        MERKLE_TREE_LEVELS      Poseidon2 Merkle tree depth, 1..31 (default: 20)
 ///        EXISTING_VERIFIER       Reuse an already-deployed IStarkVerifier address (default: deploy new)
@@ -73,6 +74,9 @@ contract Deploy is Script {
 
     /// @notice Deploy an immutable StarkVerifier (unless EXISTING_VERIFIER is set) and StarkPool.
     function run() external returns (StarkVerifier verifier, StarkPool pool) {
+        uint256 expectedChainId = vm.envOr("EXPECTED_CHAIN_ID", uint256(0));
+        if (expectedChainId != 0) require(block.chainid == expectedChainId, "Chain ID mismatch");
+
         DeployConfig memory cfg = loadConfig();
         uint256 deployerKey = vm.envOr("PRIVATE_KEY", uint256(0));
 
@@ -113,6 +117,9 @@ contract Deploy is Script {
         external
         returns (StarkVerifier verifier, StarkPool pool01, StarkPool pool1, StarkPool pool10)
     {
+        uint256 expectedChainId = vm.envOr("EXPECTED_CHAIN_ID", uint256(0));
+        if (expectedChainId != 0) require(block.chainid == expectedChainId, "Chain ID mismatch");
+
         DeployConfig memory cfg = loadConfig();
         uint256 deployerKey = vm.envOr("PRIVATE_KEY", uint256(0));
 
@@ -168,6 +175,9 @@ contract Deploy is Script {
             StarkPool pool100
         )
     {
+        uint256 expectedChainId = vm.envOr("EXPECTED_CHAIN_ID", uint256(0));
+        if (expectedChainId != 0) require(block.chainid == expectedChainId, "Chain ID mismatch");
+
         DeployConfig memory cfg = loadConfig();
         uint256 deployerKey = vm.envOr("PRIVATE_KEY", uint256(0));
 

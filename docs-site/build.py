@@ -109,7 +109,11 @@ Cryptographers, FRI/STARK researchers, and EVM/Yul auditors are invited to attem
 | **Whitepaper** | Full math, 3-layer ZK proof sketch, BCIKS20 bounds & Sepolia benchmarks | [ZEROCURVE_PAPER.md](docs/paper/ZEROCURVE_PAPER.md) |
 | **Privacy Research Dossier** | Tornado Cash, post-quantum ZK, deanonymization & late-2026 `ethresear.ch` frontier | [PRIVACY_RESEARCH_DOSSIER.md](docs/research/PRIVACY_RESEARCH_DOSSIER.md) |
 | **Threat Model** | Adversary model, assumptions & mandatory pre-mainnet security gates | [THREAT_MODEL.md](docs/THREAT_MODEL.md) |
-| **Audit Hub (zerocurve.org)** | Complete audit overview & verification matrix | [zerocurve.org/audits.html](https://zerocurve.org/audits.html) |
+| **1 ETH Mainnet Soundness Challenge** | Unaudited single-deposit Mainnet honeypot (3/3 GO pre-honeypot; do not deposit user funds) | [zerocurve.org/challenge.html](https://zerocurve.org/challenge.html) |
+| **Audit Hub (zerocurve.org)** | Complete audit overview & verification matrix (unanimous 3/3 GO pre-honeypot) | [zerocurve.org/audits.html](https://zerocurve.org/audits.html) |
+| **Pre-Honeypot Hostile Red-Team A (Gemini 4 Neon High)** | Exhaustive 1,024×27×186 AIR audit, 27,648-cell sensitivity map, 988 witness forgeries, 37 Yul blocks, 14,736 non-canonical calldata injections (**GO · 0 Crit/High/Med**) | [PRE_HONEYPOT_REDTEAM_GEMINI4.md](docs/audits/PRE_HONEYPOT_REDTEAM_GEMINI4.md) |
+| **Pre-Honeypot Hostile Red-Team B (Opus)** | Independent Python $\mathbb{F}_{p^6}$ AIR model (134/134 checks), OOD differential, 26 Foundry PoCs, 9,300 bit-flips, 37 Yul blocks & `irOptimized` review (**GO · 0 Crit/High/Med**) | [PRE_HONEYPOT_REDTEAM_OPUS.md](docs/audits/PRE_HONEYPOT_REDTEAM_OPUS.md) |
+| **Pre-Honeypot Outside-the-Box Chaos & Prague Audit** | Cyclic wraparound, `KoalaBearExt6` algebra, `R2-04` config binding, replay/MEV, pull-payment OOG/reentrancy/forced-ETH & live Mainnet Prague gas (**GO · 0 Crit/High/Med**) | [PRE_HONEYPOT_REDTEAM_OUTSIDE_BOX.md](docs/audits/PRE_HONEYPOT_REDTEAM_OUTSIDE_BOX.md) |
 | **Tornado Cash Audit Delta Map (Auditor Cost-Saver)** | GREEN (5–10% inherited), AMBER (15–20% modified), RED (70–80% novel $\mathbb{F}_{p^6}$/Poseidon2/AIR/FRI/Yul) audit-hour map, exact LoC scope & 10-day sprint guide | [TORNADO_CASH_AUDIT_DELTA.md](docs/audits/TORNADO_CASH_AUDIT_DELTA.md) |
 | **v0.2 Independent Audit A (Gemini 4 High)** | Full-stack v0.2 (`Ext6` `5/7/33/20`) audit across contracts, Rust/WASM, relayer, web & static sites (`G4V2-01..G4V2-04`; 0 Crit/High, 1 Med patched) | [GEMINI4_V02_AUDIT.md](docs/audits/GEMINI4_V02_AUDIT.md) |
 | **v0.2 Independent Audit B (Opus 5.5 High)** | Full-stack v0.2 (`Ext6` `5/7/33/20`) audit with Python $\mathbb{F}_{p^6}$/soundness checks, 4 PoCs & live Sepolia checks (`OPUSV2-01..OPUSV2-08`; 0 Crit/High/Med) | [OPUS_V02_AUDIT.md](docs/audits/OPUS_V02_AUDIT.md) |
@@ -155,7 +159,7 @@ class SectionSpec:
 SECTIONS: List[SectionSpec] = [
     SectionSpec("Getting Started"),
     SectionSpec("Cryptography & Protocol"),
-    SectionSpec("Security Audits"),
+    SectionSpec("Security Audits", badge="3/3 GO"),
 ]
 
 PAGES: List[PageSpec] = [
@@ -233,6 +237,27 @@ PAGES: List[PageSpec] = [
         description="Research dossier covering Tornado Cash, Ethereum privacy pools, post-quantum and AI-resistant ZK cryptography, deanonymization literature, and late-2026 ethresear.ch frontier.",
     ),
     # Security Audits
+    PageSpec(
+        section="Security Audits",
+        nav_title="Pre-Honeypot Red-Team A (Gemini 4 · GO)",
+        out_path="audits/pre-honeypot-redteam-gemini4.html",
+        src_path="docs/audits/PRE_HONEYPOT_REDTEAM_GEMINI4.md",
+        description="Pre-honeypot hostile black-hat forgery audit of ZeroCurve v0.2 (commit 759b91c) by Red-Teamer A (Gemini 4 Neon High): 1,024x27x186 AIR audit, 27,648-cell coverage, 988 witness forgeries, 37 Yul blocks, 14,736 non-canonical calldata injections. Verdict: GO (0 Critical / 0 High / 0 Medium).",
+    ),
+    PageSpec(
+        section="Security Audits",
+        nav_title="Pre-Honeypot Red-Team B (Opus · GO)",
+        out_path="audits/pre-honeypot-redteam-opus.html",
+        src_path="docs/audits/PRE_HONEYPOT_REDTEAM_OPUS.md",
+        description="Pre-honeypot hostile red-team audit of ZeroCurve v0.2 (commit 759b91c) by Red-Teamer B (Opus): 134/134 Python F_p6 AIR checks, OOD differential, 26 Foundry PoCs, 9,300 single-bit flips, 37 Yul blocks, and irOptimized review. Verdict: GO (0 Critical / 0 High / 0 Medium).",
+    ),
+    PageSpec(
+        section="Security Audits",
+        nav_title="Pre-Honeypot Chaos & Prague (GO)",
+        out_path="audits/pre-honeypot-redteam-outside-box.html",
+        src_path="docs/audits/PRE_HONEYPOT_REDTEAM_OUTSIDE_BOX.md",
+        description="Pre-honeypot outside-the-box chaos and live Mainnet Prague (chainId=1) adversarial verification of ZeroCurve v0.2 (commit 759b91c): cyclic wraparound, Ext6 algebra, R2-04 binding, replay/MEV, pull-payment OOG/reentrancy/forced-ETH, EIP-7623/7825 gas. Verdict: GO (0 Critical / 0 High / 0 Medium).",
+    ),
     PageSpec(
         section="Security Audits",
         nav_title="Tornado Cash Audit Delta Map",
@@ -1941,9 +1966,9 @@ a:hover {
   font-family: var(--font-mono);
   font-size: 0.65rem;
   font-weight: 600;
-  color: var(--fg-muted);
-  background: var(--bg-elev);
-  border: 1px solid var(--border);
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border-soft);
   padding: 1px 6px;
   border-radius: var(--radius);
   white-space: nowrap;
@@ -2976,6 +3001,7 @@ def render_page_html(idx: int, body_html: str, toc: List[Tuple[int, str, str]]) 
       <div class="topbar-right">
         <nav class="topbar-nav" aria-label="External links">
           <a class="topbar-link topbar-link-hide-sm" href="{HOME_URL}" target="_blank" rel="noopener noreferrer">Home</a>
+          <a class="topbar-link topbar-link-hide-sm" href="{HOME_URL}/challenge.html" target="_blank" rel="noopener noreferrer">1 ETH Challenge</a>
           <a class="topbar-link" href="{GITHUB_URL}" target="_blank" rel="noopener noreferrer">GitHub</a>
           <a class="topbar-cta" href="{APP_URL}" target="_blank" rel="noopener noreferrer">Launch App &rarr;</a>
         </nav>
