@@ -4,6 +4,7 @@ import {
   createWalletClient,
   custom,
   defineChain,
+  fallback,
   formatEther,
   http,
   type Address,
@@ -13,6 +14,7 @@ import {
 } from 'viem';
 import { foundry, mainnet, sepolia } from 'viem/chains';
 import {
+  DEFAULT_DEPLOYMENTS,
   isLocalOrigin,
   isLocalRpcUrl,
   type NetworkDeployment,
@@ -157,14 +159,30 @@ export function useWallet(
     [deployment.key, deployment.defaultRpcUrl],
   );
 
-  const publicClient = useMemo(
-    () =>
-      createPublicClient({
-        chain,
-        transport: http(deployment.defaultRpcUrl, { timeout: 15_000, retryCount: 2 }),
-      }),
-    [chain, deployment.defaultRpcUrl],
-  );
+  const publicClient = useMemo(() => {
+    const defaultDeployment = DEFAULT_DEPLOYMENTS[deployment.key];
+    const isUsingDefaultRpc =
+      deployment.defaultRpcUrl.trim() === defaultDeployment.defaultRpcUrl.trim();
+    const fallbacks =
+      isUsingDefaultRpc && deployment.fallbackRpcUrls && deployment.fallbackRpcUrls.length > 0
+        ? deployment.fallbackRpcUrls
+        : [];
+    const primaryTransport = http(deployment.defaultRpcUrl, { timeout: 15_000, retryCount: 2 });
+    const transport =
+      fallbacks.length > 0
+        ? fallback(
+            [
+              primaryTransport,
+              ...fallbacks.map((url) => http(url, { timeout: 15_000, retryCount: 1 })),
+            ],
+            { rank: false },
+          )
+        : primaryTransport;
+    return createPublicClient({
+      chain,
+      transport,
+    });
+  }, [chain, deployment.key, deployment.defaultRpcUrl, deployment.fallbackRpcUrls]);
 
   const walletClient = useMemo(() => {
     const provider = activeProvider ?? (typeof window !== 'undefined' ? window.ethereum : null);

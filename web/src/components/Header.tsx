@@ -74,7 +74,7 @@ export function Header({
             className="zc-select h-8 w-[62px] min-w-0 cursor-pointer rounded-[4px] px-1 text-[11px] min-[390px]:w-[72px] min-[390px]:px-1.5 sm:w-auto sm:px-2.5 sm:text-xs"
           >
             <option value="sepolia">Sepolia</option>
-            <option value="mainnet">Mainnet (locked)</option>
+            <option value="mainnet">Mainnet</option>
             <option value="anvil">Anvil (local)</option>
           </select>
 

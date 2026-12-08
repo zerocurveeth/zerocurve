@@ -11,6 +11,8 @@ export interface NetworkDeployment {
   name: string;
   shortName: string;
   defaultRpcUrl: string;
+  /** Optional CORS-friendly fallback RPCs used only when the built-in default public RPC fails */
+  fallbackRpcUrls?: readonly string[];
   explorerUrl: string | null;
   isTestnet: boolean;
   alphaLocked: boolean;
@@ -88,19 +90,22 @@ export const DEFAULT_DEPLOYMENTS: Record<NetworkKey, NetworkDeployment> = {
     name: 'Ethereum Mainnet',
     shortName: 'Mainnet',
     defaultRpcUrl: 'https://ethereum-rpc.publicnode.com',
+    fallbackRpcUrls: ['https://eth.drpc.org', 'https://eth.llamarpc.com'],
     explorerUrl: 'https://etherscan.io',
     isTestnet: false,
-    alphaLocked: true,
+    alphaLocked: false,
     defaultSecurityProfile: 'alpha_default',
-    verifierAddress: '',
+    // ZeroCurve v0.2 (Ext6 5/7/33/20, 124,124 B, Sourcify exact_match, deployed at block 26588662)
+    verifierAddress: '0xB0838abB6375157F1fbbB51283518779D2f340a3',
     pools: {
-      '0.01': '',
+      // Live 0.01 ETH StarkPool (deployed at block 26588664, Sourcify exact_match)
+      '0.01': '0x3AbDA7E930d434FF1744805186EDd09639c4aeB8',
       '0.1': '',
       '1': '',
       '10': '',
       '100': '',
     },
-    deployBlock: 0n,
+    deployBlock: 26588662n,
     relayerUrl: '',
     enableExplorerLinks: false,
   },
@@ -443,4 +448,26 @@ export function networkFromChainId(chainId: number): NetworkKey | null {
   if (chainId === 11155111) return 'sepolia';
   if (chainId === 1) return 'mainnet';
   return null;
+}
+
+/**
+ * Return `preferred` if that denomination is deployed on `deployment`,
+ * otherwise fall back to the first deployed denomination (e.g. `0.01` on Mainnet).
+ */
+export function pickDeployedDenomination(
+  deployment: NetworkDeployment,
+  preferred: DenominationKey,
+): DenominationKey {
+  if (isConfiguredPoolAddress(deployment.pools[preferred])) {
+    return preferred;
+  }
+  const firstDeployed = VALID_DENOM_KEYS.find((k) =>
+    isConfiguredPoolAddress(deployment.pools[k]),
+  );
+  return firstDeployed ?? preferred;
+}
+
+export function getSourcifyContractUrl(chainId: number, address: Address): string | null {
+  if (!isPublicNetworkChainId(chainId)) return null;
+  return `https://repo.sourcify.dev/${chainId}/${address}`;
 }

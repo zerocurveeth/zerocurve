@@ -34,6 +34,7 @@ import { promisify } from 'node:util';
 import {
   createPublicClient,
   defineChain,
+  encodeAbiParameters,
   formatEther,
   http as viemHttp,
   keccak256,
@@ -419,6 +420,7 @@ async function installMockWallet(page, anvilRpcUrl, initialAccount = DEPOSITOR_A
   const walletState = {
     account: initialAccount,
     chainIdHex: CHAIN_ID_HEX,
+    sentTxs: [],
   };
 
   await page.exposeFunction('__zcWalletBridge', async (method, params) => {
@@ -434,6 +436,13 @@ async function installMockWallet(page, anvilRpcUrl, initialAccount = DEPOSITOR_A
         walletState.chainIdHex = target.toLowerCase();
       }
       return null;
+    }
+    if (method === 'eth_sendTransaction' && params?.[0]) {
+      walletState.sentTxs.push({
+        to: params[0].to ?? null,
+        gas: params[0].gas ?? null,
+        dataPrefix: typeof params[0].data === 'string' ? params[0].data.slice(0, 10) : null,
+      });
     }
 
     const res = await fetch(anvilRpcUrl, {
@@ -483,6 +492,9 @@ async function installMockWallet(page, anvilRpcUrl, initialAccount = DEPOSITOR_A
   });
 
   return {
+    getSentTxs() {
+      return walletState.sentTxs.slice();
+    },
     async setAccount(addr) {
       walletState.account = addr;
       await page.evaluate((a) => window.__zcEmitWalletEvent?.('accountsChanged', [a]), addr);
@@ -1502,7 +1514,16 @@ async function main() {
       await page.getByText('Withdrawal Confirmed On-Chain').waitFor({ timeout: 30_000 });
       assert.equal(await chainClient.getBalance({ address: freshRecipient2 }), parseEther('1'));
 
-      return 'Burner self-relay confirmed (0 balance RPCs, risk gate enforced, recipient=+1.0 ETH)';
+      const sent = mockWallet.getSentTxs();
+      const lastTx = sent[sent.length - 1];
+      assert.ok(lastTx && lastTx.gas, 'Self-relay withdraw must specify explicit EIP-7825-clamped gas limit');
+      const sentGas = BigInt(lastTx.gas);
+      assert.ok(
+        sentGas >= 12_000_000n && sentGas <= 15_500_000n && sentGas < 16_777_216n,
+        `Self-relay withdraw gas ${sentGas} must be clamped cleanly in [12M, 15.5M] (< 16,777,216 EIP-7825 cap)`,
+      );
+
+      return `Burner self-relay confirmed (0 balance RPCs, risk gate enforced, gas=${sentGas.toString()} < 16,777,216, recipient=+1.0 ETH)`;
     });
 
     // =========================================================================
@@ -1553,23 +1574,174 @@ async function main() {
       return 'Escape/backdrop close, ARIA dialog, B-15 cleartext http:// rejection, and address validation verified';
     });
 
-    await runCheck('T4.2', 'Mainnet alpha lock blocks both Deposit and Withdraw', async () => {
+    await runCheck('T4.2', 'Ethereum Mainnet unlocked: Beta banner, auto-select 0.01 ETH, deployBlock 26588662 log sync, direct self-withdraw default, undeployed 0.1 ETH gate & Sourcify/Etherscan links', async () => {
+      const MAINNET_VERIFIER = '0xB0838abB6375157F1fbbB51283518779D2f340a3';
+      const MAINNET_POOL_001 = '0x3AbDA7E930d434FF1744805186EDd09639c4aeB8';
+      const MAINNET_COMMITMENT_0 = '0x29cd0ced7bba2cf70aed7b5877a2675909070f8d520f18b0798f05db40e29cca';
+      const MAINNET_ROOT_0 = '0x4f8f5684380797205eb19a5f3235b63b66a22341728d00b83c20a2c734843e5a';
+      const DEPOSIT_TOPIC0 = keccak256(toHex('Deposit(bytes32,uint32,uint256)'));
+
+      const sel = (sig) => keccak256(toHex(sig)).slice(0, 10).toLowerCase();
+      const encUint = (n) => encodeAbiParameters([{ type: 'uint256' }], [BigInt(n)]);
+      const encAddr = (a) => encodeAbiParameters([{ type: 'address' }], [a]);
+      const seenMainnetLogFromBlocks = [];
+
+      await page.route('https://ethereum-rpc.publicnode.com/**', async (route) => {
+        const body = JSON.parse(route.request().postData() || '{}');
+        const respondOne = (item) => {
+          const { method, params = [] } = item;
+          if (method === 'eth_blockNumber') {
+            return { jsonrpc: '2.0', id: item.id, result: '0x195b655' }; // 26588757
+          }
+          if (method === 'eth_getBalance') {
+            return { jsonrpc: '2.0', id: item.id, result: '0x0' };
+          }
+          if (method === 'eth_getCode') {
+            const addr = String(params[0] ?? '').toLowerCase();
+            return {
+              jsonrpc: '2.0',
+              id: item.id,
+              result:
+                addr === MAINNET_POOL_001.toLowerCase() || addr === MAINNET_VERIFIER.toLowerCase()
+                  ? '0x6080'
+                  : '0x',
+            };
+          }
+          if (method === 'eth_getLogs') {
+            const filter = params[0] ?? {};
+            seenMainnetLogFromBlocks.push(String(filter.fromBlock ?? ''));
+            if (String(filter.address ?? '').toLowerCase() === MAINNET_POOL_001.toLowerCase()) {
+              return {
+                jsonrpc: '2.0',
+                id: item.id,
+                result: [
+                  {
+                    address: MAINNET_POOL_001,
+                    topics: [DEPOSIT_TOPIC0, MAINNET_COMMITMENT_0],
+                    data: encodeAbiParameters(
+                      [{ type: 'uint32' }, { type: 'uint256' }],
+                      [0, 1796770000n],
+                    ),
+                    blockNumber: '0x195b605', // 26588677
+                    transactionHash: '0x' + '11'.repeat(32),
+                    transactionIndex: '0x0',
+                    blockHash: '0x' + '22'.repeat(32),
+                    logIndex: '0x0',
+                    removed: false,
+                  },
+                ],
+              };
+            }
+            return { jsonrpc: '2.0', id: item.id, result: [] };
+          }
+          if (method === 'eth_call') {
+            const to = String(params[0]?.to ?? '').toLowerCase();
+            const data = String(params[0]?.data ?? params[0]?.input ?? '').slice(0, 10).toLowerCase();
+            if (to === MAINNET_POOL_001.toLowerCase()) {
+              if (data === sel('DENOMINATION()')) return { jsonrpc: '2.0', id: item.id, result: encUint(parseEther('0.01')) };
+              if (data === sel('VERIFIER()')) return { jsonrpc: '2.0', id: item.id, result: encAddr(MAINNET_VERIFIER) };
+              if (data === sel('LEVELS()')) return { jsonrpc: '2.0', id: item.id, result: encUint(20) };
+              if (data === sel('nextIndex()')) return { jsonrpc: '2.0', id: item.id, result: encUint(1) };
+              if (data === sel('getLastRoot()')) return { jsonrpc: '2.0', id: item.id, result: MAINNET_ROOT_0 };
+            }
+            if (to === MAINNET_VERIFIER.toLowerCase()) {
+              if (data === sel('LOG_TRACE_LEN()')) return { jsonrpc: '2.0', id: item.id, result: encUint(9) };
+              if (data === sel('LOG_BLOWUP()')) return { jsonrpc: '2.0', id: item.id, result: encUint(5) };
+              if (data === sel('FRI_NUM_ROUNDS()')) return { jsonrpc: '2.0', id: item.id, result: encUint(7) };
+              if (data === sel('FRI_NUM_QUERIES()')) return { jsonrpc: '2.0', id: item.id, result: encUint(33) };
+              if (data === sel('FRI_POW_BITS()')) return { jsonrpc: '2.0', id: item.id, result: encUint(20) };
+              if (data === sel('EFFECTIVE_DIGEST_BYTES()')) return { jsonrpc: '2.0', id: item.id, result: encUint(32) };
+              if (data === sel('EXPECTED_PROOF_LEN()')) return { jsonrpc: '2.0', id: item.id, result: encUint(124124) };
+            }
+          }
+          return { jsonrpc: '2.0', id: item.id, result: '0x0' };
+        };
+        const out = Array.isArray(body) ? body.map(respondOne) : respondOne(body);
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify(out),
+        });
+      });
+
+      // Verify selector label is "Mainnet" (no "(locked)")
+      const mainnetOptionLabel = await page
+        .locator('#zc-network-select option[value="mainnet"]')
+        .textContent();
+      assert.equal(mainnetOptionLabel?.trim(), 'Mainnet');
+
       await page.getByRole('tab', { name: 'Withdraw' }).click();
       await page.locator('#zc-network-select').selectOption('mainnet');
 
-      await page.getByText(/Mainnet Locked/i).waitFor({ timeout: 3000 });
-      await page.getByText(/Mainnet withdrawals are locked/i).waitFor({ timeout: 3000 });
-      assert.equal(await page.locator('section.zc-card button.h-11.w-full:visible').isDisabled(), true);
+      // Beta banner replaces old red Mainnet Locked banner
+      await page
+        .getByText(/Ethereum Mainnet · Experimental Beta \(0\.01 ETH pool live\)/i)
+        .waitFor({ timeout: 3000 });
+      assert.equal(await page.getByText(/Mainnet Locked/i).count(), 0);
 
+      // Withdraw defaults to Direct Wallet Withdrawal (relayer = 0x0, fee = 0)
+      await page
+        .getByText(/Direct wallet withdrawal active \(relayer = 0x0, fee = 0\)/i)
+        .waitFor({ timeout: 3000 });
+
+      // Deposit tab auto-selected 0.01 ETH, synced live 1 deposit from deployBlock 26588662!
       await page.getByRole('tab', { name: 'Deposit' }).click();
-      await page.getByText(/Mainnet deposits are locked/i).waitFor({ timeout: 3000 });
-      assert.equal(await page.getByRole('button', { name: /Generate Note & Deposit/i }).isDisabled(), true);
+      assert.equal(
+        await page.getByRole('radio', { name: '0.01', exact: true }).getAttribute('aria-checked'),
+        'true',
+        'Switching to Mainnet must auto-select deployed 0.01 ETH pool',
+      );
+      await page.getByText(/^1 deposit$/).waitFor({ timeout: 10_000 });
+      await page.getByText('0x3AbD…aeB8').waitFor({ timeout: 3000 });
+      assert.ok(
+        seenMainnetLogFromBlocks.length >= 1 &&
+          seenMainnetLogFromBlocks.every((b) => BigInt(b) === 26588662n),
+        `Mainnet eth_getLogs must start at deployBlock 26588662 (got ${JSON.stringify(seenMainnetLogFromBlocks)})`,
+      );
+      assert.equal(
+        await page.getByRole('button', { name: /Generate Note & Deposit \(0\.01 ETH\)/i }).isDisabled(),
+        false,
+      );
 
+      // Verify & Cryptography shows exact Mainnet addresses, on-chain FRI params, Sourcify & Etherscan links
+      const secDetails = page.locator('details', { hasText: 'Verify & Cryptography' });
+      if ((await secDetails.getAttribute('open')) === null) {
+        await secDetails.locator('summary').click();
+      }
+      const poolSourcifyHref = await secDetails
+        .locator(`a[href="https://repo.sourcify.dev/1/${MAINNET_POOL_001}"]`)
+        .getAttribute('href');
+      const verifierSourcifyHref = await secDetails
+        .locator(`a[href="https://repo.sourcify.dev/1/${MAINNET_VERIFIER}"]`)
+        .getAttribute('href');
+      const poolEtherscanHref = await secDetails
+        .locator(`a[href="https://etherscan.io/address/${MAINNET_POOL_001}"]`)
+        .getAttribute('href');
+      const verifierEtherscanHref = await secDetails
+        .locator(`a[href="https://etherscan.io/address/${MAINNET_VERIFIER}"]`)
+        .getAttribute('href');
+      assert.ok(poolSourcifyHref && verifierSourcifyHref && poolEtherscanHref && verifierEtherscanHref);
+
+      // Manually clicking undeployed 0.1 ETH pool disables Deposit with clean "Not deployed yet" label
+      await page.getByRole('radio', { name: '0.1', exact: true }).click();
+      await page.getByText(/^Not deployed$/).waitFor({ timeout: 3000 });
+      const undeployedBtn = page.getByRole('button', { name: /^Not deployed yet$/i });
+      assert.equal(await undeployedBtn.isDisabled(), true);
+
+      // Config drawer displays exact Mainnet verifier, 0.01 pool, and deployBlock 26588662
+      await page.locator('header').getByRole('button', { name: 'Config' }).click();
+      assert.equal(await page.locator('#zc-verifier-addr').inputValue(), MAINNET_VERIFIER);
+      assert.equal(await page.locator('#zc-pool-0\\.01').inputValue(), MAINNET_POOL_001);
+      assert.equal(await page.locator('#zc-pool-0\\.1').inputValue(), '');
+      assert.equal(await page.locator('#zc-deploy-block').inputValue(), '26588662');
+      await page.getByRole('button', { name: 'Close config' }).click();
+
+      await page.unroute('https://ethereum-rpc.publicnode.com/**');
       await page.locator('#zc-network-select').selectOption('anvil');
       await page.getByRole('radio', { name: '1', exact: true }).click();
       await page.getByText(/^2 deposits$/).waitFor({ timeout: 10_000 });
 
-      return 'Mainnet alpha lock blocks Deposit & Withdraw cleanly';
+      return 'Mainnet unlocked: Beta banner, auto-selected 0.01 ETH (1 deposit from block 26588662), direct self-withdraw default, undeployed 0.1 ETH disabled, Sourcify/Etherscan links & Config verified';
     });
 
     await runCheck('T4.3', 'Verify & Cryptography v0.2 Ext6 5/7/33/20 numbers, 0 stale labels, & 5/7/33/20 auto-align + mismatch gate (R2-07, B-05, UI-04, UI-09)', async () => {

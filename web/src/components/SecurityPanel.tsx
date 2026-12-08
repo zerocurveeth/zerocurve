@@ -1,5 +1,10 @@
 import { ChevronRight } from 'lucide-react';
-import { classifyRpcPrivacy, type NetworkDeployment } from '../config/deployments';
+import {
+  classifyRpcPrivacy,
+  getSourcifyContractUrl,
+  isPublicNetworkChainId,
+  type NetworkDeployment,
+} from '../config/deployments';
 import type { PoolOnChainState } from '../hooks/usePoolState';
 import type { WasmStatus } from '../prover/wasmAdapter';
 
@@ -117,25 +122,83 @@ export function SecurityPanel({
           )}
 
           {poolState.poolAddress && (
-            <div className="flex justify-between gap-3">
-              <dt className="shrink-0 text-[var(--zc-faint)]">Pool</dt>
-              <dd
-                className="truncate text-right text-[var(--zc-muted)]"
-                title={poolState.poolAddress}
-              >
-                {poolState.poolAddress}
-              </dd>
+            <div className="space-y-0.5">
+              <div className="flex justify-between gap-3">
+                <dt className="shrink-0 text-[var(--zc-faint)]">Pool</dt>
+                <dd
+                  className="truncate text-right text-[var(--zc-muted)]"
+                  title={poolState.poolAddress}
+                >
+                  {poolState.poolAddress}
+                </dd>
+              </div>
+              {isPublicNetworkChainId(deployment.chainId) && (
+                <div className="flex justify-end gap-2 text-[10px]">
+                  {getSourcifyContractUrl(deployment.chainId, poolState.poolAddress) && (
+                    <a
+                      href={getSourcifyContractUrl(deployment.chainId, poolState.poolAddress)!}
+                      target="_blank"
+                      rel="noreferrer noopener"
+                      className="text-[var(--zc-accent-text)] hover:underline"
+                    >
+                      Sourcify
+                    </a>
+                  )}
+                  {deployment.explorerUrl && (
+                    <>
+                      <span className="text-[var(--zc-border-hover)]">·</span>
+                      <a
+                        href={`${deployment.explorerUrl}/address/${poolState.poolAddress}`}
+                        target="_blank"
+                        rel="noreferrer noopener"
+                        className="text-[var(--zc-muted)] hover:text-[var(--zc-accent-text)] hover:underline"
+                      >
+                        Etherscan
+                      </a>
+                    </>
+                  )}
+                </div>
+              )}
             </div>
           )}
           {poolState.verifierAddress && (
-            <div className="flex justify-between gap-3">
-              <dt className="shrink-0 text-[var(--zc-faint)]">Verifier</dt>
-              <dd
-                className="truncate text-right text-[var(--zc-muted)]"
-                title={poolState.verifierAddress}
-              >
-                {poolState.verifierAddress}
-              </dd>
+            <div className="space-y-0.5">
+              <div className="flex justify-between gap-3">
+                <dt className="shrink-0 text-[var(--zc-faint)]">Verifier</dt>
+                <dd
+                  className="truncate text-right text-[var(--zc-muted)]"
+                  title={poolState.verifierAddress}
+                >
+                  {poolState.verifierAddress}
+                </dd>
+              </div>
+              {isPublicNetworkChainId(deployment.chainId) && (
+                <div className="flex justify-end gap-2 text-[10px]">
+                  {getSourcifyContractUrl(deployment.chainId, poolState.verifierAddress) && (
+                    <a
+                      href={getSourcifyContractUrl(deployment.chainId, poolState.verifierAddress)!}
+                      target="_blank"
+                      rel="noreferrer noopener"
+                      className="text-[var(--zc-accent-text)] hover:underline"
+                    >
+                      Sourcify
+                    </a>
+                  )}
+                  {deployment.explorerUrl && (
+                    <>
+                      <span className="text-[var(--zc-border-hover)]">·</span>
+                      <a
+                        href={`${deployment.explorerUrl}/address/${poolState.verifierAddress}`}
+                        target="_blank"
+                        rel="noreferrer noopener"
+                        className="text-[var(--zc-muted)] hover:text-[var(--zc-accent-text)] hover:underline"
+                      >
+                        Etherscan
+                      </a>
+                    </>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </dl>

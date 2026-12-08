@@ -38,6 +38,7 @@ import {
 } from '../crypto/note';
 import {
   buildWithdrawalPayload,
+  computeSafeWithdrawGasLimit,
   downloadWithdrawalPayloadJson,
   fetchRelayerJobStatus,
   fetchRelayerStatus,
@@ -56,6 +57,7 @@ interface WithdrawTabProps {
   allPoolsState: AllPoolsState;
   wallet: WalletState;
   wasmStatus: WasmStatus | null;
+  onOpenSettings?: () => void;
 }
 
 type BroadcastMode = 'relayer' | 'export' | 'self-relay';
@@ -100,7 +102,9 @@ export function WithdrawTab({
   allPoolsState,
   wallet,
   wasmStatus,
+  onOpenSettings,
 }: WithdrawTabProps) {
+  const defaultRelayerUrl = resolveDefaultRelayerUrl(deployment);
   const [noteInput, setNoteInput] = useState('');
   const [showNoteText, setShowNoteText] = useState(false);
 
@@ -112,10 +116,10 @@ export function WithdrawTab({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [recipientInput, setRecipientInput] = useState('');
-  const [broadcastMode, setBroadcastMode] = useState<BroadcastMode>('relayer');
-  const [relayerUrlInput, setRelayerUrlInput] = useState(() =>
-    resolveDefaultRelayerUrl(deployment),
+  const [broadcastMode, setBroadcastMode] = useState<BroadcastMode>(() =>
+    defaultRelayerUrl ? 'relayer' : 'self-relay',
   );
+  const [relayerUrlInput, setRelayerUrlInput] = useState(() => defaultRelayerUrl);
   const [relayerInput, setRelayerInput] = useState('');
   const [feeEthInput, setFeeEthInput] = useState('0');
   const [fetchingQuote, setFetchingQuote] = useState(false);
@@ -165,7 +169,14 @@ export function WithdrawTab({
   } | null>(null);
 
   useEffect(() => {
-    setRelayerUrlInput(resolveDefaultRelayerUrl(deployment));
+    const nextDefault = resolveDefaultRelayerUrl(deployment);
+    setRelayerUrlInput(nextDefault);
+    setRelayerInput('');
+    setFeeEthInput('0');
+    setRelayerQuoteNote(null);
+    setRelayerQuoteError(null);
+    setRelayerLatestRoot(null);
+    setBroadcastMode(nextDefault ? 'relayer' : 'self-relay');
   }, [deployment.chainId, deployment.relayerUrl]);
 
   const parsedResult = useMemo<{
@@ -189,7 +200,15 @@ export function WithdrawTab({
   const activeDenomination: DenominationKey = parsedResult.note?.denomination ?? denomination;
   const poolState = allPoolsState.pools[activeDenomination];
 
+  const lastAppliedNoteRef = useRef<string | null>(null);
   useEffect(() => {
+    const raw = parsedResult.note?.raw ?? null;
+    if (!raw) {
+      lastAppliedNoteRef.current = null;
+      return;
+    }
+    if (raw === lastAppliedNoteRef.current) return;
+    lastAppliedNoteRef.current = raw;
     if (parsedResult.note && parsedResult.note.denomination !== denomination) {
       onSelectDenomination(parsedResult.note.denomination);
     }
@@ -330,14 +349,20 @@ export function WithdrawTab({
     return isAddress(clean) ? (clean as Address) : null;
   }, [relayerInput]);
 
+  // Direct wallet withdrawal (self-relay) ALWAYS binds relayer = 0x0 and fee = 0
+  const effectiveRelayer: Address | null =
+    broadcastMode === 'self-relay' ? ZERO_ADDRESS : resolvedRelayer;
+  const effectiveFeeWei: bigint | null =
+    broadcastMode === 'self-relay' ? 0n : parsedFeeWei;
+
   const relayerUrlActive = broadcastMode === 'relayer' && Boolean(relayerUrlInput.trim());
 
   const relayerFeeValid =
-    parsedFeeWei !== null &&
-    resolvedRelayer !== null &&
-    (parsedFeeWei === 0n || resolvedRelayer !== ZERO_ADDRESS);
+    effectiveFeeWei !== null &&
+    effectiveRelayer !== null &&
+    (effectiveFeeWei === 0n || effectiveRelayer !== ZERO_ADDRESS);
 
-  const relayerNeedsBinding = relayerUrlActive && resolvedRelayer === ZERO_ADDRESS;
+  const relayerNeedsBinding = relayerUrlActive && effectiveRelayer === ZERO_ADDRESS;
 
   const selectedProfile = SECURITY_PROFILES[profileId];
 
@@ -384,7 +409,7 @@ export function WithdrawTab({
     setCopiedCalldata(false);
     setCopiedJson(false);
     setDownloadedJson(false);
-  }, [recipientInput, relayerInput, feeEthInput, profileId]);
+  }, [recipientInput, effectiveRelayer, effectiveFeeWei, profileId]);
 
   const canProve =
     Boolean(inspection) &&
@@ -405,8 +430,8 @@ export function WithdrawTab({
       !proofResult ||
       !poolState.poolAddress ||
       !validRecipient ||
-      !resolvedRelayer ||
-      parsedFeeWei === null
+      !effectiveRelayer ||
+      effectiveFeeWei === null
     ) {
       return null;
     }
@@ -415,15 +440,15 @@ export function WithdrawTab({
       poolAddress: poolState.poolAddress,
       proof: proofResult,
       recipient: validRecipient,
-      relayer: resolvedRelayer,
-      feeWei: parsedFeeWei,
+      relayer: effectiveRelayer,
+      feeWei: effectiveFeeWei,
     });
   }, [
     proofResult,
     poolState.poolAddress,
     validRecipient,
-    resolvedRelayer,
-    parsedFeeWei,
+    effectiveRelayer,
+    effectiveFeeWei,
     deployment.chainId,
   ]);
 
@@ -557,7 +582,12 @@ export function WithdrawTab({
 
   const handleGenerateProof = async (): Promise<WasmProveResult | null> => {
     if (!inspection || !inspection.nullifierHash || inspection.leafIndex === null) return null;
-    if (!poolState.poolAddress || !validRecipient || parsedFeeWei === null || !resolvedRelayer) {
+    if (
+      !poolState.poolAddress ||
+      !validRecipient ||
+      effectiveFeeWei === null ||
+      !effectiveRelayer
+    ) {
       return null;
     }
 
@@ -577,8 +607,8 @@ export function WithdrawTab({
           commitments: orderedCommitments,
           expectedRoot: poolState.lastRoot,
           recipient: validRecipient,
-          relayer: resolvedRelayer,
-          feeWei: parsedFeeWei.toString(),
+          relayer: effectiveRelayer,
+          feeWei: effectiveFeeWei.toString(),
           chainId: deployment.chainId,
           poolAddress: poolState.poolAddress,
           profile: selectedProfile,
@@ -608,7 +638,12 @@ export function WithdrawTab({
       setTxError('Mainnet withdrawals are locked in this pre-audit alpha build.');
       return;
     }
-    if (!poolState.poolAddress || !validRecipient || parsedFeeWei === null || !resolvedRelayer) {
+    if (
+      !poolState.poolAddress ||
+      !validRecipient ||
+      effectiveFeeWei === null ||
+      !effectiveRelayer
+    ) {
       return;
     }
     const cleanUrl = relayerUrlInput.trim();
@@ -616,7 +651,7 @@ export function WithdrawTab({
       await handleGenerateProof();
       return;
     }
-    if (resolvedRelayer === ZERO_ADDRESS) {
+    if (effectiveRelayer === ZERO_ADDRESS) {
       setTxError('Set Relayer Address (or click Fetch Quote) before proving for a relayer.');
       return;
     }
@@ -629,8 +664,8 @@ export function WithdrawTab({
       poolAddress: poolState.poolAddress,
       proof: activeProof,
       recipient: validRecipient,
-      relayer: resolvedRelayer,
-      feeWei: parsedFeeWei,
+      relayer: effectiveRelayer,
+      feeWei: effectiveFeeWei,
     });
 
     setTxError(null);
@@ -803,7 +838,12 @@ export function WithdrawTab({
       setTxError('Mainnet withdrawals are locked in this pre-audit alpha build.');
       return;
     }
-    if (!poolState.poolAddress || !validRecipient || parsedFeeWei === null || !resolvedRelayer) {
+    if (
+      !poolState.poolAddress ||
+      !validRecipient ||
+      effectiveFeeWei === null ||
+      !effectiveRelayer
+    ) {
       return;
     }
     if (!wallet.walletClient || !wallet.address) {
@@ -815,7 +855,7 @@ export function WithdrawTab({
       return;
     }
     if (!selfRelayRiskAccepted) {
-      setTxError('Confirm the self-relay warning inside Relayer / Advanced first.');
+      setTxError('Confirm the self-relay warning below first.');
       return;
     }
 
@@ -856,18 +896,44 @@ export function WithdrawTab({
     setTxStage('signing');
 
     try {
+      const withdrawArgs = [
+        activeProof.proofHex,
+        activeProof.root,
+        activeProof.nullifierHash,
+        validRecipient,
+        effectiveRelayer,
+        effectiveFeeWei,
+      ] as const;
+
+      // Estimate gas and clamp strictly below Fusaka EIP-7825 per-tx gas cap (16,777,216)
+      let estimatedGas: bigint | null = null;
+      try {
+        estimatedGas = await wallet.publicClient.estimateContractGas({
+          address: poolState.poolAddress,
+          abi: STARK_POOL_ABI,
+          functionName: 'withdraw',
+          args: withdrawArgs,
+          account: wallet.address,
+        });
+      } catch (estErr) {
+        const estMsg = estErr instanceof Error ? estErr.message : String(estErr);
+        if (
+          /InvalidProof|UnknownRoot|NullifierAlreadySpent|InvalidFee|execution reverted/i.test(
+            estMsg,
+          )
+        ) {
+          throw estErr;
+        }
+        estimatedGas = null;
+      }
+      const gas = computeSafeWithdrawGasLimit(estimatedGas);
+
       const hash = await wallet.walletClient.writeContract({
         address: poolState.poolAddress,
         abi: STARK_POOL_ABI,
         functionName: 'withdraw',
-        args: [
-          activeProof.proofHex,
-          activeProof.root,
-          activeProof.nullifierHash,
-          validRecipient,
-          resolvedRelayer,
-          parsedFeeWei,
-        ],
+        args: withdrawArgs,
+        gas,
         account: wallet.address,
         chain: wallet.walletClient.chain,
       });
@@ -946,13 +1012,17 @@ export function WithdrawTab({
   };
 
   const netPayoutEth = useMemo(() => {
-    if (parsedFeeWei === null) return null;
-    return formatEther(denomWei - parsedFeeWei);
-  }, [parsedFeeWei, denomWei]);
+    if (effectiveFeeWei === null) return null;
+    return formatEther(denomWei - effectiveFeeWei);
+  }, [effectiveFeeWei, denomWei]);
 
   // Self-relay privacy hazard analysis (Audit PRIV-WEB-03)
   const selfRelayHazards = useMemo(() => {
-    if (!wallet.address) return [];
+    if (!wallet.address) {
+      return [
+        'Direct wallet withdrawal (relayer = 0x0, fee = 0) submits from your connected wallet and exposes your broadcaster EOA and RPC IP. Prefer a fresh burner wallet, Raw Export, or a custom relayer in Config.',
+      ];
+    }
     const warnings: string[] = [];
     const lowerWallet = wallet.address.toLowerCase();
     if (wallet.sessionDepositorAddresses.has(lowerWallet)) {
@@ -1006,7 +1076,7 @@ export function WithdrawTab({
     }
     if (!wallet.address) return 'Connect Burner Wallet';
     if (wallet.chainMismatch) return `Switch to ${deployment.shortName}`;
-    return proofResult ? 'Withdraw (Self-Relay)' : 'Prove & Self-Relay';
+    return proofResult ? 'Withdraw Directly' : 'Prove & Withdraw Direct';
   })();
 
   return (
@@ -1087,7 +1157,11 @@ export function WithdrawTab({
           type={showNoteText ? 'text' : 'password'}
           value={noteInput}
           onChange={(e) => setNoteInput(e.target.value)}
-          placeholder="zerocurve-eth-0.1-0x…-0x…"
+          placeholder={
+            deployment.key === 'mainnet'
+              ? 'zerocurve-eth-0.01-0x…-0x…'
+              : 'zerocurve-eth-0.1-0x…-0x…'
+          }
           autoComplete="off"
           spellCheck={false}
           autoCorrect="off"
@@ -1235,6 +1309,25 @@ export function WithdrawTab({
         )}
       </div>
 
+      {/* Direct self-withdrawal notice when no default relayer is configured (e.g. Mainnet) */}
+      {broadcastMode === 'self-relay' && !defaultRelayerUrl && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[4px] border border-[var(--zc-border)] bg-[var(--zc-subtle)] px-3 py-2 font-mono text-[11px] leading-snug text-[var(--zc-muted)]">
+          <span>
+            Direct wallet withdrawal active (relayer = 0x0, fee = 0) — no public{' '}
+            {deployment.shortName} relayer is configured yet.
+          </span>
+          {onOpenSettings && (
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              className="shrink-0 text-[var(--zc-accent-text)] underline decoration-[var(--zc-accent-border)] underline-offset-2 transition hover:text-[var(--zc-accent-text-hover)]"
+            >
+              Set relayer
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Collapsible Relayer / Advanced */}
       <details className="group overflow-hidden rounded-[5px] border border-[var(--zc-border)] bg-[var(--zc-subtle)]">
         <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2.5 font-mono text-[11px] text-[var(--zc-muted)] transition select-none hover:text-[var(--zc-text)]">
@@ -1249,7 +1342,7 @@ export function WithdrawTab({
                 : 'Wallet-less'
               : broadcastMode === 'export'
                 ? 'Raw JSON'
-                : 'Self-Relay'}{' '}
+                : 'Self-Relay (0x0)'}{' '}
             · {selectedProfile.logBlowup}/{selectedProfile.friRounds}/{selectedProfile.friQueries}/
             {selectedProfile.friPowBits}
           </span>
@@ -1306,7 +1399,11 @@ export function WithdrawTab({
                       setRelayerQuoteNote(null);
                       setRelayerLatestRoot(null);
                     }}
-                    placeholder="https://relay-sepolia.zerocurve.org"
+                    placeholder={
+                      deployment.chainId === 11155111
+                        ? 'https://relay-sepolia.zerocurve.org'
+                        : 'https://your-relayer.example.org'
+                    }
                     autoComplete="off"
                     spellCheck={false}
                     autoCorrect="off"
@@ -1458,25 +1555,11 @@ export function WithdrawTab({
           )}
 
           {broadcastMode === 'self-relay' && (
-            <div className="space-y-2 rounded-[4px] border border-[var(--zc-danger-border)] bg-[var(--zc-danger-bg)] p-2.5 text-[11px] text-[var(--zc-danger-text)]">
-              <div className="font-mono text-[10px] font-medium uppercase tracking-wider">
-                Self-Relay Privacy Warning
-              </div>
-              <ul className="list-disc space-y-1 pl-4 leading-snug text-[var(--zc-danger-muted)]">
-                {selfRelayHazards.map((w, idx) => (
-                  <li key={idx}>{w}</li>
-                ))}
-              </ul>
-              <label className="flex cursor-pointer items-start gap-2 pt-1 text-[var(--zc-text)] select-none">
-                <input
-                  type="checkbox"
-                  checked={selfRelayRiskAccepted}
-                  onChange={(e) => setSelfRelayRiskAccepted(e.target.checked)}
-                  className="mt-0.5 h-3.5 w-3.5 rounded-[2px] accent-[var(--zc-danger-text)]"
-                />
-                <span>I accept the wallet/IP linkage risk of self-relaying.</span>
-              </label>
-            </div>
+            <p className="font-mono text-[11px] leading-relaxed text-[var(--zc-muted)]">
+              Direct wallet broadcast sets <code className="text-[var(--zc-text)]">relayer = 0x0</code>{' '}
+              and <code className="text-[var(--zc-text)]">fee = 0</code>. Gas limit is clamped below
+              the 16,777,216 EIP-7825 L1 cap.
+            </p>
           )}
 
           {!relayerFeeValid && (
@@ -1498,7 +1581,7 @@ export function WithdrawTab({
             </div>
           )}
 
-          {parsedFeeWei !== null && relayerFeeValid && parsedFeeWei > denomWei / 10n && (
+          {effectiveFeeWei !== null && relayerFeeValid && effectiveFeeWei > denomWei / 10n && (
             <p className="font-mono text-[11px] text-[var(--zc-warn-text)]">
               High fee warning: relayer fee exceeds 10% of the pool denomination.
             </p>
@@ -1594,6 +1677,29 @@ export function WithdrawTab({
           )}
         </div>
       </details>
+
+      {/* Self-Relay privacy warning & explicit risk acknowledgment (always visible in Self-Relay mode) */}
+      {broadcastMode === 'self-relay' && (
+        <div className="space-y-2 rounded-[4px] border border-[var(--zc-danger-border)] bg-[var(--zc-danger-bg)] p-2.5 text-[11px] text-[var(--zc-danger-text)]">
+          <div className="font-mono text-[10px] font-medium uppercase tracking-wider">
+            Self-Relay Privacy Warning
+          </div>
+          <ul className="list-disc space-y-1 pl-4 leading-snug text-[var(--zc-danger-muted)]">
+            {selfRelayHazards.map((w, idx) => (
+              <li key={idx}>{w}</li>
+            ))}
+          </ul>
+          <label className="flex cursor-pointer items-start gap-2 pt-1 text-[var(--zc-text)] select-none">
+            <input
+              type="checkbox"
+              checked={selfRelayRiskAccepted}
+              onChange={(e) => setSelfRelayRiskAccepted(e.target.checked)}
+              className="mt-0.5 h-3.5 w-3.5 rounded-[2px] accent-[var(--zc-danger-text)]"
+            />
+            <span>I accept the wallet/IP linkage risk of self-relaying.</span>
+          </label>
+        </div>
+      )}
 
       {/* Web Worker Proving Progress Bar */}
       {(proving || proofResult || !wasmStatus?.bundled) && (

@@ -40,6 +40,7 @@ SITE_DOC_MAP: Dict[str, str] = {
     "docs/TESTNET_DEPLOY_PLAN.md": "roadmap.html#part-sepolia",
     "docs/assets/zerocurve-vs-tornado-security.png": "zerocurve-vs-tornado-security.png",
     "docs/assets/zerocurve-curve-free-stack.png": "zerocurve-curve-free-stack.png",
+    "docs/audits/MAINNET_LIVE_VERIFICATION.md": "audits/mainnet-live.html",
     "docs/audits/PRE_HONEYPOT_REDTEAM_GEMINI4.md": "audits/pre-honeypot-redteam-gemini4.html",
     "docs/audits/PRE_HONEYPOT_REDTEAM_OPUS.md": "audits/pre-honeypot-redteam-opus.html",
     "docs/audits/PRE_HONEYPOT_REDTEAM_OUTSIDE_BOX.md": "audits/pre-honeypot-redteam-outside-box.html",
@@ -901,116 +902,171 @@ def render_doc_page(
 def build_index_html() -> str:
     body = f"""    <section class="home-hero">
       <div class="container">
-        <h1>ZeroCurve</h1>
-        <p class="home-lead">
-          A fork of Tornado Cash with no elliptic curves. Built as an emergency response to the December 2026 BN254 security warning and accelerating AI-assisted attacks on elliptic-curve cryptography. Same immutable ETH pools and deposit-note privacy, verified on Ethereum L1 with hash-based zero-knowledge proofs.
-        </p>
-        <div class="action-row">
-          <a class="btn btn-primary" href="{APP_URL}" target="_blank" rel="noopener noreferrer">Open Alpha App →</a>
-          <a class="btn" href="litepaper.html">Litepaper</a>
-          <a class="action-link" href="paper.html">Whitepaper</a>
-          <a class="action-link" href="challenge.html">1 ETH Challenge</a>
+        <div class="hero-grid">
+          <div class="hero-main">
+            <h1>ZeroCurve</h1>
+            <p class="home-lead">
+              A fork of Tornado Cash with no elliptic curves. Built as an emergency response to the December 2026 BN254 security warning and accelerating AI-assisted attacks on elliptic-curve cryptography. Same immutable ETH pools and deposit-note privacy, verified on Ethereum L1 with hash-based zero-knowledge proofs.
+            </p>
+            <div class="action-row">
+              <a class="btn btn-primary" href="{APP_URL}" target="_blank" rel="noopener noreferrer">Launch App →</a>
+              <a class="btn" href="litepaper.html">Litepaper</a>
+              <a class="action-link" href="paper.html">Whitepaper</a>
+              <a class="action-link" href="challenge.html">1 ETH Challenge</a>
+            </div>
+          </div>
+
+          <aside class="status-card" aria-label="Protocol Status">
+            <div class="status-card-header">
+              <span>Protocol Status</span>
+              <span class="status-card-badge">v0.2 · Mainnet Beta</span>
+            </div>
+            <dl class="status-list">
+              <div class="status-row">
+                <dt>Proof system</dt>
+                <dd>Curve-free Ext6 STARK (KoalaBear)</dd>
+              </div>
+              <div class="status-row">
+                <dt>Mainnet verifier</dt>
+                <dd><a href="https://etherscan.io/address/0xB0838abB6375157F1fbbB51283518779D2f340a3" target="_blank" rel="noopener noreferrer">0xB083…40a3</a> · <a href="https://repo.sourcify.dev/1/0xB0838abB6375157F1fbbB51283518779D2f340a3" target="_blank" rel="noopener noreferrer">Sourcify exact_match</a></dd>
+              </div>
+              <div class="status-row">
+                <dt>Mainnet 0.01 ETH</dt>
+                <dd>Beta Live · 11.1M gas verified</dd>
+              </div>
+              <div class="status-row">
+                <dt>Pre-honeypot</dt>
+                <dd>Red-Team 3/3 GO (0C/0H/0M)</dd>
+              </div>
+              <div class="status-row">
+                <dt>Live adversarial</dt>
+                <dd>14/14 PASS (chainId = 1)</dd>
+              </div>
+            </dl>
+            <div class="status-card-footer">
+              <a href="audits/mainnet-live.html">Live Verification →</a>
+              <a href="challenge.html">1 ETH Challenge →</a>
+            </div>
+          </aside>
         </div>
       </div>
     </section>
 
     <section class="home-section">
       <div class="container">
-        <span class="section-kicker">01 · Protocol</span>
-        <h2>How it works</h2>
-        <ol class="steps-list">
-          <li><span>Deposit a fixed amount of ETH (<code>0.01</code>, <code>0.1</code>, <code>1</code>, <code>10</code>, or <code>100 ETH</code>) and save your private note.</span></li>
-          <li><span>Wait for other deposits to enter the pool.</span></li>
-          <li><span>Generate a proof locally in your browser or CLI and withdraw to a fresh address—directly or through a relayer.</span></li>
-        </ol>
-      </div>
-    </section>
-
-    <section class="home-section">
-      <div class="container">
-        <span class="section-kicker">02 · Rationale</span>
-        <h2>Why curve-free matters</h2>
-        <p>
-          Tornado Cash's contracts are immutable and cannot be upgraded. They depend on BN254—the subject of the December 6, 2026 Ethereum Foundation BN254 security advisory following warnings on accelerating AI-assisted classical elliptic-curve cryptanalysis—and Baby Jubjub Pedersen commitments, which <a href="https://ethresear.ch/t/26329" target="_blank" rel="noopener noreferrer">ethresear.ch/t/26329</a> analyzes as suffering roughly 7× retroactive anonymity shrinkage under discrete-log (quantum) adversaries.
-        </p>
-        <p>
-          ZeroCurve removes elliptic curves from every layer—commitments, Merkle tree, nullifiers, and on-chain proofs—relying only on hash functions (Poseidon2 + Keccak-256) and a raw L1 STARK verifier with no trusted setup and no admin keys.
-        </p>
-      </div>
-    </section>
-
-    <section class="home-section">
-      <div class="container">
-        <span class="section-kicker">03 · Architecture</span>
-        <h2>Comparison vs. Classic Tornado Cash</h2>
-        <div class="table-wrap">
-          <table class="compare-table">
-            <thead>
-              <tr>
-                <th>Property</th>
-                <th>Classic Tornado Cash</th>
-                <th class="zc-head">ZeroCurve</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>Proof system</td>
-                <td>Groth16 SNARK (BN254)</td>
-                <td class="zc-col">Native L1 ZK-STARK (DEEP-ALI + FRI, no SNARK wrapper)</td>
-              </tr>
-              <tr>
-                <td>Elliptic curves</td>
-                <td>BN254 + Baby Jubjub</td>
-                <td class="zc-col">None (KoalaBear, 𝔽<sub>p⁶</sub>, Poseidon2, Keccak-256)</td>
-              </tr>
-              <tr>
-                <td>Trusted setup</td>
-                <td>Multi-party ceremony</td>
-                <td class="zc-col">None (transparent)</td>
-              </tr>
-              <tr>
-                <td>Post-quantum</td>
-                <td>Broken by Shor's algorithm</td>
-                <td class="zc-col">Curve-free, immune to Shor (101.87b classical proven BCIKS20 on 𝔽<sub>p⁶</sub>; ~51b proven PQ in QROM; 173.55b conj.; ~2<sup>124</sup> cl. / ~2<sup>83</sup> q. BHT 248-bit Poseidon2 digests)</td>
-              </tr>
-              <tr>
-                <td>Proof size</td>
-                <td>256 B</td>
-                <td class="zc-col">124,124 B (~124.5 KiB RLP tx, +6,548 B under 128 KiB L1 P2P cap)</td>
-              </tr>
-              <tr>
-                <td>L1 withdraw gas</td>
-                <td>~300K gas</td>
-                <td class="zc-col">11.18M Foundry exec / ~13.19M Prague L1 tx gas (witness-independent)</td>
-              </tr>
-              <tr>
-                <td>Merkle tree</td>
-                <td>MiMC depth-20, 30-root history</td>
-                <td class="zc-col">Poseidon2 depth-20, 100-root history, pull-payment fallback, chain &amp; pool bound</td>
-              </tr>
-              <tr>
-                <td>Client privacy</td>
-                <td>Local proving + relayer</td>
-                <td class="zc-col">Static UI, bulk log sync, zero-log HTTP/.onion relayer (&lt; 2 ms WASM pre-check)</td>
-              </tr>
-              <tr>
-                <td>Governance / keys</td>
-                <td>Immutable (no admin keys)</td>
-                <td class="zc-col">Immutable (no admin, pause, or upgrade keys)</td>
-              </tr>
-            </tbody>
-          </table>
+        <div class="section-grid">
+          <div class="section-label">
+            <span class="section-kicker">01 · Protocol</span>
+            <h2>How it works</h2>
+          </div>
+          <div class="section-body">
+            <ol class="steps-list">
+              <li><span>Deposit a fixed amount of ETH (<code>0.01 ETH</code> live in Mainnet Experimental Beta; <code>0.01</code>–<code>100 ETH</code> live on Sepolia) and save your private note.</span></li>
+              <li><span>Wait for other deposits to enter the pool.</span></li>
+              <li><span>Generate a proof locally in your browser or CLI and withdraw to a fresh address—directly on Mainnet Beta, or directly / via relayer on Sepolia.</span></li>
+            </ol>
+          </div>
         </div>
-        <div class="compare-infographic-bar">
-          <div class="compare-infographic-copy">
-            <p class="compare-infographic-title">Security Comparison Infographic &amp; External Auditor Delta Map</p>
+      </div>
+    </section>
+
+    <section class="home-section">
+      <div class="container">
+        <div class="section-grid">
+          <div class="section-label">
+            <span class="section-kicker">02 · Rationale</span>
+            <h2>Why curve-free matters</h2>
+          </div>
+          <div class="section-body">
             <p>
-              Inspect the full-resolution architectural security comparison PNG (ZeroCurve <code>v0.2</code> vs. Classic Tornado Cash) and the GREEN/AMBER/RED audit-budget map separating inherited pool invariants from 100% novel STARK, 𝔽<sub>p⁶</sub>, Poseidon2, and Yul surfaces.
+              Tornado Cash's contracts are immutable and cannot be upgraded. They depend on BN254—the subject of the December 6, 2026 Ethereum Foundation BN254 security advisory following warnings on accelerating AI-assisted classical elliptic-curve cryptanalysis—and Baby Jubjub Pedersen commitments, which <a href="https://ethresear.ch/t/26329" target="_blank" rel="noopener noreferrer">ethresear.ch/t/26329</a> analyzes as suffering roughly 7× retroactive anonymity shrinkage under discrete-log (quantum) adversaries.
+            </p>
+            <p>
+              ZeroCurve removes elliptic curves from every layer—commitments, Merkle tree, nullifiers, and on-chain proofs—relying only on hash functions (Poseidon2 + Keccak-256) and a raw L1 STARK verifier with no trusted setup and no admin keys.
             </p>
           </div>
-          <div class="infographic-actions">
-            <a class="btn btn-primary" href="zerocurve-vs-tornado-security.png" target="_blank" rel="noopener noreferrer">Open Security Infographic (PNG) ↗</a>
-            <a class="btn" href="audits/tornado-cash-audit-delta.html">Audit Delta Map →</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="home-section">
+      <div class="container">
+        <div class="section-grid">
+          <div class="section-label">
+            <span class="section-kicker">03 · Architecture</span>
+            <h2>Comparison vs. Classic Tornado Cash</h2>
+          </div>
+          <div class="section-body">
+            <div class="table-wrap">
+              <table class="compare-table">
+                <thead>
+                  <tr>
+                    <th>Property</th>
+                    <th>Classic Tornado Cash</th>
+                    <th class="zc-head">ZeroCurve</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Proof system</td>
+                    <td>Groth16 SNARK (BN254)</td>
+                    <td class="zc-col">Native L1 ZK-STARK (DEEP-ALI + FRI, no SNARK wrapper)</td>
+                  </tr>
+                  <tr>
+                    <td>Elliptic curves</td>
+                    <td>BN254 + Baby Jubjub</td>
+                    <td class="zc-col">None (KoalaBear, 𝔽<sub>p⁶</sub>, Poseidon2, Keccak-256)</td>
+                  </tr>
+                  <tr>
+                    <td>Trusted setup</td>
+                    <td>Multi-party ceremony</td>
+                    <td class="zc-col">None (transparent)</td>
+                  </tr>
+                  <tr>
+                    <td>Post-quantum</td>
+                    <td>Broken by Shor's algorithm</td>
+                    <td class="zc-col">Curve-free, immune to Shor (101.87b classical proven BCIKS20 on 𝔽<sub>p⁶</sub>; ~51b proven PQ in QROM; 173.55b conj.; ~2<sup>124</sup> cl. / ~2<sup>83</sup> q. BHT 248-bit Poseidon2 digests)</td>
+                  </tr>
+                  <tr>
+                    <td>Proof size</td>
+                    <td>256 B</td>
+                    <td class="zc-col">124,124 B (124,471 B live Mainnet RLP tx, 6,601 B under 128 KiB L1 P2P cap)</td>
+                  </tr>
+                  <tr>
+                    <td>L1 withdraw gas</td>
+                    <td>~300K gas</td>
+                    <td class="zc-col">11.10M gas verified live on Mainnet (33.8% under EIP-7825 16.77M cap; witness-independent)</td>
+                  </tr>
+                  <tr>
+                    <td>Merkle tree</td>
+                    <td>MiMC depth-20, 30-root history</td>
+                    <td class="zc-col">Poseidon2 depth-20, 100-root history, pull-payment fallback, chain &amp; pool bound</td>
+                  </tr>
+                  <tr>
+                    <td>Client privacy</td>
+                    <td>Local proving + relayer</td>
+                    <td class="zc-col">Static UI, bulk log sync, zero-log HTTP/.onion relayer (&lt; 2 ms WASM pre-check)</td>
+                  </tr>
+                  <tr>
+                    <td>Governance / keys</td>
+                    <td>Immutable (no admin keys)</td>
+                    <td class="zc-col">Immutable (no admin, pause, or upgrade keys)</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="compare-infographic-bar">
+              <div class="compare-infographic-copy">
+                <p class="compare-infographic-title">Security Comparison Infographic &amp; External Auditor Delta Map</p>
+                <p>
+                  Inspect the full-resolution architectural security comparison PNG (ZeroCurve <code>v0.2</code> vs. Classic Tornado Cash) and the GREEN/AMBER/RED audit-budget map separating inherited pool invariants from 100% novel STARK, 𝔽<sub>p⁶</sub>, Poseidon2, and Yul surfaces.
+                </p>
+              </div>
+              <div class="infographic-actions">
+                <a class="btn btn-primary" href="zerocurve-vs-tornado-security.png" target="_blank" rel="noopener noreferrer">Open Security Infographic (PNG) ↗</a>
+                <a class="btn" href="audits/tornado-cash-audit-delta.html">Audit Delta Map →</a>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -1018,33 +1074,43 @@ def build_index_html() -> str:
 
     <section class="home-section">
       <div class="container">
-        <span class="section-kicker">04 · Documentation &amp; Verification</span>
-        <h2>Live on Sepolia &amp; read more</h2>
-        <ul class="read-more-list">
-          <li>
-            <span class="read-more-title"><a href="litepaper.html">Litepaper</a></span>
-            3-minute plain-English overview.
-          </li>
-          <li>
-            <span class="read-more-title"><a href="paper.html">Whitepaper</a> <span class="read-more-sep">&amp;</span> <a href="spec.html">Spec</a></span>
-            Full cryptography and L1 verifier details.
-          </li>
-          <li>
-            <span class="read-more-title"><a href="challenge.html">1 ETH Mainnet Soundness Challenge</a> <span class="read-more-sep">·</span> <span class="tag tag-ok">3/3 GO Pre-Honeypot</span></span>
-            Unaudited soundness honeypot only (do not deposit user funds). Forge a <code>124,124 B</code> KoalaBear <code>Ext6</code> (<code>5/7/33/20</code>) withdrawal proof or drain the single <code>1 ETH</code> deposit and keep it. Mainnet user pools remain locked until independent external human audits complete.
-          </li>
-          <li>
-            <span class="read-more-title"><a href="audits.html">Security Audits</a> <span class="read-more-sep">&amp;</span> <a href="audits/sepolia-live.html">Live Sepolia v0.2 Contracts</a></span>
-            Unanimous <strong>3/3 GO (0 Critical / 0 High / 0 Medium)</strong> Pre-Honeypot hostile red-team audits, all prior audit reports, fuzzing results, and verified <code>v0.2</code> (<code>Ext6</code> <code>5/7/33/20</code>) Sepolia addresses (6/6 Sourcify <code>exact_match</code>, blocks <code>12289788</code>–<code>12289795</code>): Verifier <code>0x4fb874ad87106da26A9504bE0fF2408744357623</code> · <code>0.01 ETH</code> <code>0x6e1E85704Aea9c11ef6A9a7F908aF12fC7835587</code> · <code>0.1 ETH</code> <code>0x7373FA9630f67d56C45663dA8db31cC9c008A6cb</code> · <code>1 ETH</code> <code>0x1C11793231E6B2d25F51087c07dBbd1c62b57663</code> · <code>10 ETH</code> <code>0x73AdC5e46839A91EE8D28d64d3DE91D421e64475</code> · <code>100 ETH</code> <code>0x1C99098c7de2E7d9fDCf0B8BB65f18Afe43B7918</code>.
-          </li>
-          <li>
-            <span class="read-more-title"><a href="community.html">Community</a><span class="read-more-sep">,</span> <a href="{DOCS_URL}" target="_blank" rel="noopener noreferrer">Docs</a> <span class="read-more-sep">&amp;</span> <a href="{GITHUB_URL}" target="_blank" rel="noopener noreferrer">Source</a></span>
-            <code>#zerocurve:matrix.org</code>, <a href="{X_URL}" target="_blank" rel="noopener noreferrer">X (@zer0curve)</a>, GitHub Discussions, and source code.
-          </li>
-        </ul>
-        <p class="sepolia-note">
-          Currently live on Ethereum Sepolia testnet while independent external audits are underway.
-        </p>
+        <div class="section-grid">
+          <div class="section-label">
+            <span class="section-kicker">04 · Documentation &amp; Verification</span>
+            <h2>Live on Mainnet Beta &amp; Sepolia</h2>
+          </div>
+          <div class="section-body">
+            <ul class="read-more-list">
+              <li>
+                <span class="read-more-title"><a href="litepaper.html">Litepaper</a></span>
+                3-minute plain-English overview.
+              </li>
+              <li>
+                <span class="read-more-title"><a href="paper.html">Whitepaper</a> <span class="read-more-sep">&amp;</span> <a href="spec.html">Spec</a></span>
+                Full cryptography and L1 verifier details.
+              </li>
+              <li>
+                <span class="read-more-title"><a href="audits/mainnet-live.html">Live Ethereum Mainnet Verification</a> <span class="read-more-sep">·</span> <span class="tag tag-ok">0.01 ETH Beta Live</span></span>
+                Canonical <code>StarkVerifier</code> <code>0xB0838abB6375157F1fbbB51283518779D2f340a3</code> and <code>0.01 ETH</code> pool <code>0x3AbDA7E930d434FF1744805186EDd09639c4aeB8</code> (2/2 Sourcify <code>exact_match</code>), live <code>124,124 B</code> withdrawal (<code>11,104,526 gas</code>, <code>124,471 B</code> RLP), and <strong>14/14</strong> live adversarial checks passed. Live in Experimental Beta on <a href="{APP_URL}" target="_blank" rel="noopener noreferrer">app.zerocurve.org</a> with direct self-withdrawal.
+              </li>
+              <li>
+                <span class="read-more-title"><a href="challenge.html">1 ETH Mainnet Soundness Challenge</a> <span class="read-more-sep">·</span> <span class="tag tag-ok">3/3 GO Pre-Honeypot</span></span>
+                Unaudited soundness honeypot backed by canonical Mainnet <code>StarkVerifier</code> <code>0xB0838abB6375157F1fbbB51283518779D2f340a3</code> (<code>1 ETH</code> pool deploying next). Forge a <code>124,124 B</code> KoalaBear <code>Ext6</code> (<code>5/7/33/20</code>) withdrawal proof or drain the single <code>1 ETH</code> deposit and keep it.
+              </li>
+              <li>
+                <span class="read-more-title"><a href="audits.html">Security Audits</a> <span class="read-more-sep">&amp;</span> <a href="audits/sepolia-live.html">Live Sepolia v0.2 Contracts</a></span>
+                Unanimous <strong>3/3 GO (0 Critical / 0 High / 0 Medium)</strong> Pre-Honeypot hostile red-team audits, all prior audit reports, fuzzing results, and verified <code>v0.2</code> (<code>Ext6</code> <code>5/7/33/20</code>) Sepolia addresses (6/6 Sourcify <code>exact_match</code>, blocks <code>12289788</code>–<code>12289795</code>): Verifier <code>0x4fb874ad87106da26A9504bE0fF2408744357623</code> · <code>0.01 ETH</code> <code>0x6e1E85704Aea9c11ef6A9a7F908aF12fC7835587</code> · <code>0.1 ETH</code> <code>0x7373FA9630f67d56C45663dA8db31cC9c008A6cb</code> · <code>1 ETH</code> <code>0x1C11793231E6B2d25F51087c07dBbd1c62b57663</code> · <code>10 ETH</code> <code>0x73AdC5e46839A91EE8D28d64d3DE91D421e64475</code> · <code>100 ETH</code> <code>0x1C99098c7de2E7d9fDCf0B8BB65f18Afe43B7918</code>.
+              </li>
+              <li>
+                <span class="read-more-title"><a href="community.html">Community</a><span class="read-more-sep">,</span> <a href="{DOCS_URL}" target="_blank" rel="noopener noreferrer">Docs</a> <span class="read-more-sep">&amp;</span> <a href="{GITHUB_URL}" target="_blank" rel="noopener noreferrer">Source</a></span>
+                <code>#zerocurve:matrix.org</code>, <a href="{X_URL}" target="_blank" rel="noopener noreferrer">X (@zer0curve)</a>, GitHub Discussions, and source code.
+              </li>
+            </ul>
+            <p class="sepolia-note">
+              The <code>0.01 ETH</code> pool is live in Experimental Beta on Ethereum Mainnet (<a href="{APP_URL}" target="_blank" rel="noopener noreferrer">app.zerocurve.org</a>, direct self-withdrawal); larger Mainnet denominations (<code>0.1</code>–<code>100 ETH</code>) and a public Mainnet relayer remain pending independent external human audits and private-RPC deployment. Full 5-denomination testing + zero-log relayer are live on Ethereum Sepolia.
+            </p>
+          </div>
+        </div>
       </div>
     </section>"""
 
@@ -1065,12 +1131,14 @@ def build_audits_hub_html() -> str:
         <h1>Security Audits &amp; Red-Team Reports</h1>
         <div class="doc-meta-row">
           <span>Release: v0.2 (Ext6 5/7/33/20, 101.87b Proven BCIKS20)</span>
+          <span>Live Mainnet 0.01 ETH: Experimental Beta Live (14/14 Adversarial PASS)</span>
           <span>Pre-Honeypot Red-Team: 3/3 GO (0 Crit / 0 High / 0 Med)</span>
           <span>Deep Fuzz &amp; Invariants: 42,500+ runs (0 bugs)</span>
-          <span>Scope: Pre-External-Audit (User Pools Locked)</span>
+          <span>External Audits: Pending (Larger Pools &amp; Relayer Gated)</span>
         </div>
         <div class="canary-actions">
-          <a class="btn btn-primary" href="challenge.html">1 ETH Mainnet Soundness Challenge →</a>
+          <a class="btn btn-primary" href="audits/mainnet-live.html">Live Mainnet Verification →</a>
+          <a class="btn" href="challenge.html">1 ETH Mainnet Soundness Challenge</a>
           <a class="btn" href="audits/tornado-cash-audit-delta.html">Tornado Cash Audit Delta</a>
           <a class="btn" href="#pre-honeypot-reports">Pre-Honeypot 3/3 GO Reports ↓</a>
         </div>
@@ -1084,8 +1152,12 @@ def build_audits_hub_html() -> str:
           <table class="spec-table">
             <tbody>
               <tr>
+                <td>Live Ethereum Mainnet Verification (v0.2 <code>f55e83b</code>)</td>
+                <td class="break-all"><span class="tag tag-ok">Live Mainnet Verified</span> · First real-ETH end-to-end Mainnet (<code>chainId = 1</code>) deployment &amp; <code>0.01 ETH</code> verification completed (<code>2026-12-08</code> UTC). Canonical <code>StarkVerifier</code> <a href="https://etherscan.io/address/0xB0838abB6375157F1fbbB51283518779D2f340a3" target="_blank" rel="noopener noreferrer"><code>0xB0838abB6375157F1fbbB51283518779D2f340a3</code> ↗</a> &amp; <code>0.01 ETH</code> <code>StarkPool</code> <a href="https://etherscan.io/address/0x3AbDA7E930d434FF1744805186EDd09639c4aeB8" target="_blank" rel="noopener noreferrer"><code>0x3AbDA7E930d434FF1744805186EDd09639c4aeB8</code> ↗</a> are <strong>2 / 2 Sourcify <code>exact_match</code></strong>; live <code>124,124 B</code> Ext6 ZK-STARK withdrawal (<a href="https://etherscan.io/tx/0x3b70d8b9a8dfb444e1dc091377da2908a64dd8dcd4edc3edbc362c09446b0b17" target="_blank" rel="noopener noreferrer"><code>0x3b70d8b9...6b0b17</code> ↗</a>, <code>124,471 B</code> RLP, <code>11,104,526 gas</code>) propagated over the public Mainnet P2P mempool &amp; settled in Block <code>26588704</code>; <strong>14 / 14</strong> live Mainnet adversarial tests passed. The <code>0.01 ETH</code> pool is live in Experimental Beta on <code>app.zerocurve.org</code> with direct self-withdrawal, while larger denominations (<code>0.1 / 1 / 10 / 100 ETH</code>) and a public Mainnet relayer remain pending external human audits and private-RPC deployment. <a href="audits/mainnet-live.html">Read full Mainnet ledger →</a></td>
+              </tr>
+              <tr>
                 <td>Pre-Honeypot Hostile Red-Team (v0.2 <code>759b91c</code>)</td>
-                <td><span class="tag tag-ok">Unanimous 3/3 GO</span> · <strong>0 Critical / 0 High / 0 Medium</strong> across all three independent hostile red-team engagements (<a href="audits/pre-honeypot-redteam-gemini4.html">Red-Teamer A · Gemini 4 Neon High</a>, <a href="audits/pre-honeypot-redteam-opus.html">Red-Teamer B · Opus</a>, and <a href="audits/pre-honeypot-redteam-outside-box.html">Outside-the-Box Chaos &amp; Mainnet Prague</a>). Clears ZeroCurve v0.2 for the unaudited <a href="challenge.html">1 ETH Mainnet Soundness Challenge</a> while user pools remain locked pending independent external human audits.</td>
+                <td><span class="tag tag-ok">Unanimous 3/3 GO</span> · <strong>0 Critical / 0 High / 0 Medium</strong> across all three independent hostile red-team engagements (<a href="audits/pre-honeypot-redteam-gemini4.html">Red-Teamer A · Gemini 4 Neon High</a>, <a href="audits/pre-honeypot-redteam-opus.html">Red-Teamer B · Opus</a>, and <a href="audits/pre-honeypot-redteam-outside-box.html">Outside-the-Box Chaos &amp; Mainnet Prague</a>). Clears ZeroCurve v0.2 for the unaudited <a href="challenge.html">1 ETH Mainnet Soundness Challenge</a> and the <code>0.01 ETH</code> Mainnet Experimental Beta pool while larger denominations remain gated pending independent external human audits.</td>
               </tr>
               <tr>
                 <td>ZeroCurve v0.2 Hardening</td>
@@ -1109,7 +1181,7 @@ def build_audits_hub_html() -> str:
               </tr>
               <tr>
                 <td>External Human Audits</td>
-                <td>0 completed (mandatory before any Ethereum mainnet deployment)</td>
+                <td>0 completed (mandatory before deploying larger <code>0.1</code>–<code>100 ETH</code> Mainnet denominations and public Mainnet relayers; only the <code>0.01 ETH</code> pool is live in Experimental Beta with direct self-withdrawal)</td>
               </tr>
             </tbody>
           </table>
@@ -1159,6 +1231,13 @@ def build_audits_hub_html() -> str:
               </tr>
             </thead>
             <tbody>
+              <tr>
+                <td><strong>Live Ethereum Mainnet Verification (<code>v0.2</code> <code>Ext6</code> <code>5/7/33/20</code>)</strong><br><code>MAINNET_LIVE_VERIFICATION.md</code></td>
+                <td>First live Ethereum Mainnet (<code>chainId = 1</code>, commit <code>f55e83b</code>) real-ETH end-to-end deployment &amp; <code>0.01 ETH</code> smoke test: canonical <code>StarkVerifier</code> <code>0xB0838abB6375157F1fbbB51283518779D2f340a3</code> + smoke-test <code>StarkPool</code> <code>0x3AbDA7E930d434FF1744805186EDd09639c4aeB8</code> (2/2 Sourcify <code>exact_match</code>), 15/15 immutables verified, exact Poseidon2 root parity, live <code>124,124 B</code> withdrawal (<code>124,471 B</code> RLP, <code>11,104,526 gas</code>, Block <code>26588704</code>), and 14/14 live Mainnet adversarial tests.</td>
+                <td><strong>14 / 14 Adversarial PASS</strong> · 2/2 Sourcify <code>exact_match</code></td>
+                <td><span class="tag tag-ok">Live Mainnet Verified</span></td>
+                <td><a href="audits/mainnet-live.html">Read →</a></td>
+              </tr>
               <tr>
                 <td><strong>Pre-Honeypot Hostile Black-Hat Forgery Audit (Red-Teamer A · Gemini 4 Neon High)</strong><br><code>PRE_HONEYPOT_REDTEAM_GEMINI4.md</code></td>
                 <td>Exhaustive <code>1,024 × 27 × 186</code> AIR constraint audit, 27,648-cell trace sensitivity map (<code>0</code> unexpected unconstrained cells), 988-attack mutated-witness forgery fuzzer, Laurent <code>1/X</code> pole check, all 37 <code>memory-safe</code> Yul blocks, and 14,736-injection non-canonical <code>&lt; p</code> calldata fuzzer on v0.2 (<code>759b91c</code>).</td>
@@ -1297,9 +1376,9 @@ def build_audits_hub_html() -> str:
         </div>
 
         <div class="note-box">
-          <h3>Mandatory Pre-Mainnet Security Gates</h3>
+          <h3>Mandatory Full-Scale Mainnet Security Gates</h3>
           <p>
-            ZeroCurve <strong>v0.2</strong> (<code>Ext6</code> <code>5/7/33/20</code>) closes the 𝔽<sub>p⁶</sub> strict proven soundness upgrade (<strong>101.87b classical proven BCIKS20</strong> / <strong>~51b proven PQ in QROM</strong> [Chiesa–Manohar–Spooner TCC 2019; 92.23b reflects PoW-halving only] / <strong>173.55b conjectured</strong>; zero elliptic curves, immune to Shor; ~2<sup>124</sup> classical / ~2<sup>83</sup> quantum BHT 248-bit Poseidon2 digests; <code>124,124 B</code> proof), <code>OPUS-01</code> pull-payment payouts, <code>ROOT_HISTORY_SIZE = 100</code>, pole-free DEEP-ALI, 8-const config binding, relayer local WASM pre-checks, and automated Layer-3 joint ZK rank verification. Before any Ethereum Mainnet deployment or real ETH deposits, ZeroCurve still requires: (1) minimum two independent external human cryptography &amp; Solidity audits, (2) code-enforced revert-protected private block-builder submission on Mainnet (<code>OPUS2-03</code>), and (3) reproducible builds (<code>B-11</code>), decentralized relayers &amp; public bug bounty. See <a href="threat-model.html">Threat Model</a> and <a href="roadmap.html">Roadmap</a>.
+            ZeroCurve <strong>v0.2</strong> (<code>Ext6</code> <code>5/7/33/20</code>) closes the 𝔽<sub>p⁶</sub> strict proven soundness upgrade (<strong>101.87b classical proven BCIKS20</strong> / <strong>~51b proven PQ in QROM</strong> [Chiesa–Manohar–Spooner TCC 2019; 92.23b reflects PoW-halving only] / <strong>173.55b conjectured</strong>; zero elliptic curves, immune to Shor; ~2<sup>124</sup> classical / ~2<sup>83</sup> quantum BHT 248-bit Poseidon2 digests; <code>124,124 B</code> proof), <code>OPUS-01</code> pull-payment payouts, <code>ROOT_HISTORY_SIZE = 100</code>, pole-free DEEP-ALI, 8-const config binding, relayer local WASM pre-checks, and automated Layer-3 joint ZK rank verification. While the <code>0.01 ETH</code> pool (<code>0x3AbDA7E930d434FF1744805186EDd09639c4aeB8</code>) is live in Experimental Beta on <code>app.zerocurve.org</code> with direct self-withdrawal, deploying larger Mainnet denominations (<code>0.1 / 1 / 10 / 100 ETH</code>) and a public Mainnet relayer still requires: (1) minimum two independent external human cryptography &amp; Solidity audits, (2) private-RPC &amp; revert-protected private block-builder Mainnet relayer deployment (<code>OPUS2-03</code>), and (3) decentralized relayers &amp; public bug bounty. See <a href="threat-model.html">Threat Model</a> and <a href="roadmap.html">Roadmap</a>.
           </p>
         </div>
       </div>
@@ -1576,6 +1655,10 @@ def build_community_html() -> str:
                 <span class="dir-meta">1 ETH Mainnet Soundness Challenge (Unaudited Honeypot)</span>
               </li>
               <li>
+                <a href="audits/mainnet-live.html">mainnet-live.html</a>
+                <span class="dir-meta">Live Mainnet v0.2 Verification (Canonical StarkVerifier LIVE · 14/14 PASS)</span>
+              </li>
+              <li>
                 <a href="audits/pre-honeypot-redteam-gemini4.html">pre-honeypot-redteam-gemini4.html</a>
                 <span class="dir-meta">Pre-Honeypot Hostile Red-Team A — Gemini 4 Neon (GO · 0C/0H/0M)</span>
               </li>
@@ -1693,12 +1776,14 @@ def build_challenge_html() -> str:
         <h1>ZeroCurve v0.2 — 1 ETH Mainnet Soundness Challenge</h1>
         <div class="doc-meta-row">
           <span>Profile: v0.2 Ext6 5/7/33/20 (124,124 B)</span>
-          <span>Bounty: 1 ETH (Single Honeypot Deposit)</span>
+          <span>StarkVerifier Mainnet: LIVE (Sourcify exact_match)</span>
+          <span>Bounty: 1 ETH (Single Honeypot Deposit · Deploying Next)</span>
           <span>Pre-Honeypot Red-Team: 3/3 GO (0 Crit / 0 High / 0 Med)</span>
-          <span>User Pools: Locked (Unaudited)</span>
+          <span>Mainnet 0.01 ETH: Experimental Beta Live</span>
         </div>
         <div class="canary-actions">
-          <a class="btn btn-primary" href="audits/tornado-cash-audit-delta.html">Tornado Cash Audit Delta →</a>
+          <a class="btn btn-primary" href="audits/mainnet-live.html">Live Mainnet Verification →</a>
+          <a class="btn" href="audits/tornado-cash-audit-delta.html">Tornado Cash Audit Delta</a>
           <a class="btn" href="#red-zone">2,686-LoC Red Zone ↓</a>
           <a class="btn" href="#redteam-reports">3/3 GO Red-Team Reports ↓</a>
           <a class="btn" href="spec.html">ZK-STARK Spec</a>
@@ -1711,10 +1796,10 @@ def build_challenge_html() -> str:
         <div class="challenge-warning" role="alert">
           <p class="challenge-warning-kicker">Critical Scope Notice · Read Before Interacting</p>
           <p class="challenge-warning-lead">
-            <strong>UNAUDITED SOUNDNESS HONEYPOT ONLY — DO NOT DEPOSIT USER FUNDS.</strong> Mainnet user pools remain locked until independent external human audits complete.
+            <strong>UNAUDITED SOUNDNESS HONEYPOT ONLY — DO NOT DEPOSIT USER FUNDS INTO THIS 1 ETH CHALLENGE POOL.</strong>
           </p>
           <p class="challenge-warning-copy">
-            ZeroCurve v0.2 has completed internal and dual-model automated red-teaming, <strong>not</strong> independent external human cryptography or smart-contract audits. This single-deposit Mainnet contract exists strictly as an open soundness test funded with our own <code>1 ETH</code>. If you find a way to break the verifier or drain the pool, take the <code>1 ETH</code> — finding bugs now is the entire purpose of this deployment.
+            ZeroCurve v0.2 has completed internal and dual-model automated red-teaming, <strong>not</strong> independent external human cryptography or smart-contract audits. This single-deposit <code>1 ETH</code> Mainnet contract exists strictly as an open soundness target funded with our own <code>1 ETH</code> — if you break the verifier or drain the pool, take the <code>1 ETH</code>. Separately, the live <code>0.01 ETH</code> pool (<code>0x3AbDA7E930d434FF1744805186EDd09639c4aeB8</code>) is enabled in <strong>Experimental Beta</strong> on <a href="{APP_URL}" target="_blank" rel="noopener noreferrer">app.zerocurve.org</a> with direct self-withdrawal, while larger denominations (<code>0.1 / 1 / 10 / 100 ETH</code>) and a public Mainnet relayer remain pending external human audits and private-RPC deployment.
           </p>
         </div>
 
@@ -1724,7 +1809,7 @@ def build_challenge_html() -> str:
           <li><span><strong>Keep the 1 ETH:</strong> Any valid on-chain withdrawal or contract drain pays out immediately from the immutable pool contract — keep the <code>1 ETH</code> with no KYC, no claim form, and no permission required.</span></li>
           <li><span><strong>Immutable From Genesis:</strong> Both <code>StarkVerifier</code> and <code>StarkPool</code> deploy with zero <code>owner</code>, zero <code>admin</code>, zero <code>pause</code>, and zero upgrade proxy slots. Nobody can freeze the pool or alter verifier bytecode.</span></li>
           <li><span><strong>Non-Drain Findings &amp; Disclosure:</strong> For soundness weaknesses, zero-knowledge/unlinkability breaks, EVM/Yul edge cases, or client/relayer issues that do not directly drain the <code>1 ETH</code>, send an encrypted report to <code>ZeroCurve Security &lt;security@zerocurve.org&gt;</code> (<a href="pgp.txt">/pgp.txt</a>, fingerprint <code>6648 5DA3 363C D04C D8EC 4AB9 D44C 1E24 8EDC 5BCE</code>) or publish a technical thread on <a href="{DISCUSSIONS_URL}" target="_blank" rel="noopener noreferrer">GitHub Discussions ↗</a>.</span></li>
-          <li><span><strong>Do Not Deposit User Funds:</strong> This contract is strictly a single-note soundness target. Do not deposit your own ETH; the web client keeps Mainnet <code>alphaLocked: true</code> until independent external human audits finish.</span></li>
+          <li><span><strong>Do Not Deposit User Funds Into the Challenge Pool:</strong> This <code>1 ETH</code> contract is strictly a single-note soundness target. For small-scale live testing, the <code>0.01 ETH</code> pool (<code>0x3AbDA7E930d434FF1744805186EDd09639c4aeB8</code>) is live in Experimental Beta on <a href="{APP_URL}" target="_blank" rel="noopener noreferrer">app.zerocurve.org</a> with direct self-withdrawal, while larger denominations and a public Mainnet relayer remain pending external human audits and private-RPC deployment.</span></li>
         </ol>
       </div>
     </section>
@@ -1733,14 +1818,14 @@ def build_challenge_html() -> str:
       <div class="container container-wide">
         <h2 class="section-heading">Mainnet Deployment Status</h2>
         <p class="section-note">
-          Once broadcast on Ethereum Mainnet (<code>chainId = 1</code>), the deployed addresses, exact Sourcify <code>exact_match</code> links, and the single <code>1 ETH</code> bait deposit transaction hash will be published in the table below.
+          Canonical immutable <code>StarkVerifier</code> v0.2 is <strong>LIVE and Sourcify <code>exact_match</code>-verified on Ethereum Mainnet (<code>chainId = 1</code>)</strong>, and the end-to-end <code>0.01 ETH</code> real-ETH smoke test has completed with 14/14 adversarial checks passing. The single-deposit <code>1 ETH</code> Soundness Challenge <code>StarkPool</code> (backed directly by <code>0xB0838abB6375157F1fbbB51283518779D2f340a3</code>) and its <code>1 ETH</code> bait deposit are deploying next.
         </p>
         <div class="table-wrap">
           <table class="spec-table">
             <tbody>
               <tr>
                 <td>Status</td>
-                <td><span class="tag challenge-status-pending">Deploying</span> — Mainnet addresses &amp; Sourcify <code>exact_match</code> links will be published here upon broadcast.</td>
+                <td><span class="tag tag-ok">Canonical StarkVerifier LIVE</span> <span class="tag challenge-status-pending">1 ETH Challenge Pool Deploying Next</span> — Verifier verified <code>exact_match</code> on Mainnet; <code>1 ETH</code> honeypot pool &amp; bait deposit tx will be published here upon broadcast.</td>
               </tr>
               <tr>
                 <td>Network</td>
@@ -1748,19 +1833,19 @@ def build_challenge_html() -> str:
               </tr>
               <tr>
                 <td>Pinned Source &amp; Compiler</td>
-                <td>ZeroCurve <code>v0.2</code> (commit <code>759b91c</code> / <code>main</code>) · <code>solc 0.8.28</code> · <code>via_ir = true</code> · <code>optimizer_runs = 200</code> · <code>evm_version = cancun</code></td>
+                <td>ZeroCurve <code>v0.2</code> (commit <code>f55e83b</code>, <code>REPRODUCIBLE_BUILD_MANIFEST.json</code> <code>27/27</code> pass) · <code>solc 0.8.28</code> · <code>via_ir = true</code> · <code>optimizer_runs = 200</code> · <code>evm_version = cancun</code></td>
               </tr>
               <tr>
-                <td><code>StarkVerifier</code> (<code>Ext6</code> <code>5/7/33/20</code>)</td>
-                <td><code>Pending Mainnet broadcast</code> (Sourcify <code>exact_match</code> link will be published here)</td>
+                <td>Canonical <code>StarkVerifier</code> (<code>Ext6</code> <code>5/7/33/20</code>)</td>
+                <td class="break-all"><span class="tag tag-ok">LIVE</span> <code>0xB0838abB6375157F1fbbB51283518779D2f340a3</code> (Block <code>26588662</code>, <code>21,802 B</code> runtime) · <a href="https://etherscan.io/address/0xB0838abB6375157F1fbbB51283518779D2f340a3" target="_blank" rel="noopener noreferrer">Etherscan ↗</a> · <a href="https://repo.sourcify.dev/1/0xB0838abB6375157F1fbbB51283518779D2f340a3" target="_blank" rel="noopener noreferrer">Sourcify <code>exact_match</code> (#61233637) ↗</a></td>
               </tr>
               <tr>
                 <td><code>StarkPool</code> (<code>1 ETH</code> Honeypot)</td>
-                <td><code>Pending Mainnet broadcast</code> (Sourcify <code>exact_match</code> link will be published here)</td>
+                <td><span class="tag challenge-status-pending">Deploying next</span> — Immutable <code>1 ETH</code> pool backed directly by canonical <code>StarkVerifier</code> <code>0xB0838abB6375157F1fbbB51283518779D2f340a3</code> (address &amp; Sourcify <code>exact_match</code> link will be published here)</td>
               </tr>
               <tr>
                 <td>Bait <code>1 ETH</code> Deposit Tx</td>
-                <td><code>Pending Mainnet broadcast</code> (fresh offline-generated note via <code>prover-zk note --chain-id 1</code>)</td>
+                <td><span class="tag challenge-status-pending">Deploying next</span> — Fresh offline-generated note via <code>prover-zk note --chain-id 1</code></td>
               </tr>
               <tr>
                 <td>Target Immutables</td>
@@ -1772,6 +1857,13 @@ def build_challenge_html() -> str:
               </tr>
             </tbody>
           </table>
+        </div>
+
+        <div class="note-box mt-md">
+          <h3>Live Mainnet Verification Complete (<code>0.01 ETH</code> Experimental Beta Live)</h3>
+          <p class="break-all">
+            <span class="tag tag-ok">14 / 14 Adversarial PASS</span> Before funding the <code>1 ETH</code> honeypot, ZeroCurve <code>v0.2</code> (commit <code>f55e83b</code>) completed a live real-ETH deposit &amp; withdrawal end-to-end on Ethereum Mainnet on the <code>0.01 ETH</code> pool (<a href="https://etherscan.io/address/0x3AbDA7E930d434FF1744805186EDd09639c4aeB8" target="_blank" rel="noopener noreferrer"><code>0x3AbDA7E930d434FF1744805186EDd09639c4aeB8</code> ↗</a>, <a href="https://repo.sourcify.dev/1/0x3AbDA7E930d434FF1744805186EDd09639c4aeB8" target="_blank" rel="noopener noreferrer">Sourcify <code>exact_match</code> #61233835 ↗</a>). The live <strong><code>124,124 B</code></strong> Ext6 ZK-STARK withdrawal (<a href="https://etherscan.io/tx/0x3b70d8b9a8dfb444e1dc091377da2908a64dd8dcd4edc3edbc362c09446b0b17" target="_blank" rel="noopener noreferrer"><code>0x3b70d8b9...6b0b17</code> ↗</a>, Block <code>26588704</code>) propagated over the public Mainnet P2P mempool at <strong><code>124,471 B</code> RLP</strong> (<code>6,601 B</code> under the 128 KiB <code>eth/68</code> limit) and settled in <strong><code>11,104,526 gas</code></strong> (<code>33.8%</code> under EIP-7825's <code>16,777,216</code> cap), with <strong>14 / 14</strong> live Mainnet adversarial tests passing and pool balance settled cleanly to <code>0 wei</code>. This <code>0.01 ETH</code> pool is now live in Experimental Beta on <a href="{APP_URL}" target="_blank" rel="noopener noreferrer">app.zerocurve.org</a> with direct self-withdrawal. <a href="audits/mainnet-live.html">Read the full Live Mainnet Verification ledger →</a>
+          </p>
         </div>
       </div>
     </section>
@@ -2066,6 +2158,7 @@ INFOGRAPHIC_CSS = """/* ==================== SECURITY INFOGRAPHIC & DELTA CALLOU
   border: 1px solid var(--border);
   padding: 0.06rem 0.34rem;
   border-radius: 3px;
+  overflow-wrap: anywhere;
 }
 .challenge-rules {
   max-width: 76ch;
@@ -2077,6 +2170,7 @@ INFOGRAPHIC_CSS = """/* ==================== SECURITY INFOGRAPHIC & DELTA CALLOU
   border: 1px solid var(--border);
   padding: 0.06rem 0.34rem;
   border-radius: 3px;
+  overflow-wrap: anywhere;
 }
 .challenge-status-pending {
   border-color: var(--accent-border);
@@ -2269,6 +2363,19 @@ def build_site() -> None:
     )
 
     audit_docs = [
+        {
+            "src": REPO_ROOT / "docs/audits/MAINNET_LIVE_VERIFICATION.md",
+            "out": DIST_DIR / "audits/mainnet-live.html",
+            "page_title": "Live Ethereum Mainnet Verification (v0.2 Ext6 5/7/33/20)",
+            "heading": "ZeroCurve v0.2 — First Live Ethereum Mainnet End-to-End Verification",
+            "description": "First live Ethereum Mainnet (chainId=1, commit f55e83b) real-ETH deployment and verification of ZeroCurve v0.2 (Ext6 5/7/33/20): canonical StarkVerifier 0xB0838abB6375157F1fbbB51283518779D2f340a3 (Sourcify exact_match), 124,124 B ZK-STARK withdrawal (11,104,526 gas, 124,471 B RLP), and 14/14 live adversarial tests.",
+            "meta": [
+                "Source: docs/audits/MAINNET_LIVE_VERIFICATION.md",
+                "Network: Ethereum Mainnet (chainId = 1)",
+                "Verification: 2/2 Sourcify exact_match · 14/14 Adversarial PASS",
+                "Date: 2026-12-08",
+            ],
+        },
         {
             "src": REPO_ROOT / "docs/audits/PRE_HONEYPOT_REDTEAM_GEMINI4.md",
             "out": DIST_DIR / "audits/pre-honeypot-redteam-gemini4.html",

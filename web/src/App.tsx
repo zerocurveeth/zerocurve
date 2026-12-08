@@ -14,6 +14,7 @@ import {
   hasActiveCustomRpc,
   isPathStyleIpfsGateway,
   loadDeploymentOverrides,
+  pickDeployedDenomination,
   resolveDeployment,
   saveDeploymentOverrides,
   type DeploymentOverrides,
@@ -44,9 +45,14 @@ export function App() {
   );
   const [activeTab, setActiveTab] = useState<ActiveTab>('deposit');
   const [network, setNetwork] = useState<NetworkKey>(() => getDefaultNetwork());
-  const [denomination, setDenomination] = useState<DenominationKey>('0.1');
   const [overrides, setOverrides] = useState<DeploymentOverrides>(() =>
     loadDeploymentOverrides(),
+  );
+  const [denomination, setDenomination] = useState<DenominationKey>(() =>
+    pickDeployedDenomination(
+      resolveDeployment(getDefaultNetwork(), loadDeploymentOverrides()),
+      '0.1',
+    ),
   );
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [wasmStatus, setWasmStatus] = useState<WasmStatus | null>(null);
@@ -132,6 +138,12 @@ export function App() {
     };
   }, []);
 
+  const handleSelectNetwork = (nextNet: NetworkKey) => {
+    setNetwork(nextNet);
+    const nextDeployment = resolveDeployment(nextNet, overrides);
+    setDenomination((current) => pickDeployedDenomination(nextDeployment, current));
+  };
+
   const handleSaveOverride = (net: NetworkKey, ov: UserNetworkOverride) => {
     const next: DeploymentOverrides = {
       ...overrides,
@@ -191,7 +203,7 @@ export function App() {
       <Header
         network={network}
         deployment={deployment}
-        onSelectNetwork={setNetwork}
+        onSelectNetwork={handleSelectNetwork}
         wallet={wallet}
         onOpenSettings={() => setSettingsOpen(true)}
         theme={theme}
@@ -263,6 +275,7 @@ export function App() {
                   allPoolsState={allPoolsState}
                   wallet={wallet}
                   wasmStatus={wasmStatus}
+                  onOpenSettings={() => setSettingsOpen(true)}
                 />
               </div>
             </div>
@@ -289,7 +302,9 @@ export function App() {
         <div className="mx-auto flex max-w-[920px] flex-wrap items-center justify-center gap-x-3 gap-y-1.5 px-4 py-3.5 font-mono text-[11px] text-[var(--zc-faint)]">
           {!deployment.alphaLocked && (
             <>
-              <span className="text-[var(--zc-muted)]">{deployment.shortName} Alpha</span>
+              <span className="text-[var(--zc-muted)]">
+                {deployment.shortName} {deployment.isTestnet ? 'Alpha' : 'Beta'}
+              </span>
               <span className="text-[var(--zc-border-hover)]">·</span>
             </>
           )}

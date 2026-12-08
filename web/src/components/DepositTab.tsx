@@ -14,7 +14,10 @@ import {
   DENOMINATION_MAP,
   type DenominationKey,
 } from '../config/denominations';
-import type { NetworkDeployment } from '../config/deployments';
+import {
+  isConfiguredPoolAddress,
+  type NetworkDeployment,
+} from '../config/deployments';
 import {
   downloadEncryptedNoteBackup,
   downloadNoteBackupFile,
@@ -343,6 +346,7 @@ export function DepositTab({
     poolState.status === 'ready'
       ? Math.max(poolState.nextIndex, poolState.deposits.length)
       : null;
+  const isPoolUnconfigured = !poolState.poolAddress;
 
   return (
     <div className="space-y-4">
@@ -364,17 +368,21 @@ export function DepositTab({
         <div className="grid grid-cols-5 gap-1.5" role="radiogroup" aria-label="ETH denomination">
           {DENOMINATIONS.map((item) => {
             const active = item.key === denomination;
+            const configured = isConfiguredPoolAddress(deployment.pools[item.key]);
             return (
               <button
                 key={item.key}
                 type="button"
                 role="radio"
                 aria-checked={active}
+                title={configured ? item.label : `${item.label} — Not deployed yet`}
                 onClick={() => onSelectDenomination(item.key)}
                 className={`h-10 rounded-[4px] border px-1 font-mono text-xs sm:text-sm font-medium tabular-nums transition ${
                   active
                     ? 'border-[var(--zc-accent)] bg-[var(--zc-accent-soft)] text-[var(--zc-text)] shadow-[inset_0_0_0_1px_var(--zc-accent-border)]'
-                    : 'border-[var(--zc-border)] bg-[var(--zc-inset)] text-[var(--zc-muted)] hover:border-[var(--zc-border-hover)] hover:text-[var(--zc-text)]'
+                    : configured
+                      ? 'border-[var(--zc-border)] bg-[var(--zc-inset)] text-[var(--zc-muted)] hover:border-[var(--zc-border-hover)] hover:text-[var(--zc-text)]'
+                      : 'border-[var(--zc-border)] bg-[var(--zc-inset)] text-[var(--zc-faint)] opacity-65 hover:border-[var(--zc-border-hover)] hover:text-[var(--zc-muted)]'
                 }`}
               >
                 {item.shortLabel}
@@ -489,7 +497,15 @@ export function DepositTab({
       {/* Primary Action / Mandatory Note Backup */}
       {!note ? (
         <div className="space-y-2.5 pt-1">
-          {!wallet.address ? (
+          {isPoolUnconfigured ? (
+            <button
+              type="button"
+              disabled
+              className="zc-btn-primary h-11 w-full rounded-[4px] font-mono text-xs font-semibold uppercase tracking-[0.06em]"
+            >
+              Not deployed yet
+            </button>
+          ) : !wallet.address ? (
             <>
               <button
                 type="button"
@@ -514,7 +530,7 @@ export function DepositTab({
             <button
               type="button"
               onClick={() => void handleGenerateNote()}
-              disabled={isGenerating || deployment.alphaLocked}
+              disabled={isGenerating || deployment.alphaLocked || isPoolUnconfigured}
               className="zc-btn-primary h-11 w-full rounded-[4px] font-mono text-xs font-semibold uppercase tracking-[0.06em] tabular-nums"
             >
               {isGenerating ? 'Generating Note…' : `Generate Note & Deposit (${denomCfg.label})`}
@@ -709,6 +725,7 @@ export function DepositTab({
               type="button"
               onClick={() => void handleDeposit()}
               disabled={
+                isPoolUnconfigured ||
                 !backupConfirmed ||
                 deployment.alphaLocked ||
                 txStage === 'signing' ||
@@ -717,10 +734,12 @@ export function DepositTab({
               }
               className="zc-btn-primary h-10 flex-1 rounded-[4px] px-4 font-mono text-xs font-semibold uppercase tracking-[0.06em] tabular-nums"
             >
-              {txStage === 'signing' && 'Confirm in Wallet…'}
-              {txStage === 'confirming' && 'Confirming on L1…'}
-              {txStage === 'confirmed' && 'Deposited · Click New'}
-              {txStage === 'idle' &&
+              {isPoolUnconfigured && 'Not deployed yet'}
+              {!isPoolUnconfigured && txStage === 'signing' && 'Confirm in Wallet…'}
+              {!isPoolUnconfigured && txStage === 'confirming' && 'Confirming on L1…'}
+              {!isPoolUnconfigured && txStage === 'confirmed' && 'Deposited · Click New'}
+              {!isPoolUnconfigured &&
+                txStage === 'idle' &&
                 (!wallet.address
                   ? 'Connect Wallet to Deposit'
                   : wallet.chainMismatch

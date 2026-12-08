@@ -73,6 +73,31 @@ const RELAY_SUBMIT_TIMEOUT_MS = 25_000;
 const RELAY_STATUS_TIMEOUT_MS = 10_000;
 const RELAY_JOB_TIMEOUT_MS = 10_000;
 
+/** Fusaka EIP-7825 per-transaction protocol gas cap (2^24 = 16,777,216 gas). */
+export const EIP7825_TX_GAS_CAP = 16_777_216n;
+/** Safe upper bound strictly below EIP-7825 cap for StarkPool.withdraw(). */
+export const MAX_WITHDRAW_GAS_LIMIT = 15_500_000n;
+/** Fallback gas limit if eth_estimateGas fails (real v0.2 withdraw uses ~11.10M gas). */
+export const FALLBACK_WITHDRAW_GAS_LIMIT = 13_000_000n;
+/** Minimum gas floor so an under-estimated RPC response cannot cause out-of-gas. */
+export const MIN_WITHDRAW_GAS_LIMIT = 12_000_000n;
+
+/**
+ * Compute a safe L1 gas limit for `StarkPool.withdraw(...)` using `estimateGas * 1.15`
+ * clamped cleanly below Fusaka EIP-7825 (`16,777,216 gas`), with a `13,000,000` gas fallback.
+ */
+export function computeSafeWithdrawGasLimit(
+  estimatedGas: bigint | null | undefined,
+): bigint {
+  if (estimatedGas === null || estimatedGas === undefined || estimatedGas <= 0n) {
+    return FALLBACK_WITHDRAW_GAS_LIMIT;
+  }
+  const buffered = (estimatedGas * 115n + 99n) / 100n;
+  const floored = buffered < MIN_WITHDRAW_GAS_LIMIT ? MIN_WITHDRAW_GAS_LIMIT : buffered;
+  const capped = floored > MAX_WITHDRAW_GAS_LIMIT ? MAX_WITHDRAW_GAS_LIMIT : floored;
+  return capped >= EIP7825_TX_GAS_CAP ? EIP7825_TX_GAS_CAP - 1n : capped;
+}
+
 function sanitizePlainText(raw: string, maxLen: number): string {
   return raw
     .replace(/<[^>]*>/g, ' ')

@@ -203,7 +203,11 @@ export function SettingsDrawer({
               type="text"
               value={relayerUrl}
               onChange={(e) => setRelayerUrl(e.target.value)}
-              placeholder="https://relay-sepolia.zerocurve.org"
+              placeholder={
+                deployment.chainId === 11155111
+                  ? 'https://relay-sepolia.zerocurve.org'
+                  : 'https://your-relayer.example.org (optional)'
+              }
               autoComplete="off"
               spellCheck={false}
               autoCorrect="off"
@@ -296,7 +300,7 @@ export function SettingsDrawer({
                     setPools((prev) => ({ ...prev, [denom.key]: e.target.value }))
                   }
                   disabled={isPublicNet && !editPublicContracts}
-                  placeholder="0x…"
+                  placeholder={isPublicNet && !editPublicContracts ? 'Not deployed yet' : '0x…'}
                   className="zc-input h-7 w-full rounded-[4px] px-2.5 font-mono text-xs disabled:cursor-not-allowed disabled:opacity-60"
                 />
               </div>

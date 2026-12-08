@@ -109,8 +109,9 @@ Cryptographers, FRI/STARK researchers, and EVM/Yul auditors are invited to attem
 | **Whitepaper** | Full math, 3-layer ZK proof sketch, BCIKS20 bounds & Sepolia benchmarks | [ZEROCURVE_PAPER.md](docs/paper/ZEROCURVE_PAPER.md) |
 | **Privacy Research Dossier** | Tornado Cash, post-quantum ZK, deanonymization & late-2026 `ethresear.ch` frontier | [PRIVACY_RESEARCH_DOSSIER.md](docs/research/PRIVACY_RESEARCH_DOSSIER.md) |
 | **Threat Model** | Adversary model, assumptions & mandatory pre-mainnet security gates | [THREAT_MODEL.md](docs/THREAT_MODEL.md) |
-| **1 ETH Mainnet Soundness Challenge** | Unaudited single-deposit Mainnet honeypot (3/3 GO pre-honeypot; do not deposit user funds) | [zerocurve.org/challenge.html](https://zerocurve.org/challenge.html) |
-| **Audit Hub (zerocurve.org)** | Complete audit overview & verification matrix (unanimous 3/3 GO pre-honeypot) | [zerocurve.org/audits.html](https://zerocurve.org/audits.html) |
+| **1 ETH Mainnet Soundness Challenge** | Unaudited single-deposit Mainnet honeypot (canonical `StarkVerifier` `0xB0838abB6375157F1fbbB51283518779D2f340a3` LIVE; `0.01 ETH` pool live in Experimental Beta on `app.zerocurve.org` with direct self-withdrawal) | [zerocurve.org/challenge.html](https://zerocurve.org/challenge.html) |
+| **Audit Hub (zerocurve.org)** | Complete audit overview & verification matrix (unanimous 3/3 GO pre-honeypot + live Mainnet `0.01 ETH` verification) | [zerocurve.org/audits.html](https://zerocurve.org/audits.html) |
+| **Live Ethereum Mainnet Verification (`v0.2` `f55e83b`)** | First live Mainnet (`chainId = 1`) real-ETH deployment & `0.01 ETH` Experimental Beta pool: canonical `StarkVerifier` `0xB0838abB6375157F1fbbB51283518779D2f340a3` (2/2 Sourcify `exact_match`), `124,124 B` withdrawal (`11,104,526 gas`, `124,471 B` RLP), and **14/14** live adversarial tests | [MAINNET_LIVE_VERIFICATION.md](docs/audits/MAINNET_LIVE_VERIFICATION.md) |
 | **Pre-Honeypot Hostile Red-Team A (Gemini 4 Neon High)** | Exhaustive 1,024×27×186 AIR audit, 27,648-cell sensitivity map, 988 witness forgeries, 37 Yul blocks, 14,736 non-canonical calldata injections (**GO · 0 Crit/High/Med**) | [PRE_HONEYPOT_REDTEAM_GEMINI4.md](docs/audits/PRE_HONEYPOT_REDTEAM_GEMINI4.md) |
 | **Pre-Honeypot Hostile Red-Team B (Opus)** | Independent Python $\mathbb{F}_{p^6}$ AIR model (134/134 checks), OOD differential, 26 Foundry PoCs, 9,300 bit-flips, 37 Yul blocks & `irOptimized` review (**GO · 0 Crit/High/Med**) | [PRE_HONEYPOT_REDTEAM_OPUS.md](docs/audits/PRE_HONEYPOT_REDTEAM_OPUS.md) |
 | **Pre-Honeypot Outside-the-Box Chaos & Prague Audit** | Cyclic wraparound, `KoalaBearExt6` algebra, `R2-04` config binding, replay/MEV, pull-payment OOG/reentrancy/forced-ETH & live Mainnet Prague gas (**GO · 0 Crit/High/Med**) | [PRE_HONEYPOT_REDTEAM_OUTSIDE_BOX.md](docs/audits/PRE_HONEYPOT_REDTEAM_OUTSIDE_BOX.md) |
@@ -237,6 +238,13 @@ PAGES: List[PageSpec] = [
         description="Research dossier covering Tornado Cash, Ethereum privacy pools, post-quantum and AI-resistant ZK cryptography, deanonymization literature, and late-2026 ethresear.ch frontier.",
     ),
     # Security Audits
+    PageSpec(
+        section="Security Audits",
+        nav_title="Live Mainnet Verification (v0.2)",
+        out_path="audits/mainnet-live.html",
+        src_path="docs/audits/MAINNET_LIVE_VERIFICATION.md",
+        description="First live Ethereum Mainnet (chainId=1, commit f55e83b) real-ETH deployment and verification of ZeroCurve v0.2 (Ext6 5/7/33/20): canonical StarkVerifier 0xB0838abB6375157F1fbbB51283518779D2f340a3 (2/2 Sourcify exact_match), 124,124 B ZK-STARK withdrawal (11,104,526 gas, 124,471 B RLP), and 14/14 live adversarial tests.",
+    ),
     PageSpec(
         section="Security Audits",
         nav_title="Pre-Honeypot Red-Team A (Gemini 4 · GO)",

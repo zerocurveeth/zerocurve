@@ -86,6 +86,7 @@ export interface AllPoolsState {
 
 const LOG_CHUNK_SIZE = 40_000n;
 const FALLBACK_LOG_CHUNK_SIZE = 10_000n;
+const SMALL_FALLBACK_LOG_CHUNK_SIZE = 2_000n;
 const SAFE_TIP_LAG = 12n;
 const MAX_DEPOSIT_LOGS = 1_048_576; // 2^20 depth cap (Audit B-03)
 const EMPTY_SET: ReadonlySet<string> = new Set<string>();
@@ -272,7 +273,14 @@ export async function fetchPoolLogsChunked(
     return await scanWithChunkSize(LOG_CHUNK_SIZE);
   } catch (err) {
     if (isBlockRangeLimitError(err)) {
-      return await scanWithChunkSize(FALLBACK_LOG_CHUNK_SIZE);
+      try {
+        return await scanWithChunkSize(FALLBACK_LOG_CHUNK_SIZE);
+      } catch (err2) {
+        if (isBlockRangeLimitError(err2)) {
+          return await scanWithChunkSize(SMALL_FALLBACK_LOG_CHUNK_SIZE);
+        }
+        throw err2;
+      }
     }
     // Single transient RPC retry
     await new Promise((resolve) => setTimeout(resolve, 250));
