@@ -262,7 +262,7 @@ Include:
    - **Zero-Knowledge / Unlinkability:** Distinguish two `124,124 B` proofs across different leaves or recover witness bits from trace/quotient/FRI openings or `prover-wasm` CSPRNG paths.
    - **EVM / Yul / Pool / Relayer / Client Privacy:** Non-canonical KoalaBear/`Ext6` limb acceptance, calldata OOB / memory corruption, `StarkPool` pull-payment accounting break, relayer ETH drain/DoS, or browser IP/RPC metadata leak.
 2. **Already known & out of novelty scope (disclosed transparently):** `OPUS2-03` (Mainnet EIP-7623 early-revert calldata floor requiring revert-protected private builders), `R2-08` (small-pool L1 relay economics at elevated gwei), and `B-11` (reproducible build manifests / out-of-band canary anchoring). (Concrete `v1.0` design improvements are very welcome.)
-3. **Reporting path:** Public GitHub Issues/Discussions for non-sensitive bugs and spec critique; PGP-encrypted email to `security@zerocurve.org` (`66485DA3363CD04CD8EC4AB9D44C1E248EDC5BCE`) for severe exploitable vulnerabilities.
+3. **Reporting path:** Public GitHub Issues/Discussions for non-sensitive bugs and spec critique; PGP-encrypted email to `hello@zerocurve.org` (`66485DA3363CD04CD8EC4AB9D44C1E248EDC5BCE`) for severe exploitable vulnerabilities.
 
 #### 3.2 Matrix (`#zerocurve:matrix.org`) (Day 0)
 
@@ -356,9 +356,9 @@ The project is built by pseudonymous open-source Ethereum and ZK contributors as
 
 ## 5. Post-Launch Ops & Security Discipline
 
-### 5.1 Vulnerability Disclosure & PGP Triage (`security@zerocurve.org`)
+### 5.1 Vulnerability Disclosure & PGP Triage (`hello@zerocurve.org`)
 
-- **Encrypted intake:** All sensitive vulnerability reports go to `security@zerocurve.org` encrypted with PGP key `6648 5DA3 363C D04C D8EC 4AB9 D44C 1E24 8EDC 5BCE` (`https://zerocurve.org/pgp.txt`).
+- **Encrypted intake:** All sensitive vulnerability reports go to `hello@zerocurve.org` encrypted with PGP key `6648 5DA3 363C D04C D8EC 4AB9 D44C 1E24 8EDC 5BCE` (`https://zerocurve.org/pgp.txt`).
 - **Triage SLA:**
   - **Within 24 hours:** Encrypted acknowledgement confirming receipt and reproduction status.
   - **Within 72 hours:** Written severity assessment (Critical / High / Medium / Low) and concrete remediation plan or public testnet advisory.

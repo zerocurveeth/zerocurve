@@ -28,6 +28,7 @@ X_URL = "https://x.com/zer0curve"
 MATRIX_URL = "https://matrix.to/#/#zerocurve:matrix.org"
 DISCUSSIONS_URL = "https://github.com/zerocurveeth/zerocurve/discussions"
 ETHRESEARCH_URL = "https://ethresear.ch"
+CONTACT_EMAIL = "hello@zerocurve.org"
 
 # Flip to True once the 1 ETH Mainnet Soundness Challenge pool is deployed & funded.
 ENABLE_CHALLENGE = False
@@ -820,6 +821,7 @@ def render_shell(
           <a href="{prefix}audits.html">Audits</a> ·
           <a href="{GITHUB_URL}" target="_blank" rel="noopener noreferrer">GitHub</a> ·
           <a href="{X_URL}" target="_blank" rel="noopener noreferrer">X (@zer0curve)</a> ·
+          <a href="mailto:{CONTACT_EMAIL}">{CONTACT_EMAIL}</a> ·
           <a href="{prefix}canary.html">Canary</a> ·
           <a href="{prefix}pgp.txt">PGP</a>
         </p>
@@ -1128,7 +1130,7 @@ def build_index_html() -> str:
               </li>
               <li>
                 <span class="read-more-title"><a href="community.html">Community</a><span class="read-more-sep">,</span> <a href="{DOCS_URL}" target="_blank" rel="noopener noreferrer">Docs</a> <span class="read-more-sep">&amp;</span> <a href="{GITHUB_URL}" target="_blank" rel="noopener noreferrer">Source</a></span>
-                <code>#zerocurve:matrix.org</code>, <a href="{X_URL}" target="_blank" rel="noopener noreferrer">X (@zer0curve)</a>, GitHub Discussions, and source code.
+                <a href="mailto:{CONTACT_EMAIL}">{CONTACT_EMAIL}</a>, <code>#zerocurve:matrix.org</code>, <a href="{X_URL}" target="_blank" rel="noopener noreferrer">X (@zer0curve)</a>, GitHub Discussions, and source code.
               </li>
             </ul>
             <p class="sepolia-note">
@@ -1483,8 +1485,12 @@ def build_canary_html(canary_text: str) -> str:
                 <td>{html.escape(next_renewal)} (1st of every month &amp; on every release)</td>
               </tr>
               <tr>
-                <td>Signing Key</td>
-                <td>{html.escape(signing_identity)} (Ed25519 · SHA-256)</td>
+                <td>Signing Key UID</td>
+                <td><code>{html.escape(signing_identity)}</code> (Ed25519 · SHA-256)</td>
+              </tr>
+              <tr>
+                <td>Contact &amp; Security Email</td>
+                <td><a href="mailto:{CONTACT_EMAIL}"><code>{CONTACT_EMAIL}</code></a></td>
               </tr>
               <tr>
                 <td>PGP Fingerprint</td>
@@ -1573,6 +1579,7 @@ def build_community_html() -> str:
         <div class="breadcrumb"><a href="index.html">ZeroCurve</a> / <span>Community</span></div>
         <h1>Community, Research &amp; Security Disclosure</h1>
         <div class="doc-meta-row">
+          <span>Email: {CONTACT_EMAIL}</span>
           <span>Matrix: #zerocurve:matrix.org</span>
           <span>X: @zer0curve</span>
           <span>Governance: Immutable Core Pools (Zero Admin Keys)</span>
@@ -1630,6 +1637,13 @@ def build_community_html() -> str:
                 <td>
                   <a href="{X_URL}" target="_blank" rel="noopener noreferrer"><code>x.com/zer0curve</code> (@zer0curve) ↗</a><br>
                   Official technical updates, release announcements, and open review pointers.
+                </td>
+              </tr>
+              <tr>
+                <td>Email &amp; Security Contact</td>
+                <td>
+                  <a href="mailto:{CONTACT_EMAIL}"><code>{CONTACT_EMAIL}</code></a><br>
+                  General inquiries, research coordination, and PGP-encrypted security disclosures (encrypt with <a href="pgp.txt">/pgp.txt</a>, fingerprint <code>6648 5DA3 363C D04C D8EC 4AB9 D44C 1E24 8EDC 5BCE</code>).
                 </td>
               </tr>
             </tbody>
@@ -1785,8 +1799,8 @@ def build_community_html() -> str:
           <table class="spec-table">
             <tbody>
               <tr>
-                <td>Encrypted Security Contact</td>
-                <td><code>ZeroCurve Security &lt;security@zerocurve.org&gt;</code></td>
+                <td>Contact &amp; Encrypted Security Disclosure</td>
+                <td><a href="mailto:{CONTACT_EMAIL}"><code>{CONTACT_EMAIL}</code></a></td>
               </tr>
               <tr>
                 <td>PGP Key Fingerprint</td>
@@ -1851,7 +1865,7 @@ def build_challenge_html() -> str:
           <li><span><strong>Break Soundness or Drain the Pool:</strong> Forge a valid <code>124,124 B</code> KoalaBear <code>Ext6</code> (<code>5/7/33/20</code>) FRI-STARK withdrawal proof without knowing the offline-generated bait note, or exploit <code>StarkVerifier.sol</code> / <code>StarkPool.sol</code> to drain the single <code>1 ETH</code> deposit on Ethereum Mainnet.</span></li>
           <li><span><strong>Keep the 1 ETH:</strong> Any valid on-chain withdrawal or contract drain pays out immediately from the immutable pool contract — keep the <code>1 ETH</code> with no KYC, no claim form, and no permission required.</span></li>
           <li><span><strong>Immutable From Genesis:</strong> Both <code>StarkVerifier</code> and <code>StarkPool</code> deploy with zero <code>owner</code>, zero <code>admin</code>, zero <code>pause</code>, and zero upgrade proxy slots. Nobody can freeze the pool or alter verifier bytecode.</span></li>
-          <li><span><strong>Non-Drain Findings &amp; Disclosure:</strong> For soundness weaknesses, zero-knowledge/unlinkability breaks, EVM/Yul edge cases, or client/relayer issues that do not directly drain the <code>1 ETH</code>, send an encrypted report to <code>ZeroCurve Security &lt;security@zerocurve.org&gt;</code> (<a href="pgp.txt">/pgp.txt</a>, fingerprint <code>6648 5DA3 363C D04C D8EC 4AB9 D44C 1E24 8EDC 5BCE</code>) or publish a technical thread on <a href="{DISCUSSIONS_URL}" target="_blank" rel="noopener noreferrer">GitHub Discussions ↗</a>.</span></li>
+          <li><span><strong>Non-Drain Findings &amp; Disclosure:</strong> For soundness weaknesses, zero-knowledge/unlinkability breaks, EVM/Yul edge cases, or client/relayer issues that do not directly drain the <code>1 ETH</code>, send an encrypted report to <a href="mailto:{CONTACT_EMAIL}"><code>{CONTACT_EMAIL}</code></a> (<a href="pgp.txt">/pgp.txt</a>, fingerprint <code>6648 5DA3 363C D04C D8EC 4AB9 D44C 1E24 8EDC 5BCE</code>) or publish a technical thread on <a href="{DISCUSSIONS_URL}" target="_blank" rel="noopener noreferrer">GitHub Discussions ↗</a>.</span></li>
           <li><span><strong>Do Not Deposit User Funds Into the Challenge Pool:</strong> This <code>1 ETH</code> contract is strictly a single-note soundness target. For small-scale live testing, the <code>0.01 ETH</code> pool (<code>0x3AbDA7E930d434FF1744805186EDd09639c4aeB8</code>) is live in Experimental Beta on <a href="{APP_URL}" target="_blank" rel="noopener noreferrer">app.zerocurve.org</a> with direct self-withdrawal, while larger denominations and a public Mainnet relayer remain pending external human audits and private-RPC deployment.</span></li>
         </ol>
       </div>

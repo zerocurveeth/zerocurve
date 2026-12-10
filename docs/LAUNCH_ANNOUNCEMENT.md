@@ -107,7 +107,7 @@ We invite cryptographers, FRI/STARK researchers, and EVM assembly auditors to tr
 2. **Zero-Knowledge / Unlinkability:** Distinguish two proofs for different leaves or extract witness information from `124,124 B` proofs or on-chain traces.
 3. **EVM / Yul / Relayer / Client Privacy:** Find any non-canonical limb acceptance, memory-safety bug, calldata OOB read, pull-payment/relayer griefing vector, or client RPC/IP leak.
 
-Open an issue or discussion at `https://github.com/zerocurveeth/zerocurve` (or encrypt sensitive disclosures to `security@zerocurve.org` using PGP fingerprint `66485DA3363CD04CD8EC4AB9D44C1E248EDC5BCE`). Feedback on our $\mathbb{F}_{p^6}$ BCIKS20 bound (`101.87b`), Poseidon2-KoalaBear16 round margin ($R_P = 20$ vs. $22\text{–}24$), and WHIR L1 gas reduction path is especially welcome.
+Open an issue or discussion at `https://github.com/zerocurveeth/zerocurve` (or encrypt sensitive disclosures to `hello@zerocurve.org` using PGP fingerprint `66485DA3363CD04CD8EC4AB9D44C1E248EDC5BCE`). Feedback on our $\mathbb{F}_{p^6}$ BCIKS20 bound (`101.87b`), Poseidon2-KoalaBear16 round margin ($R_P = 20$ vs. $22\text{–}24$), and WHIR L1 gas reduction path is especially welcome.
 
 ---
 

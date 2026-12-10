@@ -8,6 +8,7 @@
 - **Live Sites:** [zerocurve.org](https://zerocurve.org) · [app.zerocurve.org](https://app.zerocurve.org) · [docs.zerocurve.org](https://docs.zerocurve.org)
 - **Community:** [zerocurve.org/community.html](https://zerocurve.org/community.html) · Matrix: [`#zerocurve:matrix.org`](https://matrix.to/#/#zerocurve:matrix.org) · [GitHub Discussions](https://github.com/zerocurveeth/zerocurve/discussions)
 - **X:** [https://x.com/zer0curve](https://x.com/zer0curve) (`@zer0curve`)
+- **Contact & Security Disclosure:** [`hello@zerocurve.org`](mailto:hello@zerocurve.org)
 - **PGP Warrant Canary:** [zerocurve.org/canary.txt](https://zerocurve.org/canary.txt) · Key: [zerocurve.org/pgp.txt](https://zerocurve.org/pgp.txt) · Fingerprint: `66485DA3363CD04CD8EC4AB9D44C1E248EDC5BCE`
 
 > **WARNING — PRE-EXTERNAL-AUDIT RELEASE (`v0.2`, TESTNET ONLY)**
@@ -129,7 +130,7 @@ Active ZeroCurve v0.2 L1-P2P default profile (`Deploy.s.sol` & `test-vectors/e2e
 
 ZeroCurve publishes a monthly, Ethereum-Mainnet-block-anchored Ed25519 clearsigned warrant canary at `https://zerocurve.org/canary.txt` (`site/canary.txt`):
 
-- **Signing Identity:** `ZeroCurve Security <security@zerocurve.org>`
+- **Signing Key UID (PGP):** `ZeroCurve Security <security@zerocurve.org>` *(literal UID on the existing signed key; send all email & encrypted disclosures to [`hello@zerocurve.org`](mailto:hello@zerocurve.org))*
 - **Primary Key Fingerprint:** `6648 5DA3 363C D04C D8EC 4AB9 D44C 1E24 8EDC 5BCE` (`66485DA3363CD04CD8EC4AB9D44C1E248EDC5BCE`)
 
 ```bash
@@ -317,7 +318,8 @@ Full community directory: [zerocurve.org/community.html](https://zerocurve.org/c
 - **Official X Account:** [X (@zer0curve)](https://x.com/zer0curve) (`https://x.com/zer0curve`) — official technical release notes and open review pointers.
 - **Research, Proposals & Technical Forum:** [GitHub Discussions](https://github.com/zerocurveeth/zerocurve/discussions) and [ethresear.ch](https://ethresear.ch) — permanent linkable threads for cryptography critique, protocol improvement proposals, and audit reviews.
 - **Governance & Immutability Principle:** **ZeroCurve's core ETH pools are immutable forever** (zero admin keys, zero upgradable governance over deposited ETH—structurally eliminating the May 2023 Tornado Cash governance-takeover attack vector). Any future community signaling or proposals (such as off-chain Snapshot signaling or separate new pool deployments) will never hold custody or upgrade power over existing pool funds.
-- **Security Research & "Break the Verifier":** Inspect [SPEC-ZK.md](./SPEC-ZK.md) and all published internal & dual-model audit reports ([Audit Hub](https://zerocurve.org/audits.html) · [Auditor Handoff Dossier](./docs/audits/AUDITOR_HANDOFF_REDTEAM_DOSSIER.md)), verify the PGP-signed Warrant Canary ([zerocurve.org/canary.html](https://zerocurve.org/canary.html), fingerprint `66485DA3363CD04CD8EC4AB9D44C1E248EDC5BCE`), and encrypt sensitive disclosures to `security@zerocurve.org` using [zerocurve.org/pgp.txt](https://zerocurve.org/pgp.txt).
+- **Email & Security Contact:** [`hello@zerocurve.org`](mailto:hello@zerocurve.org) — general inquiries, research coordination, and PGP-encrypted disclosures.
+- **Security Research & "Break the Verifier":** Inspect [SPEC-ZK.md](./SPEC-ZK.md) and all published internal & dual-model audit reports ([Audit Hub](https://zerocurve.org/audits.html) · [Auditor Handoff Dossier](./docs/audits/AUDITOR_HANDOFF_REDTEAM_DOSSIER.md)), verify the PGP-signed Warrant Canary ([zerocurve.org/canary.html](https://zerocurve.org/canary.html), fingerprint `66485DA3363CD04CD8EC4AB9D44C1E248EDC5BCE`), and encrypt sensitive disclosures to [`hello@zerocurve.org`](mailto:hello@zerocurve.org) using [zerocurve.org/pgp.txt](https://zerocurve.org/pgp.txt).
 
 ---
 

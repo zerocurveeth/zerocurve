@@ -34,6 +34,7 @@ HOME_URL = "https://zerocurve.org"
 APP_URL = "https://app.zerocurve.org"
 GITHUB_URL = "https://github.com/zerocurveeth/zerocurve"
 X_URL = "https://x.com/zer0curve"
+CONTACT_EMAIL = "hello@zerocurve.org"
 
 # Flip to True once the 1 ETH Mainnet Soundness Challenge pool is deployed & funded.
 ENABLE_CHALLENGE = False
@@ -73,6 +74,7 @@ ZeroCurve is an open-source, MIT-licensed research and engineering effort with n
 - **Ethereum Research (`ethresear.ch`):** [`ethresear.ch`](https://ethresear.ch) — peer review and long-form technical threads on curve-free L1 STARK verification, Poseidon2 AIR design, and post-BN254 Ethereum privacy pools.
 - **Source, Issues & Pull Requests:** [`github.com/zerocurveeth/zerocurve`](https://github.com/zerocurveeth/zerocurve) — reproducible Foundry/Rust test vectors, bug reports, and pull requests under the MIT License.
 - **Official X Account:** [X (`@zer0curve`)](https://x.com/zer0curve) (`https://x.com/zer0curve`) — official technical release notes, Sepolia updates, and open review pointers.
+- **Email & Security Contact:** [`hello@zerocurve.org`](mailto:hello@zerocurve.org) — general inquiries, research coordination, and PGP-encrypted security disclosures.
 
 ---
 
@@ -138,9 +140,9 @@ Cryptographers, FRI/STARK researchers, and EVM/Yul auditors are invited to attem
 | **Prover Stress Report** | Multi-leaf Rust/Solidity differential proving & Anvil L1 soak (`CLI-01`) | [PROVER_STRESS_REPORT.md](docs/audits/PROVER_STRESS_REPORT.md) |
 | **PGP-Signed Warrant Canary** | Monthly Ethereum-Mainnet-anchored Ed25519 clearsigned canary | [zerocurve.org/canary.html](https://zerocurve.org/canary.html) · [/canary.txt](https://zerocurve.org/canary.txt) |
 
-### Encrypted Security Disclosure (PGP)
+### Contact & Encrypted Security Disclosure (PGP)
 
-- **Signing & Security Identity:** `ZeroCurve Security <security@zerocurve.org>`
+- **Contact & Disclosure Email:** [`hello@zerocurve.org`](mailto:hello@zerocurve.org)
 - **Primary Key Fingerprint:** `6648 5DA3 363C D04C D8EC 4AB9 D44C 1E24 8EDC 5BCE` (`66485DA3363CD04CD8EC4AB9D44C1E248EDC5BCE`)
 - **Public Key:** [https://zerocurve.org/pgp.txt](https://zerocurve.org/pgp.txt)
 - **Warrant Canary:** [https://zerocurve.org/canary.html](https://zerocurve.org/canary.html) ([raw `/canary.txt`](https://zerocurve.org/canary.txt))
@@ -1017,8 +1019,10 @@ class MarkdownRenderer:
         m_scheme = re.match(r"^([a-zA-Z][a-zA-Z0-9+.-]*):", href)
         if m_scheme:
             scheme = m_scheme.group(1).lower()
-            if scheme in ("http", "https", "mailto"):
+            if scheme in ("http", "https"):
                 return href, True
+            if scheme == "mailto":
+                return href, False
             return "#", False
 
         # Split fragment
@@ -3083,6 +3087,7 @@ def render_page_html(idx: int, body_html: str, toc: List[Tuple[int, str, str]]) 
               <a href="{html.escape(community_doc_href, quote=True)}">Community</a> &middot;
               <a href="{APP_URL}" target="_blank" rel="noopener noreferrer">app.zerocurve.org</a> &middot;
               <a href="{X_URL}" target="_blank" rel="noopener noreferrer">X (@zer0curve)</a> &middot;
+              <a href="mailto:{CONTACT_EMAIL}">{CONTACT_EMAIL}</a> &middot;
               <a href="{GITHUB_URL}" target="_blank" rel="noopener noreferrer">GitHub (MIT)</a>
             </span>
           </footer>
