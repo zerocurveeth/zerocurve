@@ -29,6 +29,9 @@ MATRIX_URL = "https://matrix.to/#/#zerocurve:matrix.org"
 DISCUSSIONS_URL = "https://github.com/zerocurveeth/zerocurve/discussions"
 ETHRESEARCH_URL = "https://ethresear.ch"
 
+# Flip to True once the 1 ETH Mainnet Soundness Challenge pool is deployed & funded.
+ENABLE_CHALLENGE = False
+
 # Map repo-relative Markdown paths to built site/dist/ HTML paths so internal
 # relative links across papers, specs, and audit reports never break.
 SITE_DOC_MAP: Dict[str, str] = {
@@ -41,9 +44,9 @@ SITE_DOC_MAP: Dict[str, str] = {
     "docs/assets/zerocurve-vs-tornado-security.png": "zerocurve-vs-tornado-security.png",
     "docs/assets/zerocurve-curve-free-stack.png": "zerocurve-curve-free-stack.png",
     "docs/audits/MAINNET_LIVE_VERIFICATION.md": "audits/mainnet-live.html",
-    "docs/audits/PRE_HONEYPOT_REDTEAM_GEMINI4.md": "audits/pre-honeypot-redteam-gemini4.html",
-    "docs/audits/PRE_HONEYPOT_REDTEAM_OPUS.md": "audits/pre-honeypot-redteam-opus.html",
-    "docs/audits/PRE_HONEYPOT_REDTEAM_OUTSIDE_BOX.md": "audits/pre-honeypot-redteam-outside-box.html",
+    "docs/audits/PRE_HONEYPOT_REDTEAM_GEMINI4.md": "audits/pre-mainnet-redteam-gemini4.html",
+    "docs/audits/PRE_HONEYPOT_REDTEAM_OPUS.md": "audits/pre-mainnet-redteam-opus.html",
+    "docs/audits/PRE_HONEYPOT_REDTEAM_OUTSIDE_BOX.md": "audits/pre-mainnet-redteam-outside-box.html",
     "docs/audits/TORNADO_CASH_AUDIT_DELTA.md": "audits/tornado-cash-audit-delta.html",
     "docs/audits/GEMINI4_V02_AUDIT.md": "audits/gemini4-v02-audit.html",
     "docs/audits/OPUS_V02_AUDIT.md": "audits/opus-v02-audit.html",
@@ -762,6 +765,16 @@ def render_shell(
     else:
         container_cls = ""
     canary_cls = " zc-canary-active" if active_nav == "canary" else ""
+    challenge_nav = (
+        f'\n          <a href="{prefix}challenge.html"{nav_cls("challenge")}>Challenge</a>'
+        if ENABLE_CHALLENGE
+        else ""
+    )
+    challenge_footer = (
+        f'\n          <a href="{prefix}challenge.html">1 ETH Challenge</a> ·'
+        if ENABLE_CHALLENGE
+        else ""
+    )
 
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -783,8 +796,7 @@ def render_shell(
         <a class="brand" href="{prefix}index.html">{BRAND_MARK_SVG}<span>ZeroCurve</span></a>
         <nav class="nav-links" aria-label="Primary">
           <a href="{prefix}litepaper.html"{nav_cls("litepaper")}>Litepaper</a>
-          <a href="{prefix}paper.html"{nav_cls("paper")}>Whitepaper</a>
-          <a href="{prefix}challenge.html"{nav_cls("challenge")}>Challenge</a>
+          <a href="{prefix}paper.html"{nav_cls("paper")}>Whitepaper</a>{challenge_nav}
           <a href="{DOCS_URL}" target="_blank" rel="noopener noreferrer">Docs</a>
           <a href="{prefix}community.html"{nav_cls("community")}>Community</a>
           <a href="{GITHUB_URL}" target="_blank" rel="noopener noreferrer">GitHub</a>
@@ -804,8 +816,7 @@ def render_shell(
     <footer class="site-footer">
       <div class="container{container_cls} footer-inner">
         <p class="footer-line">MIT License · No JavaScript · No tracking · No server logs</p>
-        <p class="footer-links">
-          <a href="{prefix}challenge.html">1 ETH Challenge</a> ·
+        <p class="footer-links">{challenge_footer}
           <a href="{prefix}audits.html">Audits</a> ·
           <a href="{GITHUB_URL}" target="_blank" rel="noopener noreferrer">GitHub</a> ·
           <a href="{X_URL}" target="_blank" rel="noopener noreferrer">X (@zer0curve)</a> ·
@@ -900,6 +911,25 @@ def render_doc_page(
 
 
 def build_index_html() -> str:
+    hero_challenge_cta = (
+        '\n              <a class="action-link" href="challenge.html">1 ETH Challenge</a>'
+        if ENABLE_CHALLENGE
+        else ""
+    )
+    status_secondary_link = (
+        '<a href="challenge.html">1 ETH Challenge →</a>'
+        if ENABLE_CHALLENGE
+        else '<a href="audits.html">Security Audits →</a>'
+    )
+    challenge_read_more = (
+        """
+              <li>
+                <span class="read-more-title"><a href="challenge.html">1 ETH Mainnet Soundness Challenge</a> <span class="read-more-sep">·</span> <span class="tag tag-ok">3/3 GO Pre-Mainnet</span></span>
+                Unaudited soundness target backed by canonical Mainnet <code>StarkVerifier</code> <code>0xB0838abB6375157F1fbbB51283518779D2f340a3</code> (<code>1 ETH</code> pool deploying next). Forge a <code>124,124 B</code> KoalaBear <code>Ext6</code> (<code>5/7/33/20</code>) withdrawal proof or drain the single <code>1 ETH</code> deposit and keep it.
+              </li>"""
+        if ENABLE_CHALLENGE
+        else ""
+    )
     body = f"""    <section class="home-hero">
       <div class="container">
         <div class="hero-grid">
@@ -911,8 +941,7 @@ def build_index_html() -> str:
             <div class="action-row">
               <a class="btn btn-primary" href="{APP_URL}" target="_blank" rel="noopener noreferrer">Launch App →</a>
               <a class="btn" href="litepaper.html">Litepaper</a>
-              <a class="action-link" href="paper.html">Whitepaper</a>
-              <a class="action-link" href="challenge.html">1 ETH Challenge</a>
+              <a class="action-link" href="paper.html">Whitepaper</a>{hero_challenge_cta}
             </div>
           </div>
 
@@ -935,7 +964,7 @@ def build_index_html() -> str:
                 <dd>Beta Live · 11.1M gas verified</dd>
               </div>
               <div class="status-row">
-                <dt>Pre-honeypot</dt>
+                <dt>Pre-mainnet</dt>
                 <dd>Red-Team 3/3 GO (0C/0H/0M)</dd>
               </div>
               <div class="status-row">
@@ -945,7 +974,7 @@ def build_index_html() -> str:
             </dl>
             <div class="status-card-footer">
               <a href="audits/mainnet-live.html">Live Verification →</a>
-              <a href="challenge.html">1 ETH Challenge →</a>
+              {status_secondary_link}
             </div>
           </aside>
         </div>
@@ -1092,14 +1121,10 @@ def build_index_html() -> str:
               <li>
                 <span class="read-more-title"><a href="audits/mainnet-live.html">Live Ethereum Mainnet Verification</a> <span class="read-more-sep">·</span> <span class="tag tag-ok">0.01 ETH Beta Live</span></span>
                 Canonical <code>StarkVerifier</code> <code>0xB0838abB6375157F1fbbB51283518779D2f340a3</code> and <code>0.01 ETH</code> pool <code>0x3AbDA7E930d434FF1744805186EDd09639c4aeB8</code> (2/2 Sourcify <code>exact_match</code>), live <code>124,124 B</code> withdrawal (<code>11,104,526 gas</code>, <code>124,471 B</code> RLP), and <strong>14/14</strong> live adversarial checks passed. Live in Experimental Beta on <a href="{APP_URL}" target="_blank" rel="noopener noreferrer">app.zerocurve.org</a> with direct self-withdrawal.
-              </li>
-              <li>
-                <span class="read-more-title"><a href="challenge.html">1 ETH Mainnet Soundness Challenge</a> <span class="read-more-sep">·</span> <span class="tag tag-ok">3/3 GO Pre-Honeypot</span></span>
-                Unaudited soundness honeypot backed by canonical Mainnet <code>StarkVerifier</code> <code>0xB0838abB6375157F1fbbB51283518779D2f340a3</code> (<code>1 ETH</code> pool deploying next). Forge a <code>124,124 B</code> KoalaBear <code>Ext6</code> (<code>5/7/33/20</code>) withdrawal proof or drain the single <code>1 ETH</code> deposit and keep it.
-              </li>
+              </li>{challenge_read_more}
               <li>
                 <span class="read-more-title"><a href="audits.html">Security Audits</a> <span class="read-more-sep">&amp;</span> <a href="audits/sepolia-live.html">Live Sepolia v0.2 Contracts</a></span>
-                Unanimous <strong>3/3 GO (0 Critical / 0 High / 0 Medium)</strong> Pre-Honeypot hostile red-team audits, all prior audit reports, fuzzing results, and verified <code>v0.2</code> (<code>Ext6</code> <code>5/7/33/20</code>) Sepolia addresses (6/6 Sourcify <code>exact_match</code>, blocks <code>12289788</code>–<code>12289795</code>): Verifier <code>0x4fb874ad87106da26A9504bE0fF2408744357623</code> · <code>0.01 ETH</code> <code>0x6e1E85704Aea9c11ef6A9a7F908aF12fC7835587</code> · <code>0.1 ETH</code> <code>0x7373FA9630f67d56C45663dA8db31cC9c008A6cb</code> · <code>1 ETH</code> <code>0x1C11793231E6B2d25F51087c07dBbd1c62b57663</code> · <code>10 ETH</code> <code>0x73AdC5e46839A91EE8D28d64d3DE91D421e64475</code> · <code>100 ETH</code> <code>0x1C99098c7de2E7d9fDCf0B8BB65f18Afe43B7918</code>.
+                Unanimous <strong>3/3 GO (0 Critical / 0 High / 0 Medium)</strong> Pre-Mainnet hostile red-team audits, all prior audit reports, fuzzing results, and verified <code>v0.2</code> (<code>Ext6</code> <code>5/7/33/20</code>) Sepolia addresses (6/6 Sourcify <code>exact_match</code>, blocks <code>12289788</code>–<code>12289795</code>): Verifier <code>0x4fb874ad87106da26A9504bE0fF2408744357623</code> · <code>0.01 ETH</code> <code>0x6e1E85704Aea9c11ef6A9a7F908aF12fC7835587</code> · <code>0.1 ETH</code> <code>0x7373FA9630f67d56C45663dA8db31cC9c008A6cb</code> · <code>1 ETH</code> <code>0x1C11793231E6B2d25F51087c07dBbd1c62b57663</code> · <code>10 ETH</code> <code>0x73AdC5e46839A91EE8D28d64d3DE91D421e64475</code> · <code>100 ETH</code> <code>0x1C99098c7de2E7d9fDCf0B8BB65f18Afe43B7918</code>.
               </li>
               <li>
                 <span class="read-more-title"><a href="community.html">Community</a><span class="read-more-sep">,</span> <a href="{DOCS_URL}" target="_blank" rel="noopener noreferrer">Docs</a> <span class="read-more-sep">&amp;</span> <a href="{GITHUB_URL}" target="_blank" rel="noopener noreferrer">Source</a></span>
@@ -1125,22 +1150,31 @@ def build_index_html() -> str:
 
 
 def build_audits_hub_html() -> str:
-    body = """    <section class="doc-header">
+    challenge_btn = (
+        '\n          <a class="btn" href="challenge.html">1 ETH Mainnet Soundness Challenge</a>'
+        if ENABLE_CHALLENGE
+        else ""
+    )
+    redteam_clearance = (
+        'Clears ZeroCurve v0.2 for the unaudited <a href="challenge.html">1 ETH Mainnet Soundness Challenge</a> and the <code>0.01 ETH</code> Mainnet Experimental Beta pool while larger denominations remain gated pending independent external human audits.'
+        if ENABLE_CHALLENGE
+        else "Clears ZeroCurve v0.2 for the <code>0.01 ETH</code> Mainnet Experimental Beta pool while larger denominations remain gated pending independent external human audits."
+    )
+    body = f"""    <section class="doc-header">
       <div class="container container-wide">
         <div class="breadcrumb"><a href="index.html">ZeroCurve</a> / <span>Audits</span></div>
         <h1>Security Audits &amp; Red-Team Reports</h1>
         <div class="doc-meta-row">
           <span>Release: v0.2 (Ext6 5/7/33/20, 101.87b Proven BCIKS20)</span>
           <span>Live Mainnet 0.01 ETH: Experimental Beta Live (14/14 Adversarial PASS)</span>
-          <span>Pre-Honeypot Red-Team: 3/3 GO (0 Crit / 0 High / 0 Med)</span>
+          <span>Pre-Mainnet Red-Team: 3/3 GO (0 Crit / 0 High / 0 Med)</span>
           <span>Deep Fuzz &amp; Invariants: 42,500+ runs (0 bugs)</span>
           <span>External Audits: Pending (Larger Pools &amp; Relayer Gated)</span>
         </div>
         <div class="canary-actions">
-          <a class="btn btn-primary" href="audits/mainnet-live.html">Live Mainnet Verification →</a>
-          <a class="btn" href="challenge.html">1 ETH Mainnet Soundness Challenge</a>
+          <a class="btn btn-primary" href="audits/mainnet-live.html">Live Mainnet Verification →</a>{challenge_btn}
           <a class="btn" href="audits/tornado-cash-audit-delta.html">Tornado Cash Audit Delta</a>
-          <a class="btn" href="#pre-honeypot-reports">Pre-Honeypot 3/3 GO Reports ↓</a>
+          <a class="btn" href="#pre-mainnet-reports">Pre-Mainnet 3/3 GO Reports ↓</a>
         </div>
       </div>
     </section>
@@ -1156,8 +1190,8 @@ def build_audits_hub_html() -> str:
                 <td class="break-all"><span class="tag tag-ok">Live Mainnet Verified</span> · First real-ETH end-to-end Mainnet (<code>chainId = 1</code>) deployment &amp; <code>0.01 ETH</code> verification completed (<code>2026-12-08</code> UTC). Canonical <code>StarkVerifier</code> <a href="https://etherscan.io/address/0xB0838abB6375157F1fbbB51283518779D2f340a3" target="_blank" rel="noopener noreferrer"><code>0xB0838abB6375157F1fbbB51283518779D2f340a3</code> ↗</a> &amp; <code>0.01 ETH</code> <code>StarkPool</code> <a href="https://etherscan.io/address/0x3AbDA7E930d434FF1744805186EDd09639c4aeB8" target="_blank" rel="noopener noreferrer"><code>0x3AbDA7E930d434FF1744805186EDd09639c4aeB8</code> ↗</a> are <strong>2 / 2 Sourcify <code>exact_match</code></strong>; live <code>124,124 B</code> Ext6 ZK-STARK withdrawal (<a href="https://etherscan.io/tx/0x3b70d8b9a8dfb444e1dc091377da2908a64dd8dcd4edc3edbc362c09446b0b17" target="_blank" rel="noopener noreferrer"><code>0x3b70d8b9...6b0b17</code> ↗</a>, <code>124,471 B</code> RLP, <code>11,104,526 gas</code>) propagated over the public Mainnet P2P mempool &amp; settled in Block <code>26588704</code>; <strong>14 / 14</strong> live Mainnet adversarial tests passed. The <code>0.01 ETH</code> pool is live in Experimental Beta on <code>app.zerocurve.org</code> with direct self-withdrawal, while larger denominations (<code>0.1 / 1 / 10 / 100 ETH</code>) and a public Mainnet relayer remain pending external human audits and private-RPC deployment. <a href="audits/mainnet-live.html">Read full Mainnet ledger →</a></td>
               </tr>
               <tr>
-                <td>Pre-Honeypot Hostile Red-Team (v0.2 <code>759b91c</code>)</td>
-                <td><span class="tag tag-ok">Unanimous 3/3 GO</span> · <strong>0 Critical / 0 High / 0 Medium</strong> across all three independent hostile red-team engagements (<a href="audits/pre-honeypot-redteam-gemini4.html">Red-Teamer A · Gemini 4 Neon High</a>, <a href="audits/pre-honeypot-redteam-opus.html">Red-Teamer B · Opus</a>, and <a href="audits/pre-honeypot-redteam-outside-box.html">Outside-the-Box Chaos &amp; Mainnet Prague</a>). Clears ZeroCurve v0.2 for the unaudited <a href="challenge.html">1 ETH Mainnet Soundness Challenge</a> and the <code>0.01 ETH</code> Mainnet Experimental Beta pool while larger denominations remain gated pending independent external human audits.</td>
+                <td>Pre-Mainnet Hostile Red-Team (v0.2 <code>759b91c</code>)</td>
+                <td><span class="tag tag-ok">Unanimous 3/3 GO</span> · <strong>0 Critical / 0 High / 0 Medium</strong> across all three independent hostile red-team engagements (<a href="audits/pre-mainnet-redteam-gemini4.html">Red-Teamer A · Gemini 4 Neon High</a>, <a href="audits/pre-mainnet-redteam-opus.html">Red-Teamer B · Opus</a>, and <a href="audits/pre-mainnet-redteam-outside-box.html">Outside-the-Box Chaos &amp; Mainnet Prague</a>). {redteam_clearance}</td>
               </tr>
               <tr>
                 <td>ZeroCurve v0.2 Hardening</td>
@@ -1212,11 +1246,11 @@ def build_audits_hub_html() -> str:
       </div>
     </section>
 
-    <section class="section" id="pre-honeypot-reports">
+    <section class="section" id="pre-mainnet-reports">
       <div class="container container-wide">
         <h2 class="section-heading">Published Reports</h2>
         <p class="section-note">
-          Every hostile pre-honeypot red-team report (<strong>unanimous 3/3 GO · 0 Critical / 0 High / 0 Medium</strong>), dual-model audit, deep fuzz &amp; invariant report, live Sepolia verification ledger, remediation matrix, and independent re-audit sign-off is published verbatim below.
+          Every hostile pre-mainnet red-team report (<strong>unanimous 3/3 GO · 0 Critical / 0 High / 0 Medium</strong>), dual-model audit, deep fuzz &amp; invariant report, live Sepolia verification ledger, remediation matrix, and independent re-audit sign-off is published verbatim below.
         </p>
 
         <div class="table-wrap">
@@ -1239,25 +1273,25 @@ def build_audits_hub_html() -> str:
                 <td><a href="audits/mainnet-live.html">Read →</a></td>
               </tr>
               <tr>
-                <td><strong>Pre-Honeypot Hostile Black-Hat Forgery Audit (Red-Teamer A · Gemini 4 Neon High)</strong><br><code>PRE_HONEYPOT_REDTEAM_GEMINI4.md</code></td>
+                <td><strong>Pre-Mainnet Hostile Black-Hat Forgery Audit (Red-Teamer A · Gemini 4 Neon High)</strong><br><code>v0.2 · commit 759b91c</code></td>
                 <td>Exhaustive <code>1,024 × 27 × 186</code> AIR constraint audit, 27,648-cell trace sensitivity map (<code>0</code> unexpected unconstrained cells), 988-attack mutated-witness forgery fuzzer, Laurent <code>1/X</code> pole check, all 37 <code>memory-safe</code> Yul blocks, and 14,736-injection non-canonical <code>&lt; p</code> calldata fuzzer on v0.2 (<code>759b91c</code>).</td>
                 <td><strong>0 Crit / 0 High / 0 Med</strong> · 0 Low · 3 Info (<code>INFO-01..03</code>)</td>
                 <td><span class="tag tag-ok">GO · 0C/0H/0M</span></td>
-                <td><a href="audits/pre-honeypot-redteam-gemini4.html">Read →</a></td>
+                <td><a href="audits/pre-mainnet-redteam-gemini4.html">Read →</a></td>
               </tr>
               <tr>
-                <td><strong>Pre-Honeypot Hostile Red-Team Report (Red-Teamer B · Opus)</strong><br><code>PRE_HONEYPOT_REDTEAM_OPUS.md</code></td>
+                <td><strong>Pre-Mainnet Hostile Red-Team Report (Red-Teamer B · Opus)</strong><br><code>v0.2 · commit 759b91c</code></td>
                 <td>Independent Python 𝔽<sub>p⁶</sub> AIR model (<code>134/134</code> checks + determinism closure), OOD differential check, 26 Foundry PoCs against the real <code>124,124 B</code> proof, 9,300 exhaustive single-bit flips (<code>0/9,300</code> accepted), all 37 Yul blocks, and <code>forge inspect irOptimized</code> review on v0.2 (<code>759b91c</code>).</td>
                 <td><strong>0 Crit / 0 High / 0 Med</strong> · 2 Low (operational) · 9 Info (<code>L-01..02</code>, <code>I-01..09</code>)</td>
                 <td><span class="tag tag-ok">GO · 0C/0H/0M</span></td>
-                <td><a href="audits/pre-honeypot-redteam-opus.html">Read →</a></td>
+                <td><a href="audits/pre-mainnet-redteam-opus.html">Read →</a></td>
               </tr>
               <tr>
-                <td><strong>Pre-Honeypot Outside-the-Box Chaos &amp; Mainnet Prague Audit</strong><br><code>PRE_HONEYPOT_REDTEAM_OUTSIDE_BOX.md</code></td>
+                <td><strong>Pre-Mainnet Outside-the-Box Chaos &amp; Mainnet Prague Audit</strong><br><code>v0.2 · commit 759b91c</code></td>
                 <td>Cyclic AIR wraparound (<code>1023 → 0</code>) &amp; <code>KoalaBearExt6</code> cyclotomic algebra, <code>R2-04</code> config binding, cross-chain/cross-pool replay &amp; MEV tamper checks, pull-payment/OOG/reentrancy/forced-ETH solvency, and live Mainnet Prague (<code>chainId = 1</code>) EIP-7623 / EIP-7825 gas measurements on v0.2 (<code>759b91c</code>).</td>
                 <td><strong>0 Crit / 0 High / 0 Med</strong> · 1 Low (launch checklist) · 2 Info (<code>OTB-01..03</code>)</td>
                 <td><span class="tag tag-ok">GO · 0C/0H/0M</span></td>
-                <td><a href="audits/pre-honeypot-redteam-outside-box.html">Read →</a></td>
+                <td><a href="audits/pre-mainnet-redteam-outside-box.html">Read →</a></td>
               </tr>
               <tr>
                 <td><strong>Tornado Cash Audit Coverage &amp; Red-Team Delta Map (Auditor Cost-Saver)</strong><br><code>TORNADO_CASH_AUDIT_DELTA.md</code></td>
@@ -1520,6 +1554,20 @@ torsocks curl -s https://zerocurve.org/canary.txt | gpg --verify</code></pre>
 
 
 def build_community_html() -> str:
+    challenge_btn = (
+        '\n          <a class="btn" href="challenge.html">1 ETH Soundness Challenge</a>'
+        if ENABLE_CHALLENGE
+        else ""
+    )
+    challenge_dir_item = (
+        """
+              <li>
+                <a href="challenge.html">challenge.html</a>
+                <span class="dir-meta">1 ETH Mainnet Soundness Challenge</span>
+              </li>"""
+        if ENABLE_CHALLENGE
+        else ""
+    )
     body = f"""    <section class="doc-header">
       <div class="container container-wide">
         <div class="breadcrumb"><a href="index.html">ZeroCurve</a> / <span>Community</span></div>
@@ -1532,8 +1580,7 @@ def build_community_html() -> str:
           <span>Zero JS · Tor Safest Mode</span>
         </div>
         <div class="canary-actions">
-          <a class="btn btn-primary" href="{MATRIX_URL}" target="_blank" rel="noopener noreferrer">Join #zerocurve:matrix.org ↗</a>
-          <a class="btn" href="challenge.html">1 ETH Soundness Challenge</a>
+          <a class="btn btn-primary" href="{MATRIX_URL}" target="_blank" rel="noopener noreferrer">Join #zerocurve:matrix.org ↗</a>{challenge_btn}
           <a class="btn" href="{X_URL}" target="_blank" rel="noopener noreferrer">X (@zer0curve) ↗</a>
           <a class="btn" href="{DISCUSSIONS_URL}" target="_blank" rel="noopener noreferrer">GitHub Discussions ↗</a>
           <a class="btn" href="audits.html">All Audit Reports</a>
@@ -1545,7 +1592,7 @@ def build_community_html() -> str:
       <div class="container container-wide">
         <h2 class="section-heading">Live Privacy Chat &amp; Technical Forums</h2>
         <p class="section-note">
-          ZeroCurve is an open-source research and engineering effort with no Discord gatekeeping, no phone-number-bound chats, and no corporate token community. All discussion happens on open, federated, or permanently linkable public channels.
+          ZeroCurve is an open-source research and engineering effort with no Discord gatekeeping, no phone-number-bound chats, and zero JavaScript trackers. All discussion happens on open, federated, or permanently linkable public channels.
         </p>
         <div class="table-wrap">
           <table class="spec-table">
@@ -1582,7 +1629,7 @@ def build_community_html() -> str:
                 <td>Official X Account</td>
                 <td>
                   <a href="{X_URL}" target="_blank" rel="noopener noreferrer"><code>x.com/zer0curve</code> (@zer0curve) ↗</a><br>
-                  Official technical updates, release announcements, and open review pointers. No token, no VC, no admin keys.
+                  Official technical updates, release announcements, and open review pointers.
                 </td>
               </tr>
             </tbody>
@@ -1597,7 +1644,7 @@ def build_community_html() -> str:
         <div class="note-box">
           <h3>Security Commitment: Core ETH Pools Are Immutable Forever</h3>
           <p>
-            <strong>ZeroCurve's core ETH pools (<code>StarkPool</code> and <code>StarkVerifier</code>) are immutable forever.</strong> Every pool deploys from genesis with <strong>zero <code>owner</code>, zero <code>admin</code>, zero <code>governance</code>, zero <code>pause</code>, and zero proxy upgrade keys</strong>. This structurally eliminates the <strong>May 2023 Tornado Cash governance-takeover attack vector</strong>: no DAO, multisig, token vote, or maintainer can ever alter verifier bytecode, freeze withdrawals, or confiscate deposited ETH.
+            <strong>ZeroCurve's core ETH pools (<code>StarkPool</code> and <code>StarkVerifier</code>) are immutable forever.</strong> Every pool deploys from genesis with <strong>zero <code>owner</code>, zero <code>admin</code>, zero <code>pause</code>, and zero proxy upgrade keys</strong>. This structurally eliminates the <strong>May 2023 Tornado Cash governance-takeover attack vector</strong>: no DAO, multisig, token vote, or maintainer can ever alter verifier bytecode, freeze withdrawals, or confiscate deposited ETH.
           </p>
         </div>
         <p class="section-note mt-sm">
@@ -1648,27 +1695,23 @@ def build_community_html() -> str:
             <ul class="dir-list">
               <li>
                 <a href="audits.html">audits.html</a>
-                <span class="dir-meta">Audit Hub &amp; Matrix (3/3 GO Pre-Honeypot)</span>
-              </li>
-              <li>
-                <a href="challenge.html">challenge.html</a>
-                <span class="dir-meta">1 ETH Mainnet Soundness Challenge (Unaudited Honeypot)</span>
-              </li>
+                <span class="dir-meta">Audit Hub &amp; Matrix (3/3 GO Pre-Mainnet)</span>
+              </li>{challenge_dir_item}
               <li>
                 <a href="audits/mainnet-live.html">mainnet-live.html</a>
                 <span class="dir-meta">Live Mainnet v0.2 Verification (Canonical StarkVerifier LIVE · 14/14 PASS)</span>
               </li>
               <li>
-                <a href="audits/pre-honeypot-redteam-gemini4.html">pre-honeypot-redteam-gemini4.html</a>
-                <span class="dir-meta">Pre-Honeypot Hostile Red-Team A — Gemini 4 Neon (GO · 0C/0H/0M)</span>
+                <a href="audits/pre-mainnet-redteam-gemini4.html">pre-mainnet-redteam-gemini4.html</a>
+                <span class="dir-meta">Pre-Mainnet Hostile Red-Team A — Gemini 4 Neon (GO · 0C/0H/0M)</span>
               </li>
               <li>
-                <a href="audits/pre-honeypot-redteam-opus.html">pre-honeypot-redteam-opus.html</a>
-                <span class="dir-meta">Pre-Honeypot Hostile Red-Team B — Opus (GO · 0C/0H/0M)</span>
+                <a href="audits/pre-mainnet-redteam-opus.html">pre-mainnet-redteam-opus.html</a>
+                <span class="dir-meta">Pre-Mainnet Hostile Red-Team B — Opus (GO · 0C/0H/0M)</span>
               </li>
               <li>
-                <a href="audits/pre-honeypot-redteam-outside-box.html">pre-honeypot-redteam-outside-box.html</a>
-                <span class="dir-meta">Pre-Honeypot Chaos &amp; Mainnet Prague Audit (GO · 0C/0H/0M)</span>
+                <a href="audits/pre-mainnet-redteam-outside-box.html">pre-mainnet-redteam-outside-box.html</a>
+                <span class="dir-meta">Pre-Mainnet Chaos &amp; Mainnet Prague Audit (GO · 0C/0H/0M)</span>
               </li>
               <li>
                 <a href="audits/tornado-cash-audit-delta.html">tornado-cash-audit-delta.html</a>
@@ -1750,7 +1793,7 @@ def build_community_html() -> str:
                 <td class="break-all"><code>6648 5DA3 363C D04C D8EC 4AB9 D44C 1E24 8EDC 5BCE</code><br><span class="dir-meta">Compact: 66485DA3363CD04CD8EC4AB9D44C1E248EDC5BCE · <a href="pgp.txt">/pgp.txt</a> · <a href="canary.html">Warrant Canary</a></span></td>
               </tr>
               <tr>
-                <td>Public Challenge Scope</td>
+                <td>Security Research Scope</td>
                 <td>Soundness / proof forgery · ZK unlinkability breaks · EVM/Yul non-canonical limb or memory bugs · relayer griefing · client RPC/metadata leaks</td>
               </tr>
             </tbody>
@@ -1978,21 +2021,21 @@ cd zerocurve
                 <td>1,024 × 27 × 186 AIR audit, 27,648-cell sensitivity map, 988 mutated-witness forgeries, Laurent <code>1/X</code> pole test, 37 Yul blocks, 14,736 non-canonical calldata injections (100% rejected).</td>
                 <td>0 Crit / 0 High / 0 Med · 0 Low · 3 Info</td>
                 <td><span class="tag tag-ok">GO</span></td>
-                <td><a href="audits/pre-honeypot-redteam-gemini4.html">Read →</a></td>
+                <td><a href="audits/pre-mainnet-redteam-gemini4.html">Read →</a></td>
               </tr>
               <tr>
                 <td><strong>Red-Teamer B (Opus)</strong><br><code>PRE_HONEYPOT_REDTEAM_OPUS.md</code></td>
                 <td>Independent Python 𝔽<sub>p⁶</sub> AIR model (134/134 checks + determinism closure), OOD differential test, 26 Foundry PoCs, 9,300 single-bit flips (0 accepted), 37 Yul blocks, <code>irOptimized</code> inspection.</td>
                 <td>0 Crit / 0 High / 0 Med · 2 Low (ops) · 9 Info</td>
                 <td><span class="tag tag-ok">GO</span></td>
-                <td><a href="audits/pre-honeypot-redteam-opus.html">Read →</a></td>
+                <td><a href="audits/pre-mainnet-redteam-opus.html">Read →</a></td>
               </tr>
               <tr>
                 <td><strong>Outside-the-Box Chaos &amp; Mainnet Prague</strong><br><code>PRE_HONEYPOT_REDTEAM_OUTSIDE_BOX.md</code></td>
                 <td>Cyclic wraparound (<code>1023 → 0</code>), <code>R2-04</code> config binding, cross-chain/pool replay &amp; MEV tamper, pull-payment OOG/reentrancy/forced-ETH solvency, live Prague EIP-7623/7825 gas measurements.</td>
                 <td>0 Crit / 0 High / 0 Med · 1 Low (ops) · 2 Info</td>
                 <td><span class="tag tag-ok">GO</span></td>
-                <td><a href="audits/pre-honeypot-redteam-outside-box.html">Read →</a></td>
+                <td><a href="audits/pre-mainnet-redteam-outside-box.html">Read →</a></td>
               </tr>
             </tbody>
           </table>
@@ -2209,10 +2252,14 @@ def build_site() -> None:
         if extra_asset_src.is_file():
             shutil.copy2(extra_asset_src, DIST_DIR / extra_asset)
 
-    # 1. Homepage, Audit Hub, 1 ETH Soundness Challenge, Community & Warrant Canary
+    # 1. Homepage, Audit Hub, (optional) Soundness Challenge, Community & Warrant Canary
     write_text(DIST_DIR / "index.html", build_index_html())
     write_text(DIST_DIR / "audits.html", build_audits_hub_html())
-    write_text(DIST_DIR / "challenge.html", build_challenge_html())
+    challenge_path = DIST_DIR / "challenge.html"
+    if ENABLE_CHALLENGE:
+        write_text(challenge_path, build_challenge_html())
+    elif challenge_path.exists():
+        challenge_path.unlink()
     write_text(DIST_DIR / "community.html", build_community_html())
     canary_text = (SITE_DIR / "canary.txt").read_text(encoding="utf-8")
     write_text(DIST_DIR / "canary.html", build_canary_html(canary_text))
@@ -2378,10 +2425,10 @@ def build_site() -> None:
         },
         {
             "src": REPO_ROOT / "docs/audits/PRE_HONEYPOT_REDTEAM_GEMINI4.md",
-            "out": DIST_DIR / "audits/pre-honeypot-redteam-gemini4.html",
-            "page_title": "Pre-Honeypot Hostile Red-Team A (Gemini 4 Neon High)",
-            "heading": "Pre-Honeypot Hostile Black-Hat Forgery Audit — ZeroCurve v0.2 (Red-Teamer A)",
-            "description": "Hostile pre-honeypot black-hat forgery audit of ZeroCurve v0.2 (commit 759b91c): 1,024x27x186 AIR audit, 27,648-cell sensitivity map, 988 witness forgeries, 37 Yul blocks, 14,736 non-canonical calldata injections. Verdict: GO (0 Critical / 0 High / 0 Medium).",
+            "out": DIST_DIR / "audits/pre-mainnet-redteam-gemini4.html",
+            "page_title": "Pre-Mainnet Hostile Red-Team A (Gemini 4 Neon High)",
+            "heading": "Pre-Mainnet Hostile Black-Hat Forgery Audit — ZeroCurve v0.2 (Red-Teamer A)",
+            "description": "Hostile pre-mainnet black-hat forgery audit of ZeroCurve v0.2 (commit 759b91c): 1,024x27x186 AIR audit, 27,648-cell sensitivity map, 988 witness forgeries, 37 Yul blocks, 14,736 non-canonical calldata injections. Verdict: GO (0 Critical / 0 High / 0 Medium).",
             "meta": [
                 "Source: docs/audits/PRE_HONEYPOT_REDTEAM_GEMINI4.md",
                 "Verdict: GO (0 Crit / 0 High / 0 Med · 0 Low · 3 Info)",
@@ -2390,10 +2437,10 @@ def build_site() -> None:
         },
         {
             "src": REPO_ROOT / "docs/audits/PRE_HONEYPOT_REDTEAM_OPUS.md",
-            "out": DIST_DIR / "audits/pre-honeypot-redteam-opus.html",
-            "page_title": "Pre-Honeypot Hostile Red-Team B (Opus)",
-            "heading": "ZeroCurve v0.2: Pre-Honeypot Hostile Red-Team Report (Red-Teamer B)",
-            "description": "Independent pre-honeypot hostile red-team audit of ZeroCurve v0.2 (commit 759b91c): 134/134 Python F_p6 AIR checks, OOD differential test, 26 Foundry PoCs, 9,300 single-bit flips, 37 Yul blocks, and irOptimized review. Verdict: GO (0 Critical / 0 High / 0 Medium).",
+            "out": DIST_DIR / "audits/pre-mainnet-redteam-opus.html",
+            "page_title": "Pre-Mainnet Hostile Red-Team B (Opus)",
+            "heading": "ZeroCurve v0.2: Pre-Mainnet Hostile Red-Team Report (Red-Teamer B)",
+            "description": "Independent pre-mainnet hostile red-team audit of ZeroCurve v0.2 (commit 759b91c): 134/134 Python F_p6 AIR checks, OOD differential test, 26 Foundry PoCs, 9,300 single-bit flips, 37 Yul blocks, and irOptimized review. Verdict: GO (0 Critical / 0 High / 0 Medium).",
             "meta": [
                 "Source: docs/audits/PRE_HONEYPOT_REDTEAM_OPUS.md",
                 "Verdict: GO (0 Crit / 0 High / 0 Med · 2 Low · 9 Info)",
@@ -2402,9 +2449,9 @@ def build_site() -> None:
         },
         {
             "src": REPO_ROOT / "docs/audits/PRE_HONEYPOT_REDTEAM_OUTSIDE_BOX.md",
-            "out": DIST_DIR / "audits/pre-honeypot-redteam-outside-box.html",
-            "page_title": "Pre-Honeypot Chaos & Mainnet Prague Audit",
-            "heading": "Pre-Honeypot Red-Team Audit: Outside-the-Box Chaos & Mainnet-Prague Adversarial Verification (ZeroCurve v0.2)",
+            "out": DIST_DIR / "audits/pre-mainnet-redteam-outside-box.html",
+            "page_title": "Pre-Mainnet Chaos & Mainnet Prague Audit",
+            "heading": "Pre-Mainnet Red-Team Audit: Outside-the-Box Chaos & Mainnet-Prague Adversarial Verification (ZeroCurve v0.2)",
             "description": "Outside-the-box cross-layer adversarial audit of ZeroCurve v0.2 (commit 759b91c) on live Ethereum Mainnet Prague (chainId=1): cyclic AIR wraparound, Ext6 algebra, R2-04 config binding, replay/MEV, pull-payment OOG/reentrancy/forced-ETH, EIP-7623/7825 gas. Verdict: GO (0 Critical / 0 High / 0 Medium).",
             "meta": [
                 "Source: docs/audits/PRE_HONEYPOT_REDTEAM_OUTSIDE_BOX.md",

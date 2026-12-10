@@ -8,15 +8,15 @@
 - **Source Verification:** **2 / 2 `exact_match`** on Sourcify v2 (`chainId = 1`, both `creationMatch: exact_match` and `runtimeMatch: exact_match`)
 - **Live On-Chain Withdrawal Result:** **`124,124 B`** ZK-STARK proof (`124,471 B` signed EIP-1559 RLP transaction, `6,601 B` below the `131,072 B` DevP2P `eth/68` gossip limit) propagated over the public Ethereum Mainnet P2P mempool and settled in **`11,104,526 gas`** (`5,672,690 gas` / `33.8%` headroom below Ethereum Fusaka EIP-7825's `16,777,216` per-transaction gas cap)
 - **Live Adversarial Suite:** **`14 / 14` PASS** executed directly against live Ethereum Mainnet state via `eth_call`
-- **Contract Immutability:** Zero `owner`, zero `admin`, zero `governance`, zero `pause`, zero proxies, zero elliptic curves, zero trusted setup
+- **Contract Immutability:** Zero `owner`, zero `admin`, zero `pause`, zero proxies, zero elliptic curves, zero trusted setup
 
-> **Scope & Safety Notice:** This live Ethereum Mainnet execution verified ZeroCurve `v0.2` end-to-end with real ETH prior to deploying the upcoming **`1 ETH` Mainnet Soundness Challenge** ([`zerocurve.org/challenge.html`](https://zerocurve.org/challenge.html)). The live **`0.01 ETH` Mainnet pool** (`0x3AbDA7E930d434FF1744805186EDd09639c4aeB8`) is **live in Experimental Beta on [`app.zerocurve.org`](https://app.zerocurve.org) with direct self-withdrawal** (unaudited; experimental beta banner). Larger denominations (`0.1`, `1`, `10`, and `100 ETH`) and a public Mainnet relayer remain pending independent external human audits and private-RPC deployment.
+> **Scope & Safety Notice:** This live Ethereum Mainnet execution verified ZeroCurve `v0.2` end-to-end with real ETH. The live **`0.01 ETH` Mainnet pool** (`0x3AbDA7E930d434FF1744805186EDd09639c4aeB8`) is **live in Experimental Beta on [`app.zerocurve.org`](https://app.zerocurve.org) with direct self-withdrawal** (unaudited; experimental beta banner). Larger denominations (`0.1 / 1 / 10 / 100 ETH`) and a public Mainnet relayer remain pending independent external human audits and private-RPC deployment.
 
 ---
 
 ## 1. Context & Scope
 
-ZeroCurve `v0.2` is a curve-free, post-quantum Ethereum L1 ETH privacy pool verified directly in native EVM/Yul without elliptic curves or a trusted setup. Following unanimous **3/3 GO (0 Critical / 0 High / 0 Medium)** Pre-Honeypot hostile red-team audits and `27/27` reproducible build manifest verification at commit `f55e83b`, we executed the protocol's first live real-ETH end-to-end deployment, source verification, deposit, `124,124 B` ZK-STARK proof verification, withdrawal settlement, and 14-test adversarial battery directly on **Ethereum Mainnet (`chainId = 1`)** on `2026-12-08` UTC.
+ZeroCurve `v0.2` is a curve-free, post-quantum Ethereum L1 ETH privacy pool verified directly in native EVM/Yul without elliptic curves or a trusted setup. Following unanimous **3/3 GO (0 Critical / 0 High / 0 Medium)** Pre-Mainnet hostile red-team audits and `27/27` reproducible build manifest verification at commit `f55e83b`, we executed the protocol's first live real-ETH end-to-end deployment, source verification, deposit, `124,124 B` ZK-STARK proof verification, withdrawal settlement, and 14-test adversarial battery directly on **Ethereum Mainnet (`chainId = 1`)** on `2026-12-08` UTC.
 
 | Parameter | Verified Value |
 |---|---|
@@ -47,7 +47,7 @@ Both contracts deployed cleanly on Ethereum Mainnet with deterministic bytecode 
 - **`StarkVerifier` Deploy Tx (Status `0x1` Success):** [`0x64e4c19b972cd36f98a09a5ec6cbebd7791682a18a64450e578c1dfc4f2f0b9d`](https://etherscan.io/tx/0x64e4c19b972cd36f98a09a5ec6cbebd7791682a18a64450e578c1dfc4f2f0b9d) (Block `26588662`, `2026-12-08T23:10:23Z`)
 - **`StarkPool` (`0.01 ETH`) Deploy Tx (Status `0x1` Success):** [`0x7f48f7eba246b6592a26ce6f6c9a45b6d646535ae59eeacdaf0b0be2256466e0`](https://etherscan.io/tx/0x7f48f7eba246b6592a26ce6f6c9a45b6d646535ae59eeacdaf0b0be2256466e0) (Block `26588664`, `2026-12-08T23:10:47Z`)
 
-> **Canonical Verifier Reuse for the `1 ETH` Soundness Challenge:** `StarkVerifier` (`0xB0838abB6375157F1fbbB51283518779D2f340a3`) is completely stateless, immutable, and ownerless. It will directly back the upcoming **`1 ETH` Mainnet Soundness Challenge** `StarkPool` without redeploying verifier bytecode.
+> **Canonical Stateless Verifier Reuse:** `StarkVerifier` (`0xB0838abB6375157F1fbbB51283518779D2f340a3`) is completely stateless, immutable, and ownerless. Future `StarkPool` deployments can reference this canonical verifier directly without redeploying verifier bytecode.
 
 ---
 
@@ -174,9 +174,9 @@ cast receipt 0x3b70d8b9a8dfb444e1dc091377da2908a64dd8dcd4edc3edbc362c09446b0b17 
 
 ---
 
-## 8. Next Step: `1 ETH` Mainnet Soundness Challenge
+## 8. Mainnet Experimental Beta & External Audit Gate
 
 With canonical `StarkVerifier` (`0xB0838abB6375157F1fbbB51283518779D2f340a3`) live and `exact_match`-verified on Ethereum Mainnet and the full `0.01 ETH` deposit → `124,124 B` ZK-STARK proof → P2P mempool → `11,104,526 gas` withdrawal lifecycle proven end-to-end:
 
-1. **Next deployment:** Deploy the single-deposit **`1 ETH` Mainnet Soundness Challenge** `StarkPool` pointing directly at `0xB0838abB6375157F1fbbB51283518779D2f340a3` and publish its address, Sourcify `exact_match` link, and bait deposit tx hash on [`zerocurve.org/challenge.html`](https://zerocurve.org/challenge.html).
-2. **Mainnet Experimental Beta & External Audit Gate:** The live `0.01 ETH` pool (`0x3AbDA7E930d434FF1744805186EDd09639c4aeB8`) is enabled in **Experimental Beta** on [`app.zerocurve.org`](https://app.zerocurve.org) with direct self-withdrawal. Larger denominations (`0.1`, `1`, `10`, and `100 ETH`) and a public Mainnet relayer remain pending independent external human cryptography/Solidity audits and private-RPC deployment. See [`THREAT_MODEL.md`](../THREAT_MODEL.md) and [`TORNADO_CASH_AUDIT_DELTA.md`](TORNADO_CASH_AUDIT_DELTA.md).
+- **Live Experimental Beta (`0.01 ETH`):** The live `0.01 ETH` pool (`0x3AbDA7E930d434FF1744805186EDd09639c4aeB8`) is enabled in **Experimental Beta** on [`app.zerocurve.org`](https://app.zerocurve.org) with direct self-withdrawal.
+- **External Audit Gate for Larger Denominations & Relayer:** Larger denominations (`0.1 / 1 / 10 / 100 ETH`) and a public Mainnet relayer remain pending independent external human cryptography/Solidity audits and private-RPC deployment. See [`THREAT_MODEL.md`](../THREAT_MODEL.md) and [`TORNADO_CASH_AUDIT_DELTA.md`](TORNADO_CASH_AUDIT_DELTA.md).
